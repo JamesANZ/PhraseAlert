@@ -9,6 +9,7 @@
  * @custom:pipeline step 2 — retrieve
  * @custom:env TAVILY_API_KEY
  */
+import { hashExtractContent } from "@/lib/change-gate";
 import { normalizeUrl } from "@/lib/filter";
 import type { RetrievalCandidate, WatchSpec } from "@/types";
 import { tavilyExtract, tavilySearch, type TavilySearchResult } from "./tavily";
@@ -325,14 +326,18 @@ export async function retrieveCandidates(
 
   const siteBatches =
     siteJobs.length > 0
-      ? await mapPool(siteJobs, SEARCH_CONCURRENCY, async ({ query, topic }) => {
-          const response = await tavilySearch(query, {
-            maxResults: MAX_RESULTS_PER_QUERY,
-            searchDepth: policy.searchDepth,
-            topic,
-          });
-          return response.results ?? [];
-        })
+      ? await mapPool(
+          siteJobs,
+          SEARCH_CONCURRENCY,
+          async ({ query, topic }) => {
+            const response = await tavilySearch(query, {
+              maxResults: MAX_RESULTS_PER_QUERY,
+              searchDepth: policy.searchDepth,
+              topic,
+            });
+            return response.results ?? [];
+          },
+        )
       : [];
 
   const byUrl = new Map<string, TavilySearchResult>();
@@ -434,19 +439,30 @@ export async function retrieveCandidates(
 }
 
 /**
+ * @notice One re-fetched page plus a content hash for the quiet-check change gate.
+ * @dev contentHash is over the full extract text (before snippet truncate) so the
+ *      gate is stable across truncate boundaries.
+ */
+export interface RetrievedPage {
+  candidate: RetrievalCandidate;
+  contentHash: string;
+}
+
+/**
  * @notice Re-fetch specific previously seen pages so their CURRENT content can be judged again.
  * @dev Used for plan-approved re-checks of pages that update in place (official data
  *      pages, results pages). published_at is set to fetch time: the page's original
  *      date is unknown after an in-place update, and the notify decision still
  *      requires a post-watch event date from the judged content itself.
+ *      Callers should skip detectEvent when contentHash matches a stored fingerprint.
  * @param spec WatchSpec (clarified_statement focuses the extract chunks).
  * @param urls Budget-validated URLs from the monitoring plan.
- * @return One candidate per URL that returned content; failures are skipped.
+ * @return One page per URL that returned content; failures are skipped.
  */
 export async function retrieveByUrls(
   spec: WatchSpec,
   urls: string[],
-): Promise<RetrievalCandidate[]> {
+): Promise<RetrievedPage[]> {
   if (urls.length === 0) return [];
 
   try {
@@ -457,19 +473,22 @@ export async function retrieveByUrls(
     });
 
     const fetchedAt = new Date().toISOString();
-    const candidates: RetrievalCandidate[] = [];
+    const pages: RetrievedPage[] = [];
     for (const item of extracted.results ?? []) {
       if (!item.url || !item.raw_content) continue;
-      candidates.push({
-        url: item.url,
-        domain: domainFromUrl(item.url),
-        title: item.url,
-        snippet: truncateSnippet(item.raw_content),
-        published_at: fetchedAt,
-        retrieval_source: "tavily" as const,
+      pages.push({
+        candidate: {
+          url: item.url,
+          domain: domainFromUrl(item.url),
+          title: item.url,
+          snippet: truncateSnippet(item.raw_content),
+          published_at: fetchedAt,
+          retrieval_source: "tavily" as const,
+        },
+        contentHash: hashExtractContent(item.raw_content),
       });
     }
-    return candidates;
+    return pages;
   } catch {
     // A failed re-fetch should not fail the whole check.
     return [];

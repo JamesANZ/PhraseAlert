@@ -85,6 +85,13 @@ export type PendingActions = z.infer<typeof PendingActionsSchema>;
  * @dev Stored inside the watch's spec JSON (no schema migration). Drives the
  *      hourly cron guard and per-URL re-check budgets.
  */
+/** @dev Per-URL content fingerprint for the quiet-check change gate. */
+export const UrlFingerprintSchema = z.object({
+  content_hash: z.string().min(1),
+  last_seen_at: z.string(),
+});
+export type UrlFingerprint = z.infer<typeof UrlFingerprintSchema>;
+
 export const PlanRuntimeStateSchema = z.object({
   last_check_at: z.string().optional(),
   pending_follow_up: z.boolean().default(false),
@@ -97,6 +104,8 @@ export const PlanRuntimeStateSchema = z.object({
       z.object({ count: z.number().int().min(0), last_at: z.string() }),
     )
     .default({}),
+  /** @dev Extract-content hashes so unchanged pages skip re-judgment. */
+  url_fingerprints: z.record(z.string(), UrlFingerprintSchema).default({}),
 });
 export type PlanRuntimeState = z.infer<typeof PlanRuntimeStateSchema>;
 

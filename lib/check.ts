@@ -4,6 +4,8 @@
  *         with up to one extra AI-directed round (backup searches and/or page
  *         re-checks) when the first round is inconclusive.
  * @dev Persists check and evidence rows; updates watch status and plan state.
+ *      Quiet-check change gate: unchanged revisit extracts skip detectEvent;
+ *      rounds with zero judged candidates skip the dig-deeper planner LLM.
  * @custom:pipeline step 5 — check (orchestrates retrieve, filter, detect, decide, plan)
  */
 import {
@@ -11,6 +13,11 @@ import {
   getUser,
   planAllowsSms,
 } from "@/lib/billing/entitlements";
+import {
+  hashExtractContent,
+  isUnchangedFingerprint,
+  recordFingerprint,
+} from "@/lib/change-gate";
 import {
   createCheck,
   createEvidence,
@@ -45,12 +52,21 @@ import {
   updateWatchStatus,
   type WatchRow,
 } from "@/lib/watches";
-import type { NextAction, PlanRuntimeState } from "@/types";
+import type { NextAction, PlanRuntimeState, RetrievalCandidate } from "@/types";
 
 /** @dev Cap on candidates judged in the first round, to control latency and inference cost. */
 const MAX_CANDIDATES_TO_EVALUATE = 8;
 /** @dev Cap on extra candidates judged in the AI-requested follow-up round. */
 const MAX_FOLLOW_UP_CANDIDATES = 4;
+
+/** @dev Cheap exit when round 1 found nothing worth judging or escalating. */
+const CHANGE_GATE_QUIET_ACTION: NextAction = {
+  action: "done",
+  use_follow_up_queries: false,
+  revisit_urls: [],
+  recheck_after_hours: null,
+  reasoning: "change_gate: no new or changed candidates",
+};
 
 /** @dev Summary returned to API routes and cron after a check completes. */
 export interface CheckRunResult {
@@ -100,13 +116,17 @@ export async function runCheckForWatch(
     maxCandidates: number,
     mode: RetrievalMode,
   ): Promise<void> {
-    const [searched, revisited] = await Promise.all([
+    const [searched, revisitedPages] = await Promise.all([
       queries.length > 0
         ? retrieveCandidates(spec, { queries, retrievedAt: now, mode })
         : Promise.resolve([]),
       retrieveByUrls(spec, revisitUrls),
     ]);
-    sourcesRetrieved += searched.length + revisited.length;
+    sourcesRetrieved += searched.length + revisitedPages.length;
+
+    const revisitByUrl = new Map(
+      revisitedPages.map((p) => [normalizeUrl(p.candidate.url), p]),
+    );
 
     // Seen URLs from prior checks (and earlier this run) are excluded, except
     // the specific pages the plan approved for a re-check.
@@ -114,8 +134,13 @@ export async function runCheckForWatch(
     const allowSeen = new Set(revisitUrls.map((u) => normalizeUrl(u)));
     for (const url of evaluatedThisRun) allowSeen.delete(url);
 
+    const merged: RetrievalCandidate[] = [
+      ...revisitedPages.map((p) => p.candidate),
+      ...searched,
+    ];
+
     const filtered = applyRetrievalFilters(
-      [...revisited, ...searched],
+      merged,
       watchCreatedAt,
       alreadySeen,
       [],
@@ -123,9 +148,29 @@ export async function runCheckForWatch(
     ).slice(0, maxCandidates);
 
     for (const candidate of filtered) {
+      const key = normalizeUrl(candidate.url);
+      const revisited = revisitByUrl.get(key);
+      const contentHash =
+        revisited?.contentHash ?? hashExtractContent(candidate.snippet);
+
+      // Change gate: skip judgment when a re-fetched page matches its fingerprint.
+      if (
+        revisited &&
+        isUnchangedFingerprint(planState, candidate.url, contentHash)
+      ) {
+        planState = recordFingerprint(
+          planState,
+          candidate.url,
+          contentHash,
+          now,
+        );
+        continue;
+      }
+
       const detection = await detectEvent(spec, candidate);
       modelUsed = detection.model;
-      evaluatedThisRun.add(normalizeUrl(candidate.url));
+      evaluatedThisRun.add(key);
+      planState = recordFingerprint(planState, candidate.url, contentHash, now);
       evidenceRecords.push({
         candidate,
         detection: {
@@ -146,9 +191,7 @@ export async function runCheckForWatch(
   const round1Queries = followUpsUsedInRound1
     ? plan.follow_up_queries
     : plan.baseline_queries;
-  const round1Mode: RetrievalMode = followUpsUsedInRound1
-    ? "deep"
-    : "baseline";
+  const round1Mode: RetrievalMode = followUpsUsedInRound1 ? "deep" : "baseline";
   const round1Revisits = filterRevisitUrls(
     plan,
     planState,
@@ -166,48 +209,53 @@ export async function runCheckForWatch(
   let decision = decideFromEvidence(spec, evidenceRecords);
 
   // Ask the AI what to do next; optionally run one bounded extra round now.
+  // Change gate: skip the planner LLM when round 1 judged nothing.
   let nextAction: NextAction | null = null;
   let followUpRan = false;
 
   if (!decision.should_notify) {
-    const eligibleRevisitUrls = filterRevisitUrls(
-      plan,
-      planState,
-      [...seenUrls],
-      seenUrls,
-    );
-
-    nextAction = await decideNextAction({
-      spec,
-      plan,
-      decision,
-      evidence: evidenceRecords,
-      eligibleRevisitUrls,
-      followUpQueriesAvailable: !followUpsUsedInRound1,
-      now,
-    });
-
-    if (nextAction.action === "dig_deeper") {
-      const round2Queries = nextAction.use_follow_up_queries
-        ? plan.follow_up_queries
-        : [];
-      const round2Revisits = filterRevisitUrls(
+    if (evidenceRecords.length === 0) {
+      nextAction = CHANGE_GATE_QUIET_ACTION;
+    } else {
+      const eligibleRevisitUrls = filterRevisitUrls(
         plan,
         planState,
-        nextAction.revisit_urls,
+        [...seenUrls],
         seenUrls,
-      ).filter((u) => !evaluatedThisRun.has(normalizeUrl(u)));
+      );
 
-      if (round2Queries.length > 0 || round2Revisits.length > 0) {
-        planState = recordRevisits(planState, round2Revisits, now);
-        await runRound(
-          round2Queries,
-          round2Revisits,
-          MAX_FOLLOW_UP_CANDIDATES,
-          "deep",
-        );
-        decision = decideFromEvidence(spec, evidenceRecords);
-        followUpRan = true;
+      nextAction = await decideNextAction({
+        spec,
+        plan,
+        decision,
+        evidence: evidenceRecords,
+        eligibleRevisitUrls,
+        followUpQueriesAvailable: !followUpsUsedInRound1,
+        now,
+      });
+
+      if (nextAction.action === "dig_deeper") {
+        const round2Queries = nextAction.use_follow_up_queries
+          ? plan.follow_up_queries
+          : [];
+        const round2Revisits = filterRevisitUrls(
+          plan,
+          planState,
+          nextAction.revisit_urls,
+          seenUrls,
+        ).filter((u) => !evaluatedThisRun.has(normalizeUrl(u)));
+
+        if (round2Queries.length > 0 || round2Revisits.length > 0) {
+          planState = recordRevisits(planState, round2Revisits, now);
+          await runRound(
+            round2Queries,
+            round2Revisits,
+            MAX_FOLLOW_UP_CANDIDATES,
+            "deep",
+          );
+          decision = decideFromEvidence(spec, evidenceRecords);
+          followUpRan = true;
+        }
       }
     }
   }
@@ -282,8 +330,8 @@ export async function runCheckForWatch(
     triggered = true;
   }
 
-  // Save plan state for the next run: last-run time, re-check budgets, and any
-  // follow-up the AI queued (which may make the watch due before baseline).
+  // Save plan state for the next run: last-run time, re-check budgets, fingerprints,
+  // and any follow-up the AI queued (which may make the watch due before baseline).
   const newState: PlanRuntimeState = {
     ...planState,
     last_check_at: now,

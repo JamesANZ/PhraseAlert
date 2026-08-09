@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   MonitoringPlan,
   NextAction,
+  PlanRuntimeState,
   RetrievalCandidate,
   WatchSpec,
 } from "@/types";
@@ -49,6 +50,7 @@ vi.mock("@/lib/monitoring-plan", async (importOriginal) => {
 });
 
 import { getUser } from "@/lib/billing/entitlements";
+import { hashExtractContent } from "@/lib/change-gate";
 import { runCheckForWatch } from "@/lib/check";
 import { listEvidenceUrlsForWatch } from "@/lib/checks";
 import { detectEvent } from "@/lib/detector";
@@ -116,6 +118,32 @@ function candidate(
     snippet: "snippet",
     published_at: "2026-07-25T10:00:00+12:00",
     retrieval_source: "tavily",
+    ...overrides,
+  };
+}
+
+function page(
+  url: string,
+  extractText: string,
+  overrides: Partial<RetrievalCandidate> = {},
+) {
+  return {
+    candidate: candidate(url, { snippet: extractText, ...overrides }),
+    contentHash: hashExtractContent(extractText),
+  };
+}
+
+function planState(
+  overrides: Partial<PlanRuntimeState> = {},
+): PlanRuntimeState {
+  return {
+    last_check_at: "2026-07-25T06:00:00Z",
+    pending_follow_up: false,
+    next_eligible_at: null,
+    pending_actions: null,
+    planner_note: null,
+    url_revisits: {},
+    url_fingerprints: {},
     ...overrides,
   };
 }
@@ -196,17 +224,14 @@ describe("runCheckForWatch", () => {
 
     await runCheckForWatch(
       watchRow({
-        plan_state: {
-          last_check_at: "2026-07-25T06:00:00Z",
+        plan_state: planState({
           pending_follow_up: true,
           next_eligible_at: "2026-07-25T10:00:00Z",
           pending_actions: {
             use_follow_up_queries: true,
             revisit_urls: [],
           },
-          planner_note: null,
-          url_revisits: {},
-        },
+        }),
       }),
     );
 
@@ -264,14 +289,11 @@ describe("runCheckForWatch", () => {
   it("re-checks an updated page the AI queued and can trigger from it (rain-alert shape)", async () => {
     // A previous run saw the page while it showed no rain; the AI queued a
     // re-check for after the day ends. This run re-fetches it, now updated.
+    const extract = "14.2 mm of rain recorded in Auckland on Saturday 25 July";
     vi.mocked(listEvidenceUrlsForWatch).mockResolvedValue(
       new Set([REVISIT_URL]),
     );
-    vi.mocked(retrieveByUrls).mockResolvedValue([
-      candidate(REVISIT_URL, {
-        snippet: "14.2 mm of rain recorded in Auckland on Saturday 25 July",
-      }),
-    ]);
+    vi.mocked(retrieveByUrls).mockResolvedValue([page(REVISIT_URL, extract)]);
     mockDetect((c) =>
       c.url === REVISIT_URL
         ? {
@@ -284,17 +306,20 @@ describe("runCheckForWatch", () => {
 
     const result = await runCheckForWatch(
       watchRow({
-        plan_state: {
-          last_check_at: "2026-07-25T06:00:00Z",
+        plan_state: planState({
           pending_follow_up: true,
           next_eligible_at: "2026-07-25T10:00:00Z",
           pending_actions: {
             use_follow_up_queries: false,
             revisit_urls: [REVISIT_URL],
           },
-          planner_note: null,
-          url_revisits: {},
-        },
+          url_fingerprints: {
+            [REVISIT_URL]: {
+              content_hash: hashExtractContent("no rain yet"),
+              last_seen_at: "2026-07-25T06:00:00Z",
+            },
+          },
+        }),
       }),
     );
 
@@ -306,6 +331,57 @@ describe("runCheckForWatch", () => {
     const savedState = vi.mocked(updateWatchPlanState).mock.calls[0]![2];
     expect(savedState.url_revisits[REVISIT_URL]?.count).toBe(1);
     expect(savedState.pending_follow_up).toBe(false);
+    expect(savedState.url_fingerprints[REVISIT_URL]?.content_hash).toBe(
+      hashExtractContent(extract),
+    );
+  });
+
+  it("skips detectEvent when a revisited page fingerprint is unchanged", async () => {
+    const extract = "official page still shows no change";
+    const hash = hashExtractContent(extract);
+    vi.mocked(listEvidenceUrlsForWatch).mockResolvedValue(
+      new Set([REVISIT_URL]),
+    );
+    vi.mocked(retrieveByUrls).mockResolvedValue([page(REVISIT_URL, extract)]);
+
+    const result = await runCheckForWatch(
+      watchRow({
+        plan_state: planState({
+          pending_follow_up: true,
+          next_eligible_at: "2026-07-25T10:00:00Z",
+          pending_actions: {
+            use_follow_up_queries: false,
+            revisit_urls: [REVISIT_URL],
+          },
+          url_fingerprints: {
+            [REVISIT_URL]: {
+              content_hash: hash,
+              last_seen_at: "2026-07-25T06:00:00Z",
+            },
+          },
+        }),
+      }),
+    );
+
+    expect(vi.mocked(detectEvent)).not.toHaveBeenCalled();
+    expect(result.sourcesEvaluated).toBe(0);
+    expect(result.triggered).toBe(false);
+    expect(vi.mocked(decideNextAction)).not.toHaveBeenCalled();
+    const savedState = vi.mocked(updateWatchPlanState).mock.calls[0]![2];
+    expect(savedState.planner_note).toContain("change_gate");
+    expect(savedState.url_fingerprints[REVISIT_URL]?.content_hash).toBe(hash);
+  });
+
+  it("does not consult the dig-deeper planner when round 1 judges nothing", async () => {
+    const result = await runCheckForWatch(watchRow());
+
+    expect(result.sourcesEvaluated).toBe(0);
+    expect(result.followUpRan).toBe(false);
+    expect(vi.mocked(decideNextAction)).not.toHaveBeenCalled();
+    const savedState = vi.mocked(updateWatchPlanState).mock.calls[0]![2];
+    expect(savedState.planner_note).toBe(
+      "change_gate: no new or changed candidates",
+    );
   });
 
   it("refuses a queued re-check whose per-URL budget is exhausted", async () => {
@@ -316,19 +392,17 @@ describe("runCheckForWatch", () => {
 
     await runCheckForWatch(
       watchRow({
-        plan_state: {
-          last_check_at: "2026-07-25T06:00:00Z",
+        plan_state: planState({
           pending_follow_up: true,
           next_eligible_at: "2026-07-25T10:00:00Z",
           pending_actions: {
             use_follow_up_queries: false,
             revisit_urls: [REVISIT_URL],
           },
-          planner_note: null,
           url_revisits: {
             [REVISIT_URL]: { count: 2, last_at: "2026-07-25T06:00:00Z" },
           },
-        },
+        }),
       }),
     );
 
