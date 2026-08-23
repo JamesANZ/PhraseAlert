@@ -2,12 +2,20 @@
 
 /**
  * @title WatchList
- * @notice Dashboard list of saved watches with pause, resume, delete, and findings links.
- * @dev Client component; mutates via /api/watch/[id] PATCH and DELETE. Filters by active vs triggered.
+ * @notice Dashboard list of saved watches with search, keyword filter, grouping, pause, resume, delete.
+ * @dev Client component; mutates via /api/watch/[id] PATCH and DELETE. Filters by active vs triggered and category keyword.
  */
 import Link from "next/link";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import {
+  categoryHeadingId,
+  groupWatchesByCategory,
+  listWatchKeywords,
+  normalizeCategory,
+  watchMatchesKeyword,
+  watchMatchesQuery,
+} from "@/lib/category";
 
 export interface WatchListItem {
   id: string;
@@ -16,6 +24,7 @@ export interface WatchListItem {
   status: "watching" | "triggered" | "paused";
   createdAt: string;
   triggeredAt: string | null;
+  category?: string | null;
 }
 
 type WatchFilter = "active" | "triggered";
@@ -56,10 +65,43 @@ export function WatchList({ watches }: { watches: WatchListItem[] }) {
   const [filter, setFilter] = useState<WatchFilter>(() =>
     initialFilter(watches),
   );
+  const [query, setQuery] = useState("");
+  const [keyword, setKeyword] = useState<string | null>(null);
 
-  const activeWatches = watches.filter(isActiveWatch);
-  const triggeredWatches = watches.filter(isTriggeredWatch);
-  const visibleWatches = filter === "active" ? activeWatches : triggeredWatches;
+  const activeWatches = useMemo(() => watches.filter(isActiveWatch), [watches]);
+  const triggeredWatches = useMemo(
+    () => watches.filter(isTriggeredWatch),
+    [watches],
+  );
+  const statusWatches = filter === "active" ? activeWatches : triggeredWatches;
+  const keywords = useMemo(
+    () => listWatchKeywords(statusWatches),
+    [statusWatches],
+  );
+  const keywordCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const watch of statusWatches) {
+      const label = normalizeCategory(watch.category);
+      counts.set(label, (counts.get(label) ?? 0) + 1);
+    }
+    return counts;
+  }, [statusWatches]);
+  const selectedKeyword =
+    keyword && keywords.includes(keyword) ? keyword : null;
+  const visibleWatches = useMemo(
+    () =>
+      statusWatches.filter(
+        (watch) =>
+          watchMatchesKeyword(watch, selectedKeyword) &&
+          watchMatchesQuery(watch, query),
+      ),
+    [statusWatches, selectedKeyword, query],
+  );
+  const groups = useMemo(
+    () => groupWatchesByCategory(visibleWatches),
+    [visibleWatches],
+  );
+  const hasQuery = query.trim().length > 0;
 
   async function updateStatus(
     id: string,
@@ -106,30 +148,98 @@ export function WatchList({ watches }: { watches: WatchListItem[] }) {
 
   return (
     <div className="watch-list-wrap">
-      <div className="watch-filter" role="tablist" aria-label="Filter alerts">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={filter === "active"}
-          className={`watch-filter-btn${filter === "active" ? " is-active" : ""}`}
-          onClick={() => setFilter("active")}
-        >
-          Active
-          <span className="watch-filter-count">{activeWatches.length}</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={filter === "triggered"}
-          className={`watch-filter-btn${filter === "triggered" ? " is-active" : ""}`}
-          onClick={() => setFilter("triggered")}
-        >
-          Triggered
-          <span className="watch-filter-count">{triggeredWatches.length}</span>
-        </button>
+      <div className="watch-list-toolbar">
+        <div className="watch-filter" role="tablist" aria-label="Filter alerts">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={filter === "active"}
+            className={`watch-filter-btn${filter === "active" ? " is-active" : ""}`}
+            onClick={() => setFilter("active")}
+          >
+            Active
+            <span className="watch-filter-count">{activeWatches.length}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={filter === "triggered"}
+            className={`watch-filter-btn${filter === "triggered" ? " is-active" : ""}`}
+            onClick={() => setFilter("triggered")}
+          >
+            Triggered
+            <span className="watch-filter-count">
+              {triggeredWatches.length}
+            </span>
+          </button>
+        </div>
+
+        <div className="watch-search">
+          <label className="visually-hidden" htmlFor="watch-search">
+            Search alerts
+          </label>
+          <svg
+            className="watch-search-icon"
+            width="16"
+            height="16"
+            viewBox="0 0 16 16"
+            fill="none"
+            aria-hidden="true"
+          >
+            <circle cx="7" cy="7" r="4.5" stroke="currentColor" />
+            <path
+              d="M10.5 10.5 14 14"
+              stroke="currentColor"
+              strokeLinecap="round"
+            />
+          </svg>
+          <input
+            id="watch-search"
+            className="watch-search-input"
+            type="search"
+            placeholder="Search alerts"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            autoComplete="off"
+          />
+        </div>
       </div>
 
-      {visibleWatches.length === 0 ? (
+      {keywords.length > 1 ? (
+        <div
+          className="watch-keywords"
+          role="group"
+          aria-label="Filter by keyword"
+        >
+          <button
+            type="button"
+            className={`watch-keyword-btn${selectedKeyword === null ? " is-active" : ""}`}
+            aria-pressed={selectedKeyword === null}
+            onClick={() => setKeyword(null)}
+          >
+            All
+            <span className="watch-filter-count">{statusWatches.length}</span>
+          </button>
+          {keywords.map((label) => (
+            <button
+              key={label}
+              type="button"
+              className={`watch-keyword-btn${selectedKeyword === label ? " is-active" : ""}`}
+              aria-pressed={selectedKeyword === label}
+              onClick={() =>
+                setKeyword((current) => (current === label ? null : label))
+              }
+            >
+              {label}
+              <span className="watch-filter-count">
+                {keywordCounts.get(label) ?? 0}
+              </span>
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      {statusWatches.length === 0 ? (
         <div className="empty-state watch-filter-empty">
           <p className="empty-state-title">
             {filter === "active"
@@ -142,63 +252,110 @@ export function WatchList({ watches }: { watches: WatchListItem[] }) {
               : "When an active alert fires, it will show up here with findings."}
           </p>
         </div>
+      ) : visibleWatches.length === 0 ? (
+        <div className="empty-state watch-filter-empty">
+          <p className="empty-state-title">No matching alerts</p>
+          <p>
+            Nothing in {filter === "active" ? "Active" : "Triggered"}
+            {selectedKeyword ? ` / ${selectedKeyword}` : ""} matches
+            {hasQuery ? ` "${query.trim()}".` : "."} Try another phrase or
+            keyword.
+          </p>
+        </div>
       ) : (
-        <div className="alert-panel watch-list">
-          {visibleWatches.map((watch) => (
-            <article key={watch.id} className="alert-row">
-              <Link href={`/watches/${watch.id}`} className="alert-row-main">
-                <div className="alert-row-top">
-                  <p className="alert-row-title">
-                    &quot;{watch.rawInput}&quot;
-                  </p>
-                  <span className={`watch-status ${watch.status}`}>
-                    {statusLabel(watch.status)}
-                  </span>
-                </div>
-                <p className="alert-row-desc">{watch.clarifiedStatement}</p>
-                <span className="alert-row-date">
-                  {watch.status === "triggered" && watch.triggeredAt
-                    ? `Triggered ${formatDate(watch.triggeredAt)}`
-                    : `Since ${formatDate(watch.createdAt)}`}
-                  {watch.status === "triggered" ? " · View findings" : ""}
+        <div className="watch-groups">
+          {groups.map((group) => (
+            <section
+              key={group.category}
+              className="watch-group"
+              aria-labelledby={categoryHeadingId(group.category)}
+            >
+              <header className="watch-group-head">
+                <h2
+                  id={categoryHeadingId(group.category)}
+                  className="watch-group-title"
+                >
+                  {group.category}
+                </h2>
+                <span className="watch-group-count">
+                  {group.watches.length}
                 </span>
-              </Link>
-              <div className="alert-row-foot">
-                <div className="alert-row-actions">
-                  {watch.status === "paused" ? (
-                    <button
-                      className="btn btn-ghost btn-small"
-                      type="button"
-                      onClick={() => void updateStatus(watch.id, "resume")}
-                    >
-                      Resume
-                    </button>
-                  ) : watch.status === "watching" ? (
-                    <button
-                      className="btn btn-ghost btn-small"
-                      type="button"
-                      onClick={() => void updateStatus(watch.id, "pause")}
-                    >
-                      Pause
-                    </button>
-                  ) : (
+              </header>
+              <div className="alert-panel watch-list">
+                {group.watches.map((watch) => (
+                  <article key={watch.id} className="alert-row">
                     <Link
-                      className="btn btn-ghost btn-small"
                       href={`/watches/${watch.id}`}
+                      className="alert-row-main"
                     >
-                      Findings
+                      <div className="alert-row-top">
+                        <p className="alert-row-title">
+                          &quot;{watch.rawInput}&quot;
+                        </p>
+                        <span className={`watch-status ${watch.status}`}>
+                          {statusLabel(watch.status)}
+                        </span>
+                      </div>
+                      <p className="alert-row-desc">
+                        {watch.clarifiedStatement}
+                      </p>
+                      <span className="alert-row-date">
+                        {watch.status === "triggered" && watch.triggeredAt
+                          ? `Triggered ${formatDate(watch.triggeredAt)}`
+                          : `Since ${formatDate(watch.createdAt)}`}
+                        {watch.status === "triggered" ? " · View findings" : ""}
+                      </span>
                     </Link>
-                  )}
-                  <button
-                    className="btn btn-danger btn-small"
-                    type="button"
-                    onClick={() => void updateStatus(watch.id, "delete")}
-                  >
-                    Delete
-                  </button>
-                </div>
+                    <div className="alert-row-foot">
+                      <button
+                        type="button"
+                        className="alert-row-category"
+                        onClick={() =>
+                          setKeyword(normalizeCategory(watch.category))
+                        }
+                      >
+                        {normalizeCategory(watch.category)}
+                      </button>
+                      <div className="alert-row-actions">
+                        {watch.status === "paused" ? (
+                          <button
+                            className="btn btn-ghost btn-small"
+                            type="button"
+                            onClick={() =>
+                              void updateStatus(watch.id, "resume")
+                            }
+                          >
+                            Resume
+                          </button>
+                        ) : watch.status === "watching" ? (
+                          <button
+                            className="btn btn-ghost btn-small"
+                            type="button"
+                            onClick={() => void updateStatus(watch.id, "pause")}
+                          >
+                            Pause
+                          </button>
+                        ) : (
+                          <Link
+                            className="btn btn-ghost btn-small"
+                            href={`/watches/${watch.id}`}
+                          >
+                            Findings
+                          </Link>
+                        )}
+                        <button
+                          className="btn btn-danger btn-small"
+                          type="button"
+                          onClick={() => void updateStatus(watch.id, "delete")}
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                ))}
               </div>
-            </article>
+            </section>
           ))}
         </div>
       )}

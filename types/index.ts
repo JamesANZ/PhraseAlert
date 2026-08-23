@@ -148,6 +148,8 @@ export const WatchSpecSchema = z.object({
   monitoring_plan: MonitoringPlanSchema.optional(),
   /** @dev Mutable plan state updated after each check; absent until the first plan-aware run. */
   plan_state: PlanRuntimeStateSchema.optional(),
+  /** @dev Short grouping keyword from the HF compile/categorize pass. Absent on legacy watches. */
+  category: z.string().min(1).max(40).optional(),
   created_at: z.string().datetime({ offset: true }),
   check_frequency: CheckFrequencySchema.default("daily"),
   status: WatchStatusSchema.default("watching"),

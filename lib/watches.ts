@@ -186,6 +186,25 @@ export async function updateWatchPlanState(
 }
 
 /**
+ * @notice Write category keywords onto owned watch specs.
+ * @dev Used after the HF classify pass. Skips unknown ids and unchanged values.
+ */
+export async function persistWatchCategories(
+  userId: string,
+  updates: { id: string; category: string }[],
+): Promise<void> {
+  for (const { id, category } of updates) {
+    const existing = await getWatch(id, userId);
+    if (!existing || existing.spec.category === category) continue;
+
+    await db
+      .update(watches)
+      .set({ spec: { ...existing.spec, category } })
+      .where(and(eq(watches.id, id), eq(watches.userId, userId)));
+  }
+}
+
+/**
  * @notice Permanently delete a watch for the owning user.
  * @dev Removes evidence → checks → watch so FK constraints cannot block deletion.
  * @return True if a row was deleted.

@@ -8,6 +8,7 @@ import { WatchFindingsView } from "@/components/WatchFindingsView";
 import { auth } from "@/lib/auth";
 import { getWatchFindings } from "@/lib/checks";
 import { initDb } from "@/lib/db";
+import { normalizeCategory } from "@/lib/category";
 import { getWatch } from "@/lib/watches";
 
 function statusLabel(status: "watching" | "triggered" | "paused"): string {
@@ -53,6 +54,11 @@ export default async function WatchDetailPage({
           </div>
           {watch.spec.clarified_statement ? (
             <p className="app-page-lede">{watch.spec.clarified_statement}</p>
+          ) : null}
+          {watch.spec.category ? (
+            <p className="app-page-stat findings-category">
+              {normalizeCategory(watch.spec.category)}
+            </p>
           ) : null}
         </header>
 

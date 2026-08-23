@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import { WatchList } from "@/components/WatchList";
 import { auth } from "@/lib/auth";
 import { getBillingStatus } from "@/lib/billing/entitlements";
+import { ensureWatchCategories } from "@/lib/categorize";
 import { initDb } from "@/lib/db";
 import { countActiveWatches, listWatches } from "@/lib/watches";
 
@@ -18,7 +19,10 @@ export default async function WatchesPage() {
 
   await initDb();
   const userId = session.user.id;
-  const watches = await listWatches(userId);
+  const watches = await ensureWatchCategories(
+    await listWatches(userId),
+    userId,
+  );
   const activeCount = await countActiveWatches(userId);
   const billing = await getBillingStatus(userId);
   const limit = billing?.watchLimit ?? 3;
@@ -36,6 +40,7 @@ export default async function WatchesPage() {
     status: w.status,
     createdAt: w.createdAt,
     triggeredAt: w.triggeredAt,
+    category: w.spec.category,
   }));
 
   return (

@@ -4,6 +4,7 @@
  * @dev Phase 1 judgment layer. Uses Hugging Face chat completion via `completeJson` with strict system prompts.
  * @custom:pipeline step 1 — compile
  */
+import { normalizeCategory } from "./category";
 import { completeJson } from "./inference";
 import { sanitizeMonitoringPlan } from "./monitoring-plan";
 import {
@@ -68,6 +69,7 @@ Return ONLY valid JSON matching this schema:
   "entities": ["..."],
   "search_queries": ["..."],
   "authoritative_domains": ["..."],
+  "category": "Sports",
   "monitoring_plan": {
     "baseline_queries": ["..."],
     "follow_up_queries": ["..."],
@@ -84,6 +86,7 @@ search_queries should be 2-4 concrete web search phrases that find evidence the 
 (results, winner declared, threshold crossed, official confirmation, recorded measurements). Prefer event/result phrasing with year or outcome words — NOT forecast/warning phrasing.
 NEVER use live-dashboard queries such as "price today", "current value", "live chart", or "live score".
 authoritative_domains should be official or primary news/data sources where applicable. Spell domain names correctly (e.g. metservice.com, not metervice.com).
+category is a 1-2 word Title Case grouping keyword so similar watches can be listed together. Prefer Sports, Finance, Politics, Weather, Technology, Law, Health, Travel, Entertainment, Science when they fit. Reuse an existing category from the user prompt when it fits. Keep short acronyms (AFL, Fed, US) uppercase. Do not copy the full watch sentence.
 
 monitoring_plan directs how the monitor keeps searching over time:
 - baseline_queries: the searches to run on every check (usually the same as search_queries).
@@ -126,6 +129,7 @@ const CompiledSpecBodySchema = WatchSpecSchema.omit({
   status: true,
   monitoring_plan: true,
   plan_state: true,
+  category: true,
 });
 
 /** @dev Common LLM misspellings of well-known domains. */
@@ -175,6 +179,7 @@ export async function assessVagueness(
  * @param options.createdAt ISO timestamp anchoring the post-watch-only filter.
  * @param options.id Optional watch id (defaults to `w_<uuid8>`).
  * @param options.userId Owner user id.
+ * @param options.existingCategories Category keywords already used by this user.
  * @return Validated WatchSpec.
  */
 export async function compileWatchSpec(
@@ -185,13 +190,22 @@ export async function compileWatchSpec(
     id?: string;
     userId?: string;
     checkFrequency?: "daily" | "every_6h" | "hourly" | "every_15m";
+    existingCategories?: string[];
   } = {},
 ): Promise<WatchSpec> {
   const clarified = options.clarifiedStatement ?? rawInput;
+  const existing = (options.existingCategories ?? [])
+    .map(normalizeCategory)
+    .filter((category, index, all) => all.indexOf(category) === index);
+  const existingHint =
+    existing.length > 0
+      ? `Existing categories to reuse when they fit: ${existing.join(", ")}.`
+      : "No existing categories yet.";
   const { parsed } = await completeJson<unknown>(
     COMPILE_SYSTEM,
     `Raw input: "${rawInput}"
 Clarified statement: "${clarified}"
+${existingHint}
 
 Compile this into a Watch Spec body.`,
   );
@@ -225,9 +239,15 @@ Compile this into a Watch Spec body.`,
       baseline_queries: body.search_queries.slice(0, PLAN_MAX_QUERIES),
     });
 
+  const category =
+    typeof rawParsed.category === "string" && rawParsed.category.trim()
+      ? normalizeCategory(rawParsed.category)
+      : undefined;
+
   return WatchSpecSchema.parse({
     ...body,
     monitoring_plan: monitoringPlan,
+    ...(category ? { category } : {}),
     id: options.id ?? `w_${crypto.randomUUID().slice(0, 8)}`,
     user_id: options.userId ?? "eval_user",
     raw_input: rawInput,

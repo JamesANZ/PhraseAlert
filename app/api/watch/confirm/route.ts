@@ -11,7 +11,7 @@ import { getEffectivePlan, getUser } from "@/lib/billing/entitlements";
 import { assessVagueness, compileWatchSpec } from "@/lib/compiler";
 import { initDb } from "@/lib/db";
 import { checkFrequencyForPlan } from "@/lib/monitoring-plan";
-import { createWatch } from "@/lib/watches";
+import { createWatch, listWatches } from "@/lib/watches";
 
 const BodySchema = z.object({
   raw_input: z.string().trim().min(3).max(500),
@@ -46,11 +46,21 @@ export async function POST(request: Request) {
     const user = await getUser(userId);
     const effectivePlan = user ? getEffectivePlan(user) : "free";
 
+    const existingWatches = await listWatches(userId);
+    const existingCategories = [
+      ...new Set(
+        existingWatches
+          .map((watch) => watch.spec.category)
+          .filter((category): category is string => Boolean(category?.trim())),
+      ),
+    ];
+
     const spec = await compileWatchSpec(body.raw_input, {
       clarifiedStatement: clarified,
       userId,
       createdAt: new Date().toISOString(),
       checkFrequency: checkFrequencyForPlan(effectivePlan),
+      existingCategories,
     });
 
     const watch = await createWatch(spec, userId);
