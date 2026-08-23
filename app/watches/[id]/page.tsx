@@ -9,7 +9,7 @@ import { auth } from "@/lib/auth";
 import { getWatchFindings } from "@/lib/checks";
 import { initDb } from "@/lib/db";
 import { normalizeCategory } from "@/lib/category";
-import { getWatch } from "@/lib/watches";
+import { getWatch, markWatchViewed } from "@/lib/watches";
 
 function statusLabel(status: "watching" | "triggered" | "paused"): string {
   if (status === "watching") return "Active";
@@ -33,6 +33,7 @@ export default async function WatchDetailPage({
   if (!watch) notFound();
 
   const findings = await getWatchFindings(watch);
+  await markWatchViewed(watch.id, session.user.id);
 
   return (
     <main className="page-shell page-shell-app">

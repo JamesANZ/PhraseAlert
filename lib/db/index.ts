@@ -99,9 +99,13 @@ async function ensureSchema(): Promise<void> {
         spec JSONB NOT NULL,
         status TEXT NOT NULL DEFAULT 'watching',
         created_at TEXT NOT NULL,
-        triggered_at TEXT
+        triggered_at TEXT,
+        last_activity_at TEXT,
+        last_viewed_at TEXT
       )
     `,
+    sql`ALTER TABLE watches ADD COLUMN IF NOT EXISTS last_activity_at TEXT`,
+    sql`ALTER TABLE watches ADD COLUMN IF NOT EXISTS last_viewed_at TEXT`,
     sql`
       CREATE TABLE IF NOT EXISTS checks (
         id TEXT PRIMARY KEY,

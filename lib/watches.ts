@@ -18,6 +18,8 @@ export interface WatchRow {
   status: "watching" | "triggered" | "paused";
   createdAt: string;
   triggeredAt: string | null;
+  lastActivityAt: string | null;
+  lastViewedAt: string | null;
 }
 
 /** @dev Maps Drizzle row to WatchRow. */
@@ -30,6 +32,8 @@ function mapWatch(row: typeof watches.$inferSelect): WatchRow {
     status: row.status,
     createdAt: row.createdAt,
     triggeredAt: row.triggeredAt,
+    lastActivityAt: row.lastActivityAt ?? null,
+    lastViewedAt: row.lastViewedAt ?? null,
   };
 }
 
@@ -118,6 +122,8 @@ export async function createWatch(
     status: spec.status,
     createdAt: spec.created_at,
     triggeredAt: null,
+    lastActivityAt: spec.created_at,
+    lastViewedAt: spec.created_at,
   });
 
   const created = await getWatch(spec.id, ownerId);
@@ -180,6 +186,44 @@ export async function updateWatchPlanState(
   await db
     .update(watches)
     .set({ spec: { ...existing.spec, plan_state: planState } })
+    .where(and(eq(watches.id, id), eq(watches.userId, userId)));
+
+  return getWatch(id, userId);
+}
+
+/**
+ * @notice Record that a check wrote findings (triggered or not) so the list can pin it unread.
+ */
+export async function markWatchActivity(
+  id: string,
+  userId: string,
+  at: string = new Date().toISOString(),
+): Promise<WatchRow | null> {
+  const existing = await getWatch(id, userId);
+  if (!existing) return null;
+
+  await db
+    .update(watches)
+    .set({ lastActivityAt: at })
+    .where(and(eq(watches.id, id), eq(watches.userId, userId)));
+
+  return getWatch(id, userId);
+}
+
+/**
+ * @notice Clear the unread highlight after the owner opens the findings page.
+ */
+export async function markWatchViewed(
+  id: string,
+  userId: string,
+  at: string = new Date().toISOString(),
+): Promise<WatchRow | null> {
+  const existing = await getWatch(id, userId);
+  if (!existing) return null;
+
+  await db
+    .update(watches)
+    .set({ lastViewedAt: at })
     .where(and(eq(watches.id, id), eq(watches.userId, userId)));
 
   return getWatch(id, userId);

@@ -145,6 +145,10 @@ export const watches = pgTable("watches", {
     .default("watching"),
   createdAt: text("created_at").notNull(),
   triggeredAt: text("triggered_at"),
+  /** @dev ISO time of the last check that wrote findings (triggered or not). */
+  lastActivityAt: text("last_activity_at"),
+  /** @dev ISO time the owner last opened the findings page. */
+  lastViewedAt: text("last_viewed_at"),
 });
 
 /** @dev One scheduled or manual check run against a watch. */

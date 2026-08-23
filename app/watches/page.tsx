@@ -40,6 +40,8 @@ export default async function WatchesPage() {
     status: w.status,
     createdAt: w.createdAt,
     triggeredAt: w.triggeredAt,
+    lastActivityAt: w.lastActivityAt,
+    lastViewedAt: w.lastViewedAt,
     category: w.spec.category,
   }));
 

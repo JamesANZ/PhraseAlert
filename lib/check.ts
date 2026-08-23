@@ -48,6 +48,7 @@ import {
   type RetrievalMode,
 } from "@/lib/retrieval";
 import {
+  markWatchActivity,
   updateWatchPlanState,
   updateWatchStatus,
   type WatchRow,
@@ -328,6 +329,17 @@ export async function runCheckForWatch(
 
     await updateWatchStatus(watch.id, watch.userId, "triggered");
     triggered = true;
+  }
+
+  if (triggered || evidenceRecords.length > 0) {
+    try {
+      await markWatchActivity(watch.id, watch.userId, now);
+    } catch (err) {
+      console.error("[watch] failed to mark activity", {
+        watchId: watch.id,
+        err,
+      });
+    }
   }
 
   // Save plan state for the next run: last-run time, re-check budgets, fingerprints,

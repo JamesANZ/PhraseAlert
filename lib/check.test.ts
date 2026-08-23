@@ -43,6 +43,7 @@ vi.mock("@/lib/retrieval", () => ({
 vi.mock("@/lib/watches", () => ({
   updateWatchStatus: vi.fn(async () => null),
   updateWatchPlanState: vi.fn(async () => null),
+  markWatchActivity: vi.fn(async () => null),
 }));
 vi.mock("@/lib/monitoring-plan", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/monitoring-plan")>();
@@ -56,7 +57,11 @@ import { listEvidenceUrlsForWatch } from "@/lib/checks";
 import { detectEvent } from "@/lib/detector";
 import { decideNextAction } from "@/lib/monitoring-plan";
 import { retrieveByUrls, retrieveCandidates } from "@/lib/retrieval";
-import { updateWatchPlanState, updateWatchStatus } from "@/lib/watches";
+import {
+  markWatchActivity,
+  updateWatchPlanState,
+  updateWatchStatus,
+} from "@/lib/watches";
 
 const CREATED_AT = "2026-07-24T20:00:00+12:00";
 const REVISIT_URL = "https://metservice.com/auckland-daily";
@@ -104,6 +109,8 @@ function watchRow(specOverrides: Partial<WatchSpec> = {}) {
     status: "watching" as const,
     createdAt: CREATED_AT,
     triggeredAt: null,
+    lastActivityAt: CREATED_AT,
+    lastViewedAt: CREATED_AT,
   };
 }
 
@@ -266,6 +273,11 @@ describe("runCheckForWatch", () => {
       "u_test",
       "triggered",
     );
+    expect(vi.mocked(markWatchActivity)).toHaveBeenCalledWith(
+      "w_test",
+      "u_test",
+      expect.any(String),
+    );
     expect(vi.mocked(retrieveCandidates)).toHaveBeenCalledTimes(1);
   });
 
@@ -281,6 +293,7 @@ describe("runCheckForWatch", () => {
     const result = await runCheckForWatch(watchRow());
 
     expect(result.sourcesEvaluated).toBe(1);
+    expect(vi.mocked(markWatchActivity)).toHaveBeenCalled();
     expect(vi.mocked(detectEvent).mock.calls[0]![1].url).toBe(
       "https://news.example.com/new",
     );
@@ -367,6 +380,7 @@ describe("runCheckForWatch", () => {
     expect(result.sourcesEvaluated).toBe(0);
     expect(result.triggered).toBe(false);
     expect(vi.mocked(decideNextAction)).not.toHaveBeenCalled();
+    expect(vi.mocked(markWatchActivity)).not.toHaveBeenCalled();
     const savedState = vi.mocked(updateWatchPlanState).mock.calls[0]![2];
     expect(savedState.planner_note).toContain("change_gate");
     expect(savedState.url_fingerprints[REVISIT_URL]?.content_hash).toBe(hash);
@@ -378,6 +392,7 @@ describe("runCheckForWatch", () => {
     expect(result.sourcesEvaluated).toBe(0);
     expect(result.followUpRan).toBe(false);
     expect(vi.mocked(decideNextAction)).not.toHaveBeenCalled();
+    expect(vi.mocked(markWatchActivity)).not.toHaveBeenCalled();
     const savedState = vi.mocked(updateWatchPlanState).mock.calls[0]![2];
     expect(savedState.planner_note).toBe(
       "change_gate: no new or changed candidates",
