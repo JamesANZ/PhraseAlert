@@ -3,7 +3,7 @@
 /**
  * @title WatchList
  * @notice Dashboard list of saved watches with search, keyword filter, grouping, pause, resume, delete.
- * @dev Client component; mutates via /api/watch/[id] PATCH and DELETE. Filters by active vs triggered and category keyword. Unread findings pin to the top.
+ * @dev Client component; mutates via /api/watch/[id] PATCH and DELETE. Filters by active, inactive (paused), or triggered, plus category keyword. Unread findings pin to the top.
  */
 import Link from "next/link";
 import { useMemo, useState } from "react";
@@ -16,6 +16,13 @@ import {
   watchMatchesKeyword,
   watchMatchesQuery,
 } from "@/lib/category";
+import {
+  initialWatchFilter,
+  isActiveWatch,
+  isInactiveWatch,
+  isTriggeredWatch,
+  watchFilterLabel,
+} from "@/lib/watch-filter";
 import { groupWatchesForDashboard, isWatchUnread } from "@/lib/watch-unread";
 
 export interface WatchListItem {
@@ -29,8 +36,6 @@ export interface WatchListItem {
   lastViewedAt: string | null;
   category?: string | null;
 }
-
-type WatchFilter = "active" | "triggered";
 
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleString(undefined, {
@@ -48,14 +53,6 @@ function statusLabel(status: WatchListItem["status"]): string {
   return "Paused";
 }
 
-function isActiveWatch(watch: WatchListItem): boolean {
-  return watch.status === "watching" || watch.status === "paused";
-}
-
-function isTriggeredWatch(watch: WatchListItem): boolean {
-  return watch.status === "triggered";
-}
-
 function watchDateLabel(watch: WatchListItem): string {
   if (watch.status === "triggered" && watch.triggeredAt) {
     return `Triggered ${formatDate(watch.triggeredAt)}`;
@@ -66,27 +63,27 @@ function watchDateLabel(watch: WatchListItem): string {
   return `Since ${formatDate(watch.createdAt)}`;
 }
 
-function initialFilter(watches: WatchListItem[]): WatchFilter {
-  const hasActive = watches.some(isActiveWatch);
-  const hasTriggered = watches.some(isTriggeredWatch);
-  if (!hasActive && hasTriggered) return "triggered";
-  return "active";
-}
-
 export function WatchList({ watches }: { watches: WatchListItem[] }) {
   const router = useRouter();
-  const [filter, setFilter] = useState<WatchFilter>(() =>
-    initialFilter(watches),
-  );
+  const [filter, setFilter] = useState(() => initialWatchFilter(watches));
   const [query, setQuery] = useState("");
   const [keyword, setKeyword] = useState<string | null>(null);
 
   const activeWatches = useMemo(() => watches.filter(isActiveWatch), [watches]);
+  const inactiveWatches = useMemo(
+    () => watches.filter(isInactiveWatch),
+    [watches],
+  );
   const triggeredWatches = useMemo(
     () => watches.filter(isTriggeredWatch),
     [watches],
   );
-  const statusWatches = filter === "active" ? activeWatches : triggeredWatches;
+  const statusWatches =
+    filter === "active"
+      ? activeWatches
+      : filter === "inactive"
+        ? inactiveWatches
+        : triggeredWatches;
   const keywords = useMemo(
     () => listWatchKeywords(statusWatches),
     [statusWatches],
@@ -117,6 +114,10 @@ export function WatchList({ watches }: { watches: WatchListItem[] }) {
   const unreadActiveCount = useMemo(
     () => activeWatches.filter(isWatchUnread).length,
     [activeWatches],
+  );
+  const unreadInactiveCount = useMemo(
+    () => inactiveWatches.filter(isWatchUnread).length,
+    [inactiveWatches],
   );
   const unreadTriggeredCount = useMemo(
     () => triggeredWatches.filter(isWatchUnread).length,
@@ -182,6 +183,19 @@ export function WatchList({ watches }: { watches: WatchListItem[] }) {
             <span className="watch-filter-count">{activeWatches.length}</span>
             {unreadActiveCount > 0 ? (
               <span className="watch-unread-count">{unreadActiveCount}</span>
+            ) : null}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={filter === "inactive"}
+            className={`watch-filter-btn${filter === "inactive" ? " is-active" : ""}`}
+            onClick={() => setFilter("inactive")}
+          >
+            Inactive
+            <span className="watch-filter-count">{inactiveWatches.length}</span>
+            {unreadInactiveCount > 0 ? (
+              <span className="watch-unread-count">{unreadInactiveCount}</span>
             ) : null}
           </button>
           <button
@@ -271,19 +285,23 @@ export function WatchList({ watches }: { watches: WatchListItem[] }) {
           <p className="empty-state-title">
             {filter === "active"
               ? "No active alerts"
-              : "No triggered alerts yet"}
+              : filter === "inactive"
+                ? "No paused alerts"
+                : "No triggered alerts yet"}
           </p>
           <p>
             {filter === "active"
-              ? "Triggered alerts move here out of Active. Create a new alert to keep watching."
-              : "When an active alert fires, it will show up here with findings."}
+              ? "Paused alerts move to Inactive. Create a new alert to keep watching."
+              : filter === "inactive"
+                ? "Pause an active alert to stop checking it without deleting it."
+                : "When an active alert fires, it will show up here with findings."}
           </p>
         </div>
       ) : visibleWatches.length === 0 ? (
         <div className="empty-state watch-filter-empty">
           <p className="empty-state-title">No matching alerts</p>
           <p>
-            Nothing in {filter === "active" ? "Active" : "Triggered"}
+            Nothing in {watchFilterLabel(filter)}
             {selectedKeyword ? ` / ${selectedKeyword}` : ""} matches
             {hasQuery ? ` "${query.trim()}".` : "."} Try another phrase or
             keyword.
