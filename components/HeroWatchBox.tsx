@@ -6,15 +6,45 @@
  */
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import {
+  DESKTOP_HERO_EXAMPLES,
+  MOBILE_HERO_EXAMPLES,
+  heroExamplesThatFit,
+} from "@/lib/hero-examples";
 
-const EXAMPLES = [
-  "Notify me when mortgage rates drop below 5%…",
-  "Tell me if this product goes on sale…",
-  "Let me know when my favorite artist announces a tour…",
-  "Tell me if Australian partner visa fees increase…",
-  "Notify me when a direct Sydney to Ulaanbaatar flight is announced…",
-  "Tell me when Raspberry Pi 6 is officially released…",
-];
+const MOBILE_QUERY = "(max-width: 760px)";
+const GHOST_PAD = 36;
+
+function measureText(container: HTMLElement, text: string): number {
+  const sample = container.querySelector("input") ?? container;
+  const font = getComputedStyle(sample).font;
+  const probe = document.createElement("span");
+  probe.style.cssText = `position:absolute;left:-9999px;white-space:nowrap;font:${font}`;
+  probe.textContent = text;
+  container.appendChild(probe);
+  const width = probe.offsetWidth;
+  probe.remove();
+  return width;
+}
+
+function examplesForInput(wrap: HTMLElement): string[] {
+  const pool = window.matchMedia(MOBILE_QUERY).matches
+    ? MOBILE_HERO_EXAMPLES
+    : DESKTOP_HERO_EXAMPLES;
+  const ghost = wrap.querySelector(".type-ghost");
+  const maxWidth =
+    ghost instanceof HTMLElement
+      ? Math.max(0, ghost.clientWidth - 12)
+      : Math.max(0, wrap.clientWidth - GHOST_PAD);
+  if (maxWidth === 0) return pool;
+  return heroExamplesThatFit(pool, maxWidth, (text) =>
+    measureText(wrap, text),
+  );
+}
+
+function sameExamples(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((text, i) => text === b[i]);
+}
 
 export function HeroWatchBox({ initialInput = "" }: { initialInput?: string }) {
   const router = useRouter();
@@ -24,6 +54,7 @@ export function HeroWatchBox({ initialInput = "" }: { initialInput?: string }) {
   const [typeText, setTypeText] = useState("");
   const [ghostHidden, setGhostHidden] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stateRef = useRef({
     index: 0,
@@ -31,6 +62,7 @@ export function HeroWatchBox({ initialInput = "" }: { initialInput?: string }) {
     deleting: false,
     stopped: false,
   });
+  const [examples, setExamples] = useState(MOBILE_HERO_EXAMPLES);
 
   useEffect(() => {
     const now = new Date();
@@ -46,6 +78,28 @@ export function HeroWatchBox({ initialInput = "" }: { initialInput?: string }) {
   }, []);
 
   useEffect(() => {
+    const wrap = wrapRef.current;
+    if (!wrap) return;
+
+    function update() {
+      if (!wrap) return;
+      const next = examplesForInput(wrap);
+      setExamples((current) => (sameExamples(current, next) ? current : next));
+    }
+
+    void document.fonts.ready.then(update);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(wrap);
+    const media = window.matchMedia(MOBILE_QUERY);
+    media.addEventListener("change", update);
+    return () => {
+      observer.disconnect();
+      media.removeEventListener("change", update);
+    };
+  }, []);
+
+  useEffect(() => {
     if (initialInput) {
       stateRef.current.stopped = true;
       setGhostHidden(true);
@@ -53,13 +107,19 @@ export function HeroWatchBox({ initialInput = "" }: { initialInput?: string }) {
   }, [initialInput]);
 
   useEffect(() => {
+    if (examples.length === 0) return;
     const reduceMotion = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
     ).matches;
-    if (reduceMotion || initialInput) {
-      setTypeText(EXAMPLES[0]);
+    if (reduceMotion || initialInput || stateRef.current.stopped) {
+      setTypeText(examples[0]);
       return;
     }
+
+    stateRef.current.index = 0;
+    stateRef.current.char = 0;
+    stateRef.current.deleting = false;
+    setTypeText("");
 
     const TYPE_MS = 42;
     const DELETE_MS = 16;
@@ -68,7 +128,7 @@ export function HeroWatchBox({ initialInput = "" }: { initialInput?: string }) {
 
     function tick() {
       if (stateRef.current.stopped) return;
-      const sentence = EXAMPLES[stateRef.current.index];
+      const sentence = examples[stateRef.current.index] ?? examples[0];
 
       if (!stateRef.current.deleting) {
         stateRef.current.char += 1;
@@ -85,7 +145,7 @@ export function HeroWatchBox({ initialInput = "" }: { initialInput?: string }) {
         if (stateRef.current.char === 0) {
           stateRef.current.deleting = false;
           stateRef.current.index =
-            (stateRef.current.index + 1) % EXAMPLES.length;
+            (stateRef.current.index + 1) % examples.length;
           timerRef.current = setTimeout(tick, GAP_MS);
           return;
         }
@@ -97,7 +157,7 @@ export function HeroWatchBox({ initialInput = "" }: { initialInput?: string }) {
     return () => {
       if (timerRef.current) clearTimeout(timerRef.current);
     };
-  }, [initialInput]);
+  }, [examples, initialInput]);
 
   function stopTypewriter() {
     stateRef.current.stopped = true;
@@ -123,7 +183,7 @@ export function HeroWatchBox({ initialInput = "" }: { initialInput?: string }) {
         <label className="visually-hidden" htmlFor="watch-input">
           Write what you want to get alerted on
         </label>
-        <div className="watch-input-wrap">
+        <div className="watch-input-wrap" ref={wrapRef}>
           <input
             id="watch-input"
             className="watch-input"
