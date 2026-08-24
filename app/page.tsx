@@ -154,7 +154,8 @@ export default function HomePage() {
               </p>
               <p className="step-label">You get notified</p>
               <p className="step-body">
-                When it happens, we email you. Until then, nothing.
+                When it happens, we email or text you. New findings are
+                highlighted on My alerts even if it hasn&apos;t triggered yet.
               </p>
             </div>
           </div>

@@ -2,7 +2,7 @@
 
 **Write a phrase. Get alerted when it's true.**
 
-PhraseAlert monitors the web for specific future events. You write a phrase like "Tell me if Australian partner visa fees increase" or "Notify me when Bitcoin passes $100,000". PhraseAlert checks for credible evidence that the phrase has become true. If it has, you get notified. If not, you hear nothing.
+PhraseAlert monitors the web for specific future events. You write a phrase like "Tell me if Australian partner visa fees increase" or "Notify me when Bitcoin passes $100,000". PhraseAlert checks for credible evidence that the phrase has become true. If it has, you get notified by email (and SMS on Plus/Max). If not, you still see new findings highlighted on My alerts.
 
 ## The problem
 
@@ -58,7 +58,7 @@ Three keyword alerts. One mattered. PhraseAlert sent that one.
 2. **Clarify until clear.** If the sentence is vague, PhraseAlert suggests more specific alert sentences and will not save until it is unambiguous.
 3. **Compile.** A model produces a structured watch spec: trigger conditions, non-triggers, search queries, authoritative domains, and a monitoring plan (baseline queries, follow-ups, optional page revisits).
 4. **Watch.** A 15-minute cron runs due checks based on the owner's plan. Each round retrieves web content via Tavily, filters out pre-watch and irrelevant results, evaluates candidates, and may dig deeper (follow-up queries / re-fetch known pages) when evidence is thin.
-5. **Notify.** When credible evidence confirms the event occurred _after_ the alert was created, you get email (and SMS on Plus/Max if a phone is saved). The same findings appear on the alert detail page.
+5. **Notify.** When credible evidence confirms the event occurred _after_ the alert was created, you get email (and SMS on Plus/Max if a phone is saved). Checks that find relevant sources still write findings and pin them unread on My alerts, even when the phrase has not come true yet. The same findings appear on the alert detail page.
 
 ## This repository
 
@@ -77,8 +77,8 @@ PhraseAlert is a Next.js App Router product with a judgment layer, live retrieva
 
 - Landing page with hero alert composer and Free / Plus / Max pricing
 - Create flow with clarification at `/watches/new`
-- Dashboard at `/watches` (“My alerts”) with Active / Triggered filters, pause, resume, delete, and check-now
-- Alert detail / findings page at `/watches/[id]` (same content as the trigger email)
+- Dashboard at `/watches` (“My alerts”) with Active / Inactive / Triggered filters, unread findings pinned to the top, pause, resume, delete, and check-now
+- Alert detail / findings page at `/watches/[id]` (same content as a trigger email, also shown when a check finds sources without triggering)
 - Billing at `/billing`: current plan, checkout (card or crypto), Stripe portal, optional SMS phone
 - Google sign-in via NextAuth
 - Neon Postgres via Drizzle (Vercel-ready)

@@ -71,7 +71,7 @@ export default async function WatchDetailPage({
             <p className="findings-empty-title">No findings yet</p>
             <p>
               {watch.status === "watching"
-                ? "We're still watching the web for this phrase. When it triggers, the email and this page will show the same summary and sources."
+                ? "We're still watching the web for this phrase. New findings show up here and on My alerts. If it triggers, we'll email or text you too."
                 : watch.status === "paused"
                   ? "This alert is paused. Resume it from My alerts to keep checking."
                   : "This alert is marked triggered, but no check evidence was stored."}
