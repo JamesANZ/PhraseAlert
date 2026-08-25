@@ -4,6 +4,7 @@ import {
   isActiveWatch,
   isInactiveWatch,
   isTriggeredWatch,
+  watchStatusLabel,
 } from "./watch-filter";
 
 describe("watch status filters", () => {
@@ -39,5 +40,11 @@ describe("watch status filters", () => {
     expect(
       initialWatchFilter([{ status: "paused" }, { status: "triggered" }]),
     ).toBe("inactive");
+  });
+
+  it("labels watch status for the UI", () => {
+    expect(watchStatusLabel("watching")).toBe("Active");
+    expect(watchStatusLabel("triggered")).toBe("Triggered");
+    expect(watchStatusLabel("paused")).toBe("Paused");
   });
 });

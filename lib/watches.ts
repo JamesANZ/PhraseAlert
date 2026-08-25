@@ -6,8 +6,9 @@
 import { db } from "@/lib/db";
 import { checks, evidence, watches } from "@/lib/db/schema";
 import { getWatchLimit } from "@/lib/billing/entitlements";
+import { extractShareToken, generateShareToken } from "@/lib/share";
 import type { PlanRuntimeState, WatchSpec } from "@/types";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 
 /** @dev Application-level watch record with camelCase fields and embedded WatchSpec JSON. */
 export interface WatchRow {
@@ -20,6 +21,7 @@ export interface WatchRow {
   triggeredAt: string | null;
   lastActivityAt: string | null;
   lastViewedAt: string | null;
+  shareToken: string | null;
 }
 
 /** @dev Maps Drizzle row to WatchRow. */
@@ -34,6 +36,7 @@ function mapWatch(row: typeof watches.$inferSelect): WatchRow {
     triggeredAt: row.triggeredAt,
     lastActivityAt: row.lastActivityAt ?? null,
     lastViewedAt: row.lastViewedAt ?? null,
+    shareToken: row.shareToken ?? null,
   };
 }
 
@@ -91,6 +94,76 @@ export async function getWatch(
 }
 
 /**
+ * @notice Fetch one watch by its unlisted share token.
+ * @dev Not scoped to owner. Returns null for missing or malformed tokens.
+ */
+export async function getWatchByShareToken(
+  token: string,
+): Promise<WatchRow | null> {
+  const shareToken = extractShareToken(token);
+  if (!shareToken) return null;
+
+  const rows = await db
+    .select()
+    .from(watches)
+    .where(eq(watches.shareToken, shareToken))
+    .limit(1);
+  const row = rows[0];
+  return row ? mapWatch(row) : null;
+}
+
+/**
+ * @notice Return the existing share token, or create one the first time the owner shares.
+ * @return Token string, or null if the watch is missing / not owned by userId.
+ */
+export async function ensureShareToken(
+  id: string,
+  userId: string,
+): Promise<string | null> {
+  const existing = await getWatch(id, userId);
+  if (!existing) return null;
+  if (existing.shareToken) return existing.shareToken;
+
+  const token = generateShareToken();
+  const updated = await db
+    .update(watches)
+    .set({ shareToken: token })
+    .where(
+      and(
+        eq(watches.id, id),
+        eq(watches.userId, userId),
+        isNull(watches.shareToken),
+      ),
+    )
+    .returning({ shareToken: watches.shareToken });
+
+  if (updated[0]?.shareToken) return updated[0].shareToken;
+
+  const raced = await getWatch(id, userId);
+  return raced?.shareToken ?? null;
+}
+
+/**
+ * @notice Fill in share tokens for any of the user's watches that don't have one yet.
+ * @dev So Share can copy the URL in the click handler without a network round-trip.
+ */
+export async function ensureMissingShareTokens(
+  rows: WatchRow[],
+  userId: string,
+): Promise<WatchRow[]> {
+  const filled: WatchRow[] = [];
+  for (const row of rows) {
+    if (row.shareToken) {
+      filled.push(row);
+      continue;
+    }
+    const token = await ensureShareToken(row.id, userId);
+    filled.push({ ...row, shareToken: token });
+  }
+  return filled;
+}
+
+/**
  * @notice Persist a compiled WatchSpec as a new watch.
  * @dev Throws if watch limit exceeded. Embeds user_id on the stored spec JSON.
  * @param spec Compiled WatchSpec from compiler.
@@ -124,6 +197,7 @@ export async function createWatch(
     triggeredAt: null,
     lastActivityAt: spec.created_at,
     lastViewedAt: spec.created_at,
+    shareToken: generateShareToken(),
   });
 
   const created = await getWatch(spec.id, ownerId);

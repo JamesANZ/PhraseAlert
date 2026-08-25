@@ -69,7 +69,9 @@ export function WatchCreator({ initialInput = "" }: { initialInput?: string }) {
       const data = await res.json();
       if (!res.ok) {
         if (res.status === 401) {
-          router.push("/login?callbackUrl=/watches/new");
+          router.push(
+            `/login?callbackUrl=${encodeURIComponent(`/watches/new?input=${encodeURIComponent(input)}`)}`,
+          );
           return;
         }
         if (data.upgradeUrl) setUpgradeUrl(data.upgradeUrl);
@@ -126,7 +128,9 @@ export function WatchCreator({ initialInput = "" }: { initialInput?: string }) {
       const data = await res.json();
       if (!res.ok) {
         if (res.status === 401) {
-          router.push("/login?callbackUrl=/watches/new");
+          router.push(
+            `/login?callbackUrl=${encodeURIComponent(`/watches/new?input=${encodeURIComponent(originalInput)}`)}`,
+          );
           return;
         }
         if (data.upgradeUrl) setUpgradeUrl(data.upgradeUrl);

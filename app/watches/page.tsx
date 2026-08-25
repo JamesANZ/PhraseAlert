@@ -9,7 +9,12 @@ import { auth } from "@/lib/auth";
 import { getBillingStatus } from "@/lib/billing/entitlements";
 import { ensureWatchCategories } from "@/lib/categorize";
 import { initDb } from "@/lib/db";
-import { countActiveWatches, listWatches } from "@/lib/watches";
+import { sharePath } from "@/lib/share";
+import {
+  countActiveWatches,
+  ensureMissingShareTokens,
+  listWatches,
+} from "@/lib/watches";
 
 export default async function WatchesPage() {
   const session = await auth();
@@ -19,8 +24,8 @@ export default async function WatchesPage() {
 
   await initDb();
   const userId = session.user.id;
-  const watches = await ensureWatchCategories(
-    await listWatches(userId),
+  const watches = await ensureMissingShareTokens(
+    await ensureWatchCategories(await listWatches(userId), userId),
     userId,
   );
   const activeCount = await countActiveWatches(userId);
@@ -43,6 +48,7 @@ export default async function WatchesPage() {
     lastActivityAt: w.lastActivityAt,
     lastViewedAt: w.lastViewedAt,
     category: w.spec.category,
+    sharePath: w.shareToken ? sharePath(w.shareToken) : "",
   }));
 
   return (

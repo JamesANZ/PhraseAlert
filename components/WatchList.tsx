@@ -8,6 +8,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { ShareAlertButton } from "@/components/ShareAlertButton";
 import {
   categoryHeadingId,
   groupWatchesByCategory,
@@ -22,6 +23,7 @@ import {
   isInactiveWatch,
   isTriggeredWatch,
   watchFilterLabel,
+  watchStatusLabel,
 } from "@/lib/watch-filter";
 import { groupWatchesForDashboard, isWatchUnread } from "@/lib/watch-unread";
 
@@ -35,6 +37,7 @@ export interface WatchListItem {
   lastActivityAt: string | null;
   lastViewedAt: string | null;
   category?: string | null;
+  sharePath: string;
 }
 
 function formatDate(iso: string): string {
@@ -45,12 +48,6 @@ function formatDate(iso: string): string {
     hour: "2-digit",
     minute: "2-digit",
   });
-}
-
-function statusLabel(status: WatchListItem["status"]): string {
-  if (status === "watching") return "Active";
-  if (status === "triggered") return "Triggered";
-  return "Paused";
 }
 
 function watchDateLabel(watch: WatchListItem): string {
@@ -353,7 +350,7 @@ export function WatchList({ watches }: { watches: WatchListItem[] }) {
                               <span className="watch-unread-badge">New</span>
                             ) : null}
                             <span className={`watch-status ${watch.status}`}>
-                              {statusLabel(watch.status)}
+                              {watchStatusLabel(watch.status)}
                             </span>
                           </div>
                         </div>
@@ -380,6 +377,12 @@ export function WatchList({ watches }: { watches: WatchListItem[] }) {
                           {normalizeCategory(watch.category)}
                         </button>
                         <div className="alert-row-actions">
+                          {watch.sharePath ? (
+                            <ShareAlertButton
+                              sharePath={watch.sharePath}
+                              rawInput={watch.rawInput}
+                            />
+                          ) : null}
                           {watch.status === "paused" ? (
                             <button
                               className="btn btn-ghost btn-small"

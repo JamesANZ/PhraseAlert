@@ -28,6 +28,8 @@ export interface WatchFindings {
   summary: string;
   confidence: number | null;
   triggeredAt: string | null;
+  /** @dev ISO time of the check these findings came from (may be unset on notify-time payloads). */
+  checkedAt?: string | null;
   sources: FindingsSource[];
 }
 

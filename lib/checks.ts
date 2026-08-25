@@ -222,7 +222,8 @@ export async function getWatchFindings(
     decideReasoning,
     summary,
     confidence: check.confidence == null ? null : check.confidence / 100,
-    triggeredAt: watch.triggeredAt ?? check.ranAt,
+    triggeredAt: watch.triggeredAt,
+    checkedAt: check.ranAt,
     sources,
   };
 }

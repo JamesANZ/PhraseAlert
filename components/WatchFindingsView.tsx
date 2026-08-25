@@ -27,16 +27,21 @@ function formatConfidence(value: number | null): string | null {
 
 export function WatchFindingsView({ findings }: { findings: WatchFindings }) {
   const triggeredLabel = formatDate(findings.triggeredAt);
+  const checkedLabel = formatDate(findings.checkedAt ?? null);
 
   return (
     <div className="findings">
       <section className="findings-section">
         <h2 className="findings-label">What we found</h2>
         <p className="findings-summary">{findings.summary}</p>
-        {(triggeredLabel || findings.confidence != null) && (
+        {(triggeredLabel || checkedLabel || findings.confidence != null) && (
           <p className="findings-meta">
             {[
-              triggeredLabel ? `Triggered ${triggeredLabel}` : null,
+              triggeredLabel
+                ? `Triggered ${triggeredLabel}`
+                : checkedLabel
+                  ? `Last checked ${checkedLabel}`
+                  : null,
               formatConfidence(findings.confidence),
             ]
               .filter(Boolean)

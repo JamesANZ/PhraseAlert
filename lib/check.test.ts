@@ -111,6 +111,7 @@ function watchRow(specOverrides: Partial<WatchSpec> = {}) {
     triggeredAt: null,
     lastActivityAt: CREATED_AT,
     lastViewedAt: CREATED_AT,
+    shareToken: null,
   };
 }
 

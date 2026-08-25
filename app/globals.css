@@ -1668,6 +1668,10 @@ textarea:focus-visible {
   text-transform: uppercase;
 }
 
+.app-page-stats .findings-category {
+  margin-top: 0;
+}
+
 .findings {
   display: flex;
   flex-direction: column;
@@ -1793,6 +1797,45 @@ textarea:focus-visible {
   color: var(--muted);
   font-size: 0.9rem;
   line-height: 1.6;
+}
+
+.share-kicker {
+  margin: 0 0 10px;
+  font-size: 0.68rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.11em;
+  color: rgba(165, 180, 209, 0.9);
+}
+
+.share-cta {
+  border: 1px solid rgba(129, 151, 255, 0.28);
+  border-radius: var(--radius-lg);
+  background: var(--brass-dim);
+  padding: 20px 22px;
+  margin: 0 0 18px;
+}
+
+.share-cta-title {
+  margin: 0 0 6px;
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+.share-cta p:not(.share-cta-title) {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
+.share-cta-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
 }
 
 .empty-state {

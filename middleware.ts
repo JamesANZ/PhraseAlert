@@ -9,7 +9,10 @@ import { middlewareAuth } from "@/lib/auth/edge";
 export default middlewareAuth((req) => {
   if (!req.auth) {
     const login = new URL("/login", req.nextUrl.origin);
-    login.searchParams.set("callbackUrl", req.nextUrl.pathname);
+    login.searchParams.set(
+      "callbackUrl",
+      `${req.nextUrl.pathname}${req.nextUrl.search}`,
+    );
     return NextResponse.redirect(login);
   }
 });

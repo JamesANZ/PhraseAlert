@@ -133,23 +133,33 @@ export const verificationTokens = pgTable(
  * @title watches
  * @notice User-created event watches with embedded compiled WatchSpec JSON.
  */
-export const watches = pgTable("watches", {
-  id: text("id").primaryKey(),
-  userId: text("user_id")
-    .notNull()
-    .references(() => authUsers.id),
-  rawInput: text("raw_input").notNull(),
-  spec: jsonb("spec").$type<WatchSpec>().notNull(),
-  status: text("status", { enum: ["watching", "triggered", "paused"] })
-    .notNull()
-    .default("watching"),
-  createdAt: text("created_at").notNull(),
-  triggeredAt: text("triggered_at"),
-  /** @dev ISO time of the last check that wrote findings (triggered or not). */
-  lastActivityAt: text("last_activity_at"),
-  /** @dev ISO time the owner last opened the findings page. */
-  lastViewedAt: text("last_viewed_at"),
-});
+export const watches = pgTable(
+  "watches",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => authUsers.id),
+    rawInput: text("raw_input").notNull(),
+    spec: jsonb("spec").$type<WatchSpec>().notNull(),
+    status: text("status", { enum: ["watching", "triggered", "paused"] })
+      .notNull()
+      .default("watching"),
+    createdAt: text("created_at").notNull(),
+    triggeredAt: text("triggered_at"),
+    /** @dev ISO time of the last check that wrote findings (triggered or not). */
+    lastActivityAt: text("last_activity_at"),
+    /** @dev ISO time the owner last opened the findings page. */
+    lastViewedAt: text("last_viewed_at"),
+    /** @dev Unguessable token for the public share page. Null until the owner shares. */
+    shareToken: text("share_token"),
+  },
+  (table) => ({
+    shareTokenUnique: uniqueIndex("watches_share_token_unique").on(
+      table.shareToken,
+    ),
+  }),
+);
 
 /** @dev One scheduled or manual check run against a watch. */
 export const checks = pgTable("checks", {

@@ -4,18 +4,15 @@
  */
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { ShareAlertButton } from "@/components/ShareAlertButton";
 import { WatchFindingsView } from "@/components/WatchFindingsView";
 import { auth } from "@/lib/auth";
 import { getWatchFindings } from "@/lib/checks";
 import { initDb } from "@/lib/db";
 import { normalizeCategory } from "@/lib/category";
-import { getWatch, markWatchViewed } from "@/lib/watches";
-
-function statusLabel(status: "watching" | "triggered" | "paused"): string {
-  if (status === "watching") return "Active";
-  if (status === "triggered") return "Triggered";
-  return "Paused";
-}
+import { watchStatusLabel } from "@/lib/watch-filter";
+import { getWatch, markWatchViewed, ensureShareToken } from "@/lib/watches";
+import { sharePath } from "@/lib/share";
 
 export default async function WatchDetailPage({
   params,
@@ -31,6 +28,9 @@ export default async function WatchDetailPage({
   await initDb();
   const watch = await getWatch(id, session.user.id);
   if (!watch) notFound();
+
+  const token = await ensureShareToken(watch.id, session.user.id);
+  if (!token) notFound();
 
   const findings = await getWatchFindings(watch);
   await markWatchViewed(watch.id, session.user.id);
@@ -50,7 +50,7 @@ export default async function WatchDetailPage({
               &quot;{watch.rawInput}&quot;
             </h1>
             <span className={`watch-status ${watch.status}`}>
-              {statusLabel(watch.status)}
+              {watchStatusLabel(watch.status)}
             </span>
           </div>
           {watch.spec.clarified_statement ? (
@@ -61,6 +61,12 @@ export default async function WatchDetailPage({
               {normalizeCategory(watch.spec.category)}
             </p>
           ) : null}
+          <div className="app-page-actions">
+            <ShareAlertButton
+              sharePath={sharePath(token)}
+              rawInput={watch.rawInput}
+            />
+          </div>
         </header>
 
         {findings &&

@@ -29,6 +29,13 @@ export function watchFilterLabel(filter: WatchFilter): string {
   return "Triggered";
 }
 
+/** @notice Human label for a watch lifecycle status. */
+export function watchStatusLabel(status: WatchStatus): string {
+  if (status === "watching") return "Active";
+  if (status === "triggered") return "Triggered";
+  return "Paused";
+}
+
 /**
  * @notice Default tab: Active if any watching, else Inactive if any paused, else Triggered.
  */
