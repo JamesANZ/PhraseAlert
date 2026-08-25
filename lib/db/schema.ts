@@ -5,6 +5,7 @@
  */
 import {
   boolean,
+  index,
   integer,
   jsonb,
   pgTable,
@@ -153,10 +154,22 @@ export const watches = pgTable(
     lastViewedAt: text("last_viewed_at"),
     /** @dev Unguessable token for the public share page. Null until the owner shares. */
     shareToken: text("share_token"),
+    /**
+     * @dev Copies of the same shared alert share this id so cron searches once.
+     *      Originals use the watch id; copies reuse the source group.
+     */
+    searchGroupId: text("search_group_id"),
   },
   (table) => ({
     shareTokenUnique: uniqueIndex("watches_share_token_unique").on(
       table.shareToken,
+    ),
+    searchGroupIdx: index("watches_search_group_id_idx").on(
+      table.searchGroupId,
+    ),
+    userSearchGroupUnique: uniqueIndex("watches_user_search_group_unique").on(
+      table.userId,
+      table.searchGroupId,
     ),
   }),
 );

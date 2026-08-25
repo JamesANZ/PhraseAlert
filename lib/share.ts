@@ -1,6 +1,7 @@
 /**
  * @title Public alert sharing
- * @notice Unlisted share links: anyone with the URL can view findings, not receive notifications.
+ * @notice Unlisted share links: anyone with the URL can view findings, not receive notifications
+ *         until they copy the alert onto their own account.
  * @dev Tokens are 32 hex chars. Watch ids are short and must never be used as public URLs.
  */
 import { normalizeCategory } from "@/lib/category";
@@ -55,11 +56,18 @@ export function sharePath(token: string): string {
 }
 
 /**
- * @notice Create-alert URL with the shared phrase pre-filled.
- * @dev Cloning starts a new timestamped watch; viewers do not inherit the original.
+ * @notice Create-alert URL with a phrase pre-filled.
+ * @dev Used when someone wants a different alert, not a copy of the shared one.
  */
 export function createAlertHref(rawInput: string): string {
   return `/watches/new?input=${encodeURIComponent(rawInput)}`;
+}
+
+/**
+ * @notice Sign-in, then land back on the shared alert so they can copy it.
+ */
+export function loginToShareHref(token: string): string {
+  return `/login?callbackUrl=${encodeURIComponent(sharePath(token))}`;
 }
 
 /**
@@ -92,10 +100,10 @@ export function toPublicWatch(watch: WatchRow): PublicWatchView {
  */
 export function sharedAlertDescription(watch: PublicWatchView): string {
   if (watch.status === "triggered") {
-    return "This phrase came true. See the findings — sign up to get email or SMS on alerts you create.";
+    return "This phrase came true. See the findings — sign in to copy the alert onto your account.";
   }
   if (watch.status === "paused") {
-    return "This shared alert is paused. You can still see the latest findings. Sign up to get notified on your own alerts.";
+    return "This shared alert is paused. You can still see the latest findings. Sign in to copy it and get notified.";
   }
-  return "See the latest findings on this shared alert. Viewing the link will not email or text you — sign up and create it to get notified.";
+  return "See the latest findings on this shared alert. Viewing the link will not email or text you — sign in and copy it to your account to get notified.";
 }

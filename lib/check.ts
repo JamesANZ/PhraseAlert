@@ -1,17 +1,19 @@
 /**
  * @title Check orchestrator
- * @notice Runs a retrieval → filter → detect → decide cycle for a single watch,
+ * @notice Runs a retrieval → filter → detect → decide cycle for a watch,
  *         with up to one extra AI-directed round (backup searches and/or page
  *         re-checks) when the first round is inconclusive.
- * @dev Persists check and evidence rows; updates watch status and plan state.
- *      Quiet-check change gate: unchanged revisit extracts skip detectEvent;
- *      rounds with zero judged candidates skip the dig-deeper planner LLM.
+ * @dev Copies of a shared alert share one judgment; each member still gets its
+ *      own check row, notifications, and status. Quiet-check change gate:
+ *      unchanged revisit extracts skip detectEvent; rounds with zero judged
+ *      candidates skip the dig-deeper planner LLM.
  * @custom:pipeline step 5 — check (orchestrates retrieve, filter, detect, decide, plan)
  */
 import {
   getEffectivePlan,
   getUser,
   planAllowsSms,
+  type Plan,
 } from "@/lib/billing/entitlements";
 import {
   hashExtractContent,
@@ -47,6 +49,7 @@ import {
   retrieveCandidates,
   type RetrievalMode,
 } from "@/lib/retrieval";
+import { mostGenerousPlan, pickSearchGroupLeader } from "@/lib/search-group";
 import {
   markWatchActivity,
   updateWatchPlanState,
@@ -82,6 +85,18 @@ export interface CheckRunResult {
   followUpRan: boolean;
 }
 
+interface CheckJudgment {
+  now: string;
+  seenUrls: Set<string>;
+  sourcesRetrieved: number;
+  evidenceRecords: EvidenceRecord[];
+  decision: DecideResult;
+  modelUsed: string | null;
+  followUpRan: boolean;
+  nextAction: NextAction | null;
+  planState: PlanRuntimeState;
+}
+
 /**
  * @notice Execute a scheduled or manual check for one watch.
  * @dev Round 1 runs baseline queries in cheap "baseline" retrieval mode, or
@@ -94,9 +109,48 @@ export interface CheckRunResult {
 export async function runCheckForWatch(
   watch: WatchRow,
 ): Promise<CheckRunResult> {
+  const [result] = await runCheckForSearchGroup([watch]);
+  if (!result) {
+    throw new Error("Check produced no result");
+  }
+  return result;
+}
+
+/**
+ * @notice One retrieval/judgment pass, then persist + notify every watching copy.
+ * @dev Leader spec (oldest row) drives search. Event window is spec.created_at
+ *      so copies keep the original watch's start time.
+ */
+export async function runCheckForSearchGroup(
+  watches: WatchRow[],
+): Promise<CheckRunResult[]> {
+  if (watches.length === 0) return [];
+
+  const leader = pickSearchGroupLeader(watches);
+  const judged = await judgeWatch(leader);
+  const groupPlan = await planForSearchGroup(watches);
+  const newState = buildSharedPlanState(leader, judged, groupPlan);
+
+  const results: CheckRunResult[] = [];
+  for (const watch of watches) {
+    results.push(await persistJudgment(watch, judged, newState));
+  }
+  return results;
+}
+
+async function planForSearchGroup(watches: WatchRow[]): Promise<Plan> {
+  const plans: Plan[] = [];
+  for (const watch of watches) {
+    const user = await getUser(watch.userId);
+    plans.push(user ? getEffectivePlan(user) : "free");
+  }
+  return mostGenerousPlan(plans);
+}
+
+async function judgeWatch(watch: WatchRow): Promise<CheckJudgment> {
   const spec = watch.spec;
   const now = new Date().toISOString();
-  const watchCreatedAt = watch.createdAt || spec.created_at;
+  const watchCreatedAt = spec.created_at || watch.createdAt;
 
   const plan = planForSpec(spec);
   let planState = planStateForSpec(spec);
@@ -261,13 +315,77 @@ export async function runCheckForWatch(
     }
   }
 
+  return {
+    now,
+    seenUrls,
+    sourcesRetrieved,
+    evidenceRecords,
+    decision,
+    modelUsed,
+    followUpRan,
+    nextAction,
+    planState,
+  };
+}
+
+function buildSharedPlanState(
+  leader: WatchRow,
+  judged: CheckJudgment,
+  groupPlan: Plan,
+): PlanRuntimeState {
+  const plan = planForSpec(leader.spec);
+  const newState: PlanRuntimeState = {
+    ...judged.planState,
+    last_check_at: judged.now,
+    pending_follow_up: false,
+    next_eligible_at: null,
+    pending_actions: null,
+    planner_note: judged.nextAction
+      ? judged.nextAction.reasoning.slice(0, 500)
+      : null,
+  };
+
+  const nextAction = judged.nextAction;
+  if (nextAction && nextAction.recheck_after_hours != null) {
+    const recheckHours = clampRecheckHours(
+      nextAction.recheck_after_hours,
+      groupPlan,
+    );
+    const revisitUrls = filterRevisitUrls(
+      plan,
+      newState,
+      nextAction.revisit_urls,
+      judged.seenUrls,
+    );
+    newState.pending_follow_up = true;
+    newState.next_eligible_at = new Date(
+      Date.parse(judged.now) + recheckHours * 3600_000,
+    ).toISOString();
+    newState.pending_actions = {
+      use_follow_up_queries:
+        nextAction.use_follow_up_queries && plan.follow_up_queries.length > 0,
+      revisit_urls: revisitUrls,
+    };
+  }
+
+  return newState;
+}
+
+async function persistJudgment(
+  watch: WatchRow,
+  judged: CheckJudgment,
+  newState: PlanRuntimeState,
+): Promise<CheckRunResult> {
+  const spec = watch.spec;
+  const { decision, evidenceRecords, now } = judged;
+
   const checkId = await createCheck({
     watchId: watch.id,
-    sourcesRetrieved,
+    sourcesRetrieved: judged.sourcesRetrieved,
     sourcesEvaluated: evidenceRecords.length,
     verdict: decision.top_verdict,
     confidence: decision.top_confidence,
-    modelUsed,
+    modelUsed: judged.modelUsed,
     escalated: decision.needs_corroboration,
     decideReasoning: decision.reasoning,
   });
@@ -342,43 +460,17 @@ export async function runCheckForWatch(
     }
   }
 
-  // Save plan state for the next run: last-run time, re-check budgets, fingerprints,
-  // and any follow-up the AI queued (which may make the watch due before baseline).
-  const newState: PlanRuntimeState = {
-    ...planState,
-    last_check_at: now,
-    pending_follow_up: false,
-    next_eligible_at: null,
-    pending_actions: null,
-    planner_note: nextAction ? nextAction.reasoning.slice(0, 500) : null,
-  };
-
-  if (!triggered && nextAction && nextAction.recheck_after_hours != null) {
-    const userForPlan = await getUser(watch.userId);
-    const effectivePlan = userForPlan ? getEffectivePlan(userForPlan) : "free";
-    const recheckHours = clampRecheckHours(
-      nextAction.recheck_after_hours,
-      effectivePlan,
-    );
-    const revisitUrls = filterRevisitUrls(
-      plan,
-      newState,
-      nextAction.revisit_urls,
-      seenUrls,
-    );
-    newState.pending_follow_up = true;
-    newState.next_eligible_at = new Date(
-      Date.parse(now) + recheckHours * 3600_000,
-    ).toISOString();
-    newState.pending_actions = {
-      use_follow_up_queries:
-        nextAction.use_follow_up_queries && plan.follow_up_queries.length > 0,
-      revisit_urls: revisitUrls,
-    };
-  }
+  const stateToStore: PlanRuntimeState = triggered
+    ? {
+        ...newState,
+        pending_follow_up: false,
+        next_eligible_at: null,
+        pending_actions: null,
+      }
+    : newState;
 
   try {
-    await updateWatchPlanState(watch.id, watch.userId, newState);
+    await updateWatchPlanState(watch.id, watch.userId, stateToStore);
   } catch (err) {
     console.error("[plan] failed to persist plan state", {
       watchId: watch.id,
@@ -389,11 +481,12 @@ export async function runCheckForWatch(
   return {
     watchId: watch.id,
     checkId,
-    sourcesRetrieved,
+    sourcesRetrieved: judged.sourcesRetrieved,
     sourcesEvaluated: evidenceRecords.length,
     decision,
     triggered,
-    modelUsed,
-    followUpRan,
+    modelUsed: judged.modelUsed,
+    followUpRan: judged.followUpRan,
   };
 }
+

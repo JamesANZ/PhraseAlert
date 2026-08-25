@@ -144,6 +144,63 @@ export async function listEvidenceUrlsForWatch(
   return urls;
 }
 
+/**
+ * @notice Duplicate every check + evidence row onto another watch.
+ * @dev Used when copying a shared alert so the new owner sees the same findings
+ *      without running a second search.
+ */
+export async function copyChecksToWatch(
+  fromWatchId: string,
+  toWatchId: string,
+): Promise<void> {
+  if (fromWatchId === toWatchId) return;
+
+  const sourceChecks = await db
+    .select()
+    .from(checks)
+    .where(eq(checks.watchId, fromWatchId))
+    .orderBy(checks.ranAt);
+
+  for (const check of sourceChecks) {
+    const newCheckId = `chk_${crypto.randomUUID().slice(0, 12)}`;
+    await db.insert(checks).values({
+      id: newCheckId,
+      watchId: toWatchId,
+      ranAt: check.ranAt,
+      sourcesRetrieved: check.sourcesRetrieved,
+      sourcesEvaluated: check.sourcesEvaluated,
+      verdict: check.verdict,
+      confidence: check.confidence,
+      modelUsed: check.modelUsed,
+      escalated: check.escalated,
+      costCents: check.costCents,
+      decideReasoning: check.decideReasoning,
+      findingsSummary: check.findingsSummary,
+    });
+
+    const evidenceRows = await db
+      .select()
+      .from(evidence)
+      .where(eq(evidence.checkId, check.id));
+    if (evidenceRows.length === 0) continue;
+
+    await db.insert(evidence).values(
+      evidenceRows.map((row) => ({
+        id: `ev_${crypto.randomUUID().slice(0, 12)}`,
+        checkId: newCheckId,
+        url: row.url,
+        domain: row.domain,
+        title: row.title,
+        publishedAt: row.publishedAt,
+        snippet: row.snippet,
+        verdict: row.verdict,
+        confidence: row.confidence,
+        reasoning: row.reasoning,
+      })),
+    );
+  }
+}
+
 function mapEvidenceRow(row: typeof evidence.$inferSelect): FindingsSource {
   return {
     url: row.url,

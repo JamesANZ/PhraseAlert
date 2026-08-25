@@ -1838,6 +1838,15 @@ textarea:focus-visible {
   margin-top: 16px;
 }
 
+.share-cta-copy {
+  display: contents;
+}
+
+.share-cta-error {
+  flex-basis: 100%;
+  margin-top: 4px;
+}
+
 .empty-state {
   border: 1px dashed rgba(213, 224, 255, 0.2);
   border-radius: var(--radius-lg);

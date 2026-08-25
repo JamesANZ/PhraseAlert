@@ -79,7 +79,7 @@ PhraseAlert is a Next.js App Router product with a judgment layer, live retrieva
 - Create flow with clarification at `/watches/new`
 - Dashboard at `/watches` (“My alerts”) with Active / Inactive / Triggered filters, unread findings pinned to the top, pause, resume, delete, and check-now
 - Alert detail / findings page at `/watches/[id]` (same content as a trigger email, also shown when a check finds sources without triggering)
-- Unlisted share links at `/a/[token]`: anyone with the link can see findings and whether it triggered; they do not get email or SMS unless they sign up and create the alert themselves
+- Unlisted share links at `/a/[token]`: anyone with the link can see findings and whether it triggered. Signed-in visitors can copy the alert onto their account (counts toward their active limit; copies share one search). Viewing alone does not email or SMS.
 - Billing at `/billing`: current plan, checkout (card or crypto), Stripe portal, optional SMS phone
 - Google sign-in via NextAuth
 - Neon Postgres via Drizzle (Vercel-ready)

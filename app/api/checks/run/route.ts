@@ -8,9 +8,13 @@
 import { NextResponse } from "next/server";
 import { CHECKS_CRON_TIME_BUDGET_MS } from "@/lib/constants";
 import { getEffectivePlansForUsers } from "@/lib/billing/entitlements";
-import { runCheckForWatch } from "@/lib/check";
+import { runCheckForSearchGroup } from "@/lib/check";
 import { initDb } from "@/lib/db";
 import { isWatchDue } from "@/lib/monitoring-plan";
+import {
+  groupWatchingBySearchGroup,
+  searchGroupIsDue,
+} from "@/lib/search-group";
 import { listWatchingWatches } from "@/lib/watches";
 
 /**
@@ -41,10 +45,12 @@ async function handle(request: Request) {
     now.getTime(),
   );
 
-  const due = allWatching.filter((watch) =>
-    isWatchDue(watch, now, plans.get(watch.userId) ?? "free"),
+  const dueGroups = groupWatchingBySearchGroup(allWatching).filter((members) =>
+    searchGroupIsDue(members, (watch) =>
+      isWatchDue(watch, now, plans.get(watch.userId) ?? "free"),
+    ),
   );
-  const skipped = allWatching.length - due.length;
+  const skipped = allWatching.length - dueGroups.reduce((n, g) => n + g.length, 0);
 
   let triggered = 0;
   let deferred = 0;
@@ -58,27 +64,31 @@ async function handle(request: Request) {
     top_verdict: string;
   }> = [];
 
-  for (const watch of due) {
+  for (const members of dueGroups) {
     if (Date.now() - started > CHECKS_CRON_TIME_BUDGET_MS) {
-      deferred = due.length - results.length - errors.length;
+      deferred = dueGroups.reduce((n, g) => n + g.length, 0) - results.length - errors.length;
       break;
     }
     try {
-      const result = await runCheckForWatch(watch);
-      if (result.triggered) triggered += 1;
-      results.push({
-        watch_id: result.watchId,
-        check_id: result.checkId,
-        sources_retrieved: result.sourcesRetrieved,
-        sources_evaluated: result.sourcesEvaluated,
-        should_notify: result.decision.should_notify,
-        top_verdict: result.decision.top_verdict,
-      });
+      const groupResults = await runCheckForSearchGroup(members);
+      for (const result of groupResults) {
+        if (result.triggered) triggered += 1;
+        results.push({
+          watch_id: result.watchId,
+          check_id: result.checkId,
+          sources_retrieved: result.sourcesRetrieved,
+          sources_evaluated: result.sourcesEvaluated,
+          should_notify: result.decision.should_notify,
+          top_verdict: result.decision.top_verdict,
+        });
+      }
     } catch (err) {
-      errors.push({
-        watch_id: watch.id,
-        error: err instanceof Error ? err.message : "Check failed",
-      });
+      for (const watch of members) {
+        errors.push({
+          watch_id: watch.id,
+          error: err instanceof Error ? err.message : "Check failed",
+        });
+      }
     }
   }
 

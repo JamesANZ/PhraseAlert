@@ -1,7 +1,8 @@
 /**
  * @title Public shared alert page
  * @notice Anyone with the unlisted link can see findings and trigger status.
- * @dev No notifications, no check-now, no owner email. Viewers must sign up and create their own alert to get notified.
+ * @dev No check-now on this page. Signed-in visitors can copy the alert onto
+ *      their account to get email/SMS; copies share one search with the original.
  */
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -17,8 +18,9 @@ import {
   sharePath,
   toPublicWatch,
 } from "@/lib/share";
+import { searchGroupIdOf } from "@/lib/search-group";
 import { watchStatusLabel } from "@/lib/watch-filter";
-import { getWatchByShareToken } from "@/lib/watches";
+import { getUserWatchInSearchGroup, getWatchByShareToken } from "@/lib/watches";
 
 export const dynamic = "force-dynamic";
 
@@ -96,6 +98,13 @@ export default async function SharedAlertPage({
   const view = toPublicWatch(watch);
   const findings = await getWatchFindings(watch);
   const isOwner = session?.user?.id === watch.userId;
+  const existingCopy =
+    session?.user?.id && !isOwner
+      ? await getUserWatchInSearchGroup(
+          session.user.id,
+          searchGroupIdOf(watch),
+        )
+      : null;
   const updatedLabel = formatDate(view.lastActivityAt ?? view.createdAt);
 
   return (
@@ -139,9 +148,16 @@ export default async function SharedAlertPage({
         <SharedAlertCta
           signedIn={Boolean(session?.user)}
           isOwner={isOwner}
+          alreadyCopied={Boolean(existingCopy)}
           status={view.status}
-          rawInput={view.rawInput}
-          manageHref={isOwner ? `/watches/${watch.id}` : undefined}
+          shareToken={watch.shareToken ?? token}
+          manageHref={
+            isOwner
+              ? `/watches/${watch.id}`
+              : existingCopy
+                ? `/watches/${existingCopy.id}`
+                : undefined
+          }
         />
 
         {findings &&
@@ -152,7 +168,7 @@ export default async function SharedAlertPage({
             <p className="findings-empty-title">No findings yet</p>
             <p>
               {view.status === "watching"
-                ? "This alert is still watching the web. Refresh this page later to see new findings. Sign up and create it yourself if you want email or SMS when it triggers."
+                ? "This alert is still watching the web. Refresh this page later to see new findings. Sign in and copy it to your account if you want email or SMS when it triggers."
                 : view.status === "paused"
                   ? "This shared alert is paused. Findings from the last check will show here if any were stored."
                   : "This alert is marked triggered, but no check evidence was stored."}

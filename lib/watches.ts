@@ -3,12 +3,14 @@
  * @notice CRUD and quota enforcement for user watches stored in Postgres via Drizzle.
  * @dev Phase 2 product layer. Active watch count is `watching` only; triggered and paused do not count toward limits.
  */
+import { getWatchLimit } from "@/lib/billing/entitlements";
+import { copyChecksToWatch } from "@/lib/checks";
 import { db } from "@/lib/db";
 import { checks, evidence, watches } from "@/lib/db/schema";
-import { getWatchLimit } from "@/lib/billing/entitlements";
+import { cloneWatchSpecForCopy, searchGroupIdOf } from "@/lib/search-group";
 import { extractShareToken, generateShareToken } from "@/lib/share";
 import type { PlanRuntimeState, WatchSpec } from "@/types";
-import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, or } from "drizzle-orm";
 
 /** @dev Application-level watch record with camelCase fields and embedded WatchSpec JSON. */
 export interface WatchRow {
@@ -22,6 +24,7 @@ export interface WatchRow {
   lastActivityAt: string | null;
   lastViewedAt: string | null;
   shareToken: string | null;
+  searchGroupId: string;
 }
 
 /** @dev Maps Drizzle row to WatchRow. */
@@ -37,6 +40,7 @@ function mapWatch(row: typeof watches.$inferSelect): WatchRow {
     lastActivityAt: row.lastActivityAt ?? null,
     lastViewedAt: row.lastViewedAt ?? null,
     shareToken: row.shareToken ?? null,
+    searchGroupId: row.searchGroupId || row.id,
   };
 }
 
@@ -198,11 +202,156 @@ export async function createWatch(
     lastActivityAt: spec.created_at,
     lastViewedAt: spec.created_at,
     shareToken: generateShareToken(),
+    searchGroupId: spec.id,
   });
 
   const created = await getWatch(spec.id, ownerId);
   if (!created) throw new Error("Failed to create alert");
   return created;
+}
+
+/**
+ * @notice Persist searchGroupId = id on a watch that predates the column.
+ */
+async function ensureSearchGroupId(watch: WatchRow): Promise<string> {
+  const groupId = searchGroupIdOf(watch);
+  await db
+    .update(watches)
+    .set({ searchGroupId: groupId })
+    .where(and(eq(watches.id, watch.id), isNull(watches.searchGroupId)));
+  return groupId;
+}
+
+/**
+ * @notice The session user's watch in this search group, if they already copied it.
+ */
+export async function getUserWatchInSearchGroup(
+  userId: string,
+  searchGroupId: string,
+): Promise<WatchRow | null> {
+  const rows = await db
+    .select()
+    .from(watches)
+    .where(
+      and(eq(watches.userId, userId), eq(watches.searchGroupId, searchGroupId)),
+    )
+    .limit(1);
+  const row = rows[0];
+  if (row) return mapWatch(row);
+
+  if (!searchGroupId) return null;
+  const legacy = await db
+    .select()
+    .from(watches)
+    .where(
+      and(
+        eq(watches.userId, userId),
+        eq(watches.id, searchGroupId),
+        isNull(watches.searchGroupId),
+      ),
+    )
+    .limit(1);
+  return legacy[0] ? mapWatch(legacy[0]) : null;
+}
+
+/**
+ * @notice All currently watching members of a search group (shared retrieval).
+ */
+export async function listWatchingInSearchGroup(
+  searchGroupId: string,
+): Promise<WatchRow[]> {
+  const rows = await db
+    .select()
+    .from(watches)
+    .where(
+      and(
+        eq(watches.status, "watching"),
+        or(
+          eq(watches.searchGroupId, searchGroupId),
+          and(eq(watches.id, searchGroupId), isNull(watches.searchGroupId)),
+        ),
+      ),
+    );
+  return rows.map(mapWatch);
+}
+
+export interface CopySharedWatchResult {
+  watch: WatchRow;
+  alreadyHad: boolean;
+}
+
+/**
+ * @notice Copy a shared alert onto the session user's account.
+ * @dev Reuses the compiled spec and search group (one retrieval for all copies).
+ *      A watching copy consumes an active-alert slot. Triggered copies do not.
+ * @return The user's watch in this group (existing or newly created).
+ */
+export async function copySharedWatch(
+  token: string,
+  userId: string,
+): Promise<CopySharedWatchResult> {
+  const source = await getWatchByShareToken(token);
+  if (!source) {
+    throw new Error("Alert not found");
+  }
+
+  const groupId = await ensureSearchGroupId(source);
+  const existing = await getUserWatchInSearchGroup(userId, groupId);
+  if (existing) {
+    return { watch: existing, alreadyHad: true };
+  }
+
+  const copyStatus: WatchRow["status"] =
+    source.status === "triggered" ? "triggered" : "watching";
+
+  if (copyStatus === "watching" && !(await canCreateWatch(userId))) {
+    const limit = await getWatchLimit(userId);
+    throw new Error(
+      `Alert limit reached (${limit} active alerts). Upgrade your plan for more.`,
+    );
+  }
+
+  const id = `w_${crypto.randomUUID().slice(0, 8)}`;
+  const now = new Date().toISOString();
+  const spec = cloneWatchSpecForCopy(source.spec, {
+    id,
+    userId,
+    status: copyStatus,
+  });
+
+  try {
+    await db.insert(watches).values({
+      id,
+      userId,
+      rawInput: source.rawInput,
+      spec,
+      status: copyStatus,
+      createdAt: now,
+      triggeredAt: copyStatus === "triggered" ? source.triggeredAt : null,
+      lastActivityAt: source.lastActivityAt ?? now,
+      lastViewedAt: now,
+      shareToken: generateShareToken(),
+      searchGroupId: groupId,
+    });
+  } catch (err) {
+    const raced = await getUserWatchInSearchGroup(userId, groupId);
+    if (raced) return { watch: raced, alreadyHad: true };
+    throw err;
+  }
+
+  try {
+    await copyChecksToWatch(source.id, id);
+  } catch (err) {
+    console.error("[watch] failed to copy findings onto shared clone", {
+      sourceId: source.id,
+      copyId: id,
+      err,
+    });
+  }
+
+  const created = await getWatch(id, userId);
+  if (!created) throw new Error("Failed to copy alert");
+  return { watch: created, alreadyHad: false };
 }
 
 /**

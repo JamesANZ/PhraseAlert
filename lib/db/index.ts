@@ -108,6 +108,10 @@ async function ensureSchema(): Promise<void> {
     sql`ALTER TABLE watches ADD COLUMN IF NOT EXISTS last_viewed_at TEXT`,
     sql`ALTER TABLE watches ADD COLUMN IF NOT EXISTS share_token TEXT`,
     sql`CREATE UNIQUE INDEX IF NOT EXISTS watches_share_token_unique ON watches (share_token)`,
+    sql`ALTER TABLE watches ADD COLUMN IF NOT EXISTS search_group_id TEXT`,
+    sql`UPDATE watches SET search_group_id = id WHERE search_group_id IS NULL`,
+    sql`CREATE INDEX IF NOT EXISTS watches_search_group_id_idx ON watches (search_group_id)`,
+    sql`CREATE UNIQUE INDEX IF NOT EXISTS watches_user_search_group_unique ON watches (user_id, search_group_id)`,
     sql`
       CREATE TABLE IF NOT EXISTS checks (
         id TEXT PRIMARY KEY,

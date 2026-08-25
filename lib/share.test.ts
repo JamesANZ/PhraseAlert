@@ -5,6 +5,7 @@ import {
   generateShareToken,
   isShareToken,
   loginToCreateHref,
+  loginToShareHref,
   sharedAlertDescription,
   sharePath,
   toPublicWatch,
@@ -29,6 +30,7 @@ function watch(overrides: Partial<WatchRow> = {}): WatchRow {
     lastActivityAt: "2026-08-20T00:00:00.000Z",
     lastViewedAt: "2026-08-20T00:00:00.000Z",
     shareToken: "aabbccddeeff00112233445566778899",
+    searchGroupId: "w_secret1",
     ...overrides,
   };
 }
@@ -87,7 +89,7 @@ describe("public watch payload", () => {
 
   it("explains that viewing a watching alert does not notify", () => {
     expect(sharedAlertDescription(toPublicWatch(watch()))).toMatch(
-      /will not email or text you/i,
+      /sign in and copy it/i,
     );
   });
 
@@ -105,6 +107,13 @@ describe("clone hrefs", () => {
     expect(create).toBe(`/watches/new?input=${encodeURIComponent(phrase)}`);
     expect(loginToCreateHref(phrase)).toBe(
       `/login?callbackUrl=${encodeURIComponent(create)}`,
+    );
+  });
+
+  it("sends signed-out visitors back to the share page after login", () => {
+    const token = "573e9bf6fef44ad59ed38a65ec6f2065";
+    expect(loginToShareHref(token)).toBe(
+      `/login?callbackUrl=${encodeURIComponent(`/a/${token}`)}`,
     );
   });
 });

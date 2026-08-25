@@ -7,9 +7,10 @@
  */
 import { NextResponse } from "next/server";
 import { requireUserId } from "@/lib/auth/session";
-import { runCheckForWatch } from "@/lib/check";
+import { runCheckForSearchGroup } from "@/lib/check";
 import { initDb } from "@/lib/db";
-import { getWatch } from "@/lib/watches";
+import { searchGroupIdOf } from "@/lib/search-group";
+import { getWatch, listWatchingInSearchGroup } from "@/lib/watches";
 
 /**
  * @notice Run check for one watch owned by the user.
@@ -45,7 +46,17 @@ export async function POST(
       );
     }
 
-    const result = await runCheckForWatch(watch);
+    const groupId = searchGroupIdOf(watch);
+    const members = await listWatchingInSearchGroup(groupId);
+    const toRun = members.some((member) => member.id === watch.id)
+      ? members
+      : [watch, ...members];
+    const groupResults = await runCheckForSearchGroup(toRun);
+    const result =
+      groupResults.find((row) => row.watchId === watch.id) ?? groupResults[0];
+    if (!result) {
+      return NextResponse.json({ error: "Check produced no result" }, { status: 500 });
+    }
 
     return NextResponse.json({
       ok: true,

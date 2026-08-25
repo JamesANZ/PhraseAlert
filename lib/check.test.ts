@@ -52,8 +52,8 @@ vi.mock("@/lib/monitoring-plan", async (importOriginal) => {
 
 import { getUser } from "@/lib/billing/entitlements";
 import { hashExtractContent } from "@/lib/change-gate";
-import { runCheckForWatch } from "@/lib/check";
-import { listEvidenceUrlsForWatch } from "@/lib/checks";
+import { runCheckForSearchGroup, runCheckForWatch } from "@/lib/check";
+import { createCheck, listEvidenceUrlsForWatch } from "@/lib/checks";
 import { detectEvent } from "@/lib/detector";
 import { decideNextAction } from "@/lib/monitoring-plan";
 import { retrieveByUrls, retrieveCandidates } from "@/lib/retrieval";
@@ -112,6 +112,7 @@ function watchRow(specOverrides: Partial<WatchSpec> = {}) {
     lastActivityAt: CREATED_AT,
     lastViewedAt: CREATED_AT,
     shareToken: null,
+    searchGroupId: "w_test",
   };
 }
 
@@ -465,5 +466,32 @@ describe("runCheckForWatch", () => {
       queries: spec().search_queries,
       mode: "baseline",
     });
+  });
+
+  it("runs one search for every watching copy in a search group", async () => {
+    vi.mocked(retrieveCandidates).mockResolvedValueOnce([
+      candidate("https://cnbc.com/cramer-bitcoin"),
+    ]);
+    mockDetect(() => ({ verdict: "NOT_TRIGGERED", confidence: 0.8 }));
+
+    const original = watchRow();
+    const copy = {
+      ...original,
+      id: "w_copy",
+      userId: "u_copy",
+      createdAt: "2026-08-25T00:00:00.000Z",
+      searchGroupId: "w_test",
+    };
+
+    const results = await runCheckForSearchGroup([copy, original]);
+
+    expect(vi.mocked(retrieveCandidates)).toHaveBeenCalledTimes(1);
+    expect(results).toHaveLength(2);
+    expect(results.map((row) => row.watchId).sort()).toEqual([
+      "w_copy",
+      "w_test",
+    ]);
+    expect(vi.mocked(createCheck)).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(updateWatchPlanState)).toHaveBeenCalledTimes(2);
   });
 });
