@@ -2,8 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   initialWatchFilter,
   isActiveWatch,
+  isFindingsWatch,
   isInactiveWatch,
   isTriggeredWatch,
+  watchFilterLabel,
+  watchHasFindings,
   watchStatusLabel,
 } from "./watch-filter";
 
@@ -26,6 +29,58 @@ describe("watch status filters", () => {
     expect(isTriggeredWatch({ status: "paused" })).toBe(false);
   });
 
+  it("treats lastActivityAt after create as stored findings", () => {
+    expect(
+      watchHasFindings({
+        createdAt: "2026-08-01T00:00:00.000Z",
+        lastActivityAt: "2026-08-23T01:00:00.000Z",
+      }),
+    ).toBe(true);
+    expect(
+      watchHasFindings({
+        createdAt: "2026-08-01T00:00:00.000Z",
+        lastActivityAt: "2026-08-01T00:00:00.000Z",
+      }),
+    ).toBe(false);
+    expect(
+      watchHasFindings({
+        createdAt: "2026-08-01T00:00:00.000Z",
+        lastActivityAt: null,
+      }),
+    ).toBe(false);
+  });
+
+  it("filters non-triggered alerts that already have findings", () => {
+    expect(
+      isFindingsWatch({
+        status: "watching",
+        createdAt: "2026-08-01T00:00:00.000Z",
+        lastActivityAt: "2026-08-23T01:00:00.000Z",
+      }),
+    ).toBe(true);
+    expect(
+      isFindingsWatch({
+        status: "paused",
+        createdAt: "2026-08-01T00:00:00.000Z",
+        lastActivityAt: "2026-08-23T01:00:00.000Z",
+      }),
+    ).toBe(true);
+    expect(
+      isFindingsWatch({
+        status: "triggered",
+        createdAt: "2026-08-01T00:00:00.000Z",
+        lastActivityAt: "2026-08-23T01:00:00.000Z",
+      }),
+    ).toBe(false);
+    expect(
+      isFindingsWatch({
+        status: "watching",
+        createdAt: "2026-08-01T00:00:00.000Z",
+        lastActivityAt: "2026-08-01T00:00:00.000Z",
+      }),
+    ).toBe(false);
+  });
+
   it("defaults to Active when watching and paused both exist", () => {
     expect(
       initialWatchFilter([
@@ -46,5 +101,12 @@ describe("watch status filters", () => {
     expect(watchStatusLabel("watching")).toBe("Active");
     expect(watchStatusLabel("triggered")).toBe("Triggered");
     expect(watchStatusLabel("paused")).toBe("Paused");
+  });
+
+  it("labels dashboard filter tabs", () => {
+    expect(watchFilterLabel("active")).toBe("Active");
+    expect(watchFilterLabel("inactive")).toBe("Inactive");
+    expect(watchFilterLabel("findings")).toBe("Findings");
+    expect(watchFilterLabel("triggered")).toBe("Triggered");
   });
 });

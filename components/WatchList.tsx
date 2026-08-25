@@ -3,7 +3,7 @@
 /**
  * @title WatchList
  * @notice Dashboard list of saved watches with search, keyword filter, grouping, pause, resume, delete.
- * @dev Client component; mutates via /api/watch/[id] PATCH and DELETE. Filters by active, inactive (paused), or triggered, plus category keyword. Unread findings pin to the top.
+ * @dev Client component; mutates via /api/watch/[id] PATCH and DELETE. Filters by active, inactive (paused), findings (coverage that did not fire), or triggered, plus category keyword. Unread findings pin to the top.
  */
 import Link from "next/link";
 import { useMemo, useState } from "react";
@@ -20,10 +20,13 @@ import {
 import {
   initialWatchFilter,
   isActiveWatch,
+  isFindingsWatch,
   isInactiveWatch,
   isTriggeredWatch,
   watchFilterLabel,
+  watchHasFindings,
   watchStatusLabel,
+  type WatchFilter,
 } from "@/lib/watch-filter";
 import { groupWatchesForDashboard, isWatchUnread } from "@/lib/watch-unread";
 
@@ -54,10 +57,38 @@ function watchDateLabel(watch: WatchListItem): string {
   if (watch.status === "triggered" && watch.triggeredAt) {
     return `Triggered ${formatDate(watch.triggeredAt)}`;
   }
-  if (watch.lastActivityAt && watch.lastActivityAt !== watch.createdAt) {
+  if (watchHasFindings(watch) && watch.lastActivityAt) {
     return `Updated ${formatDate(watch.lastActivityAt)}`;
   }
   return `Since ${formatDate(watch.createdAt)}`;
+}
+
+function watchFilterEmptyCopy(filter: WatchFilter): {
+  title: string;
+  body: string;
+} {
+  if (filter === "active") {
+    return {
+      title: "No active alerts",
+      body: "Paused alerts move to Inactive. Create a new alert to keep watching.",
+    };
+  }
+  if (filter === "inactive") {
+    return {
+      title: "No paused alerts",
+      body: "Pause an active alert to stop checking it without deleting it.",
+    };
+  }
+  if (filter === "findings") {
+    return {
+      title: "No findings yet",
+      body: "When a check finds relevant coverage that does not fire the alert, it shows up here. Triggered alerts stay in Triggered.",
+    };
+  }
+  return {
+    title: "No triggered alerts yet",
+    body: "When an active alert fires, it will show up here with findings.",
+  };
 }
 
 export function WatchList({ watches }: { watches: WatchListItem[] }) {
@@ -75,12 +106,18 @@ export function WatchList({ watches }: { watches: WatchListItem[] }) {
     () => watches.filter(isTriggeredWatch),
     [watches],
   );
+  const findingsWatches = useMemo(
+    () => watches.filter(isFindingsWatch),
+    [watches],
+  );
   const statusWatches =
     filter === "active"
       ? activeWatches
       : filter === "inactive"
         ? inactiveWatches
-        : triggeredWatches;
+        : filter === "findings"
+          ? findingsWatches
+          : triggeredWatches;
   const keywords = useMemo(
     () => listWatchKeywords(statusWatches),
     [statusWatches],
@@ -120,7 +157,12 @@ export function WatchList({ watches }: { watches: WatchListItem[] }) {
     () => triggeredWatches.filter(isWatchUnread).length,
     [triggeredWatches],
   );
+  const unreadFindingsCount = useMemo(
+    () => findingsWatches.filter(isWatchUnread).length,
+    [findingsWatches],
+  );
   const hasQuery = query.trim().length > 0;
+  const emptyCopy = watchFilterEmptyCopy(filter);
 
   async function updateStatus(
     id: string,
@@ -193,6 +235,19 @@ export function WatchList({ watches }: { watches: WatchListItem[] }) {
             <span className="watch-filter-count">{inactiveWatches.length}</span>
             {unreadInactiveCount > 0 ? (
               <span className="watch-unread-count">{unreadInactiveCount}</span>
+            ) : null}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={filter === "findings"}
+            className={`watch-filter-btn${filter === "findings" ? " is-active" : ""}`}
+            onClick={() => setFilter("findings")}
+          >
+            Findings
+            <span className="watch-filter-count">{findingsWatches.length}</span>
+            {unreadFindingsCount > 0 ? (
+              <span className="watch-unread-count">{unreadFindingsCount}</span>
             ) : null}
           </button>
           <button
@@ -279,20 +334,8 @@ export function WatchList({ watches }: { watches: WatchListItem[] }) {
 
       {statusWatches.length === 0 ? (
         <div className="empty-state watch-filter-empty">
-          <p className="empty-state-title">
-            {filter === "active"
-              ? "No active alerts"
-              : filter === "inactive"
-                ? "No paused alerts"
-                : "No triggered alerts yet"}
-          </p>
-          <p>
-            {filter === "active"
-              ? "Paused alerts move to Inactive. Create a new alert to keep watching."
-              : filter === "inactive"
-                ? "Pause an active alert to stop checking it without deleting it."
-                : "When an active alert fires, it will show up here with findings."}
-          </p>
+          <p className="empty-state-title">{emptyCopy.title}</p>
+          <p>{emptyCopy.body}</p>
         </div>
       ) : visibleWatches.length === 0 ? (
         <div className="empty-state watch-filter-empty">
@@ -361,7 +404,8 @@ export function WatchList({ watches }: { watches: WatchListItem[] }) {
                           {watchDateLabel(watch)}
                           {unread
                             ? " · New findings"
-                            : watch.status === "triggered"
+                            : watchHasFindings(watch) ||
+                                watch.status === "triggered"
                               ? " · View findings"
                               : ""}
                         </span>
@@ -411,7 +455,8 @@ export function WatchList({ watches }: { watches: WatchListItem[] }) {
                               Findings
                             </Link>
                           )}
-                          {unread && watch.status !== "triggered" ? (
+                          {(unread || watchHasFindings(watch)) &&
+                          watch.status !== "triggered" ? (
                             <Link
                               className="btn btn-ghost btn-small"
                               href={`/watches/${watch.id}`}

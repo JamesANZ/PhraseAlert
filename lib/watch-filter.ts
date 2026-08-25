@@ -1,11 +1,19 @@
 /**
  * @title Watch list filters
  * @notice Status buckets for the dashboard: watching is active, paused is inactive.
- * @dev Triggered is its own tab. Paused must not inflate the Active count.
+ * @dev Triggered is its own tab. Findings is a convenience tab for coverage that
+ *      did not fire the alert. Paused must not inflate the Active count.
  */
 
 export type WatchStatus = "watching" | "triggered" | "paused";
-export type WatchFilter = "active" | "inactive" | "triggered";
+export type WatchFilter = "active" | "inactive" | "findings" | "triggered";
+
+/** @dev Fields used to tell whether a check wrote findings after create. */
+export interface WatchFindingsFilterFields {
+  status: WatchStatus;
+  createdAt: string;
+  lastActivityAt?: string | null;
+}
 
 /** @notice True when the alert is still being checked. */
 export function isActiveWatch(watch: { status: WatchStatus }): boolean {
@@ -22,10 +30,32 @@ export function isTriggeredWatch(watch: { status: WatchStatus }): boolean {
   return watch.status === "triggered";
 }
 
+/**
+ * @notice True when a check wrote findings after the alert was created.
+ * @dev New alerts stamp lastActivityAt = createdAt; later checks overwrite it.
+ */
+export function watchHasFindings(watch: {
+  createdAt: string;
+  lastActivityAt?: string | null;
+}): boolean {
+  return Boolean(
+    watch.lastActivityAt && watch.lastActivityAt !== watch.createdAt,
+  );
+}
+
+/**
+ * @notice True when findings exist but the alert did not fire.
+ * @dev Triggered alerts stay in the Triggered tab even if they also have findings.
+ */
+export function isFindingsWatch(watch: WatchFindingsFilterFields): boolean {
+  return !isTriggeredWatch(watch) && watchHasFindings(watch);
+}
+
 /** @notice Human label for a dashboard status tab. */
 export function watchFilterLabel(filter: WatchFilter): string {
   if (filter === "active") return "Active";
   if (filter === "inactive") return "Inactive";
+  if (filter === "findings") return "Findings";
   return "Triggered";
 }
 
