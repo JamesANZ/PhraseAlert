@@ -82,6 +82,7 @@ Return ONLY valid JSON matching this schema:
 }
 non_triggers is critical: list coverage that should NOT fire the watch (guides, speculation, predictions, unrelated events, live dashboards without the event, and recaps or historical reporting that the event already occurred before the watch was created).
 Do NOT list factual post-watch reporting that the watched event newly occurred as a non-trigger.
+entities: short canonical names (e.g. "Bitcoin", "Australian partner visa"), not full sentences — similar watches should reuse the same names.
 search_queries should be 2-4 concrete web search phrases that find evidence the event OCCURRED
 (results, winner declared, threshold crossed, official confirmation, recorded measurements). Prefer event/result phrasing with year or outcome words — NOT forecast/warning phrasing.
 NEVER use live-dashboard queries such as "price today", "current value", "live chart", or "live score".

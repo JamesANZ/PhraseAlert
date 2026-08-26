@@ -212,3 +212,20 @@ export const evidence = pgTable("evidence", {
 });
 
 export type DbUser = typeof authUsers.$inferSelect;
+
+/**
+ * @title retrieval_cache
+ * @notice Short-TTL Tavily search/extract payloads shared across cron ticks.
+ */
+export const retrievalCache = pgTable(
+  "retrieval_cache",
+  {
+    cacheKey: text("cache_key").primaryKey(),
+    kind: text("kind").notNull(),
+    payload: jsonb("payload").$type<unknown>().notNull(),
+    expiresAt: timestamp("expires_at", { mode: "date" }).notNull(),
+  },
+  (table) => ({
+    expiresAtIdx: index("retrieval_cache_expires_at_idx").on(table.expiresAt),
+  }),
+);

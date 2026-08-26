@@ -190,6 +190,7 @@ export async function tavilyExtract(
   const uncached: string[] = [];
   for (const url of uniqueUrls) {
     const key = cache.extractKey(url, extractDepth);
+    await cache.primeExtract(key);
     if (!cache.peekExtract(key)) uncached.push(url);
   }
 

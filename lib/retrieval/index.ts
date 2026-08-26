@@ -4,17 +4,28 @@
  * @dev Phase 2. Dedupes by normalized URL. Does NOT pass Tavily start_date — that filter
  *      silently drops undated live/official pages that often hold the confirmation. Temporal
  *      safety stays in applyRetrievalFilters + decide (event_date_claimed).
- *      Cost: "baseline" uses cheap 1-credit searches (news-only, capped queries, conditional
- *      site:); "deep" keeps dual-topic advanced searches for dig-deeper / follow-up rounds.
+ *      Cost: "baseline" uses cheap 1-credit searches (news-only, capped queries,
+ *      a shared topic query so similar watches collide, conditional site:);
+ *      "deep" keeps dual-topic advanced searches for dig-deeper / follow-up rounds.
+ *      Production cron persists Tavily JSON in Neon for TAVILY_CACHE_TTL_MS.
  * @custom:pipeline step 2 — retrieve
  * @custom:env TAVILY_API_KEY
  */
 import { hashExtractContent } from "@/lib/change-gate";
 import { normalizeUrl } from "@/lib/filter";
 import type { RetrievalCandidate, WatchSpec } from "@/types";
+import {
+  canonicalTopicQuery,
+  resolveSearchQueries,
+} from "./query";
 import { tavilyExtract, tavilySearch, type TavilySearchResult } from "./tavily";
 
 export { runWithRetrievalCache } from "./cache";
+export {
+  canonicalTopicQuery,
+  normalizeSearchQuery,
+  resolveSearchQueries,
+} from "./query";
 
 /** @dev Quiet check vs dig-deeper / AI follow-up. Controls Tavily credit spend. */
 export type RetrievalMode = "baseline" | "deep";
@@ -292,10 +303,11 @@ export async function retrieveCandidates(
   const retrievedAt = options.retrievedAt ?? new Date().toISOString();
   const mode = options.mode ?? "baseline";
   const policy = MODE_POLICY[mode];
-  const queries =
+  const requested =
     options.queries && options.queries.length > 0
       ? options.queries
       : spec.search_queries;
+  const queries = resolveSearchQueries(spec, requested, mode);
 
   // Do not pass Tavily start_date — it drops undated confirmation pages entirely.
   const openJobs = buildOpenSearchJobs(queries, mode);
@@ -309,16 +321,22 @@ export async function retrieveCandidates(
         maxResults: MAX_RESULTS_PER_QUERY,
         searchDepth: policy.searchDepth,
         topic,
-        // Bias news searches toward the watch's preferred domains when set.
+        // Domain filters make otherwise-identical news jobs unshareable.
+        // Baseline relies on ranking + conditional site: instead.
         includeDomains:
-          topic === "news" && authDomains.length > 0 ? authDomains : undefined,
+          mode === "deep" && topic === "news" && authDomains.length > 0
+            ? authDomains
+            : undefined,
       });
       return response.results ?? [];
     },
   );
 
   const openResults = openBatches.flat();
-  const seed = queries[0] ?? spec.clarified_statement;
+  const seed =
+    (mode === "baseline" ? canonicalTopicQuery(spec) : null) ??
+    queries[0] ??
+    spec.clarified_statement;
   const siteJobs = buildSiteSearchJobs({
     mode,
     seed,

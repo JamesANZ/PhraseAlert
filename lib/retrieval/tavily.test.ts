@@ -71,6 +71,44 @@ describe("tavilySearch", () => {
     });
   });
 
+  it("reuses punctuation-equivalent queries inside a request cache", async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({ results: [], usage: { credits: 1 } }),
+    );
+
+    await runWithRetrievalCache(async () => {
+      await runWithCostMeter(async (meter) => {
+        await tavilySearch("Auckland rain", { topic: "news" });
+        await tavilySearch("auckland rain!", { topic: "news" });
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(meter.tavilyCredits).toBe(1);
+      });
+    });
+  });
+
+  it("does not pay Tavily when search is already persisted", async () => {
+    const persist = {
+      getSearch: async () => ({
+        results: [{ url: "https://cached.example", title: "t", content: "c" }],
+      }),
+      setSearch: async () => {},
+      getExtract: async () => undefined,
+      setExtract: async () => {},
+    };
+
+    await runWithRetrievalCache(
+      async () => {
+        await runWithCostMeter(async (meter) => {
+          const result = await tavilySearch("Auckland rain", { topic: "news" });
+          expect(fetchMock).not.toHaveBeenCalled();
+          expect(result.results[0]?.url).toBe("https://cached.example");
+          expect(meter.tavilyCredits).toBe(0);
+        });
+      },
+      { persist },
+    );
+  });
+
   it("does not share search results across different queries", async () => {
     fetchMock.mockResolvedValue(
       jsonResponse({ results: [], usage: { credits: 1 } }),
@@ -115,6 +153,33 @@ describe("tavilyExtract", () => {
         expect(meter.tavilyCredits).toBe(0.2);
       });
     });
+  });
+
+  it("does not pay Tavily when extract is already persisted", async () => {
+    const persist = {
+      getSearch: async () => undefined,
+      setSearch: async () => {},
+      getExtract: async () => ({
+        url: "https://news.example.com/story",
+        raw_content: "cached page",
+      }),
+      setExtract: async () => {},
+    };
+
+    await runWithRetrievalCache(
+      async () => {
+        await runWithCostMeter(async (meter) => {
+          const result = await tavilyExtract(
+            ["https://news.example.com/story"],
+            { query: "watch A" },
+          );
+          expect(fetchMock).not.toHaveBeenCalled();
+          expect(result.results[0]?.raw_content).toBe("cached page");
+          expect(meter.tavilyCredits).toBe(0);
+        });
+      },
+      { persist },
+    );
   });
 
   it("pays again when there is no request cache", async () => {

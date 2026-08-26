@@ -52,8 +52,9 @@ export async function POST(
     const toRun = members.some((member) => member.id === watch.id)
       ? members
       : [watch, ...members];
-    const groupResults = await runWithRetrievalCache(() =>
-      runCheckForSearchGroup(toRun),
+    const groupResults = await runWithRetrievalCache(
+      () => runCheckForSearchGroup(toRun),
+      { persist: true },
     );
     const result =
       groupResults.find((row) => row.watchId === watch.id) ?? groupResults[0];

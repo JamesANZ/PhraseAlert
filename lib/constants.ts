@@ -44,3 +44,10 @@ export const PLAN_CEILING_MS = {
 
 /** @dev Soft wall-clock budget for one checks cron invocation (ms). */
 export const CHECKS_CRON_TIME_BUDGET_MS = 50_000;
+
+/**
+ * @dev How long a Tavily search/extract may be reused across cron ticks.
+ * @notice Short enough that Max 15-minute follow-ups stay fresh; long enough
+ *         to collapse deferred ticks and overlapping topic searches.
+ */
+export const DEFAULT_TAVILY_CACHE_TTL_MS = 30 * 60_000;

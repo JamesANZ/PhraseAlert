@@ -194,6 +194,15 @@ async function ensureSchema(): Promise<void> {
         processed_at TIMESTAMP NOT NULL
       )
     `,
+    sql`
+      CREATE TABLE IF NOT EXISTS retrieval_cache (
+        cache_key TEXT PRIMARY KEY,
+        kind TEXT NOT NULL,
+        payload JSONB NOT NULL,
+        expires_at TIMESTAMP NOT NULL
+      )
+    `,
+    sql`CREATE INDEX IF NOT EXISTS retrieval_cache_expires_at_idx ON retrieval_cache (expires_at)`,
   ];
 
   for (const statement of statements) {
