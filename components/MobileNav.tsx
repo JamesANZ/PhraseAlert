@@ -48,7 +48,7 @@ export function MobileNav({
                   My alerts
                 </Link>
                 <Link href="/billing" onClick={closeMenu}>
-                  Billing
+                  Subscription
                 </Link>
               </>
             )}

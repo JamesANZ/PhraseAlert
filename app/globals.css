@@ -2098,6 +2098,126 @@ textarea:focus-visible {
   background: rgba(255, 255, 255, 0.025);
 }
 
+.billing-sms-block {
+  max-width: 560px;
+  margin: -12px 0 32px;
+}
+
+.subscription-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 20px;
+  margin: 20px 0 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.subscription-panel-sms-needed {
+  border-color: rgba(129, 151, 255, 0.38);
+}
+
+.subscription-panel-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.subscription-panel-meta {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+
+.subscription-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.subscription-panel-sms-hint {
+  color: var(--muted);
+  font-size: 0.92rem;
+  line-height: 1.6;
+}
+
+.sms-phone-form h3 {
+  font-size: 1.05rem;
+  margin-bottom: 6px;
+  letter-spacing: -0.015em;
+}
+
+.sms-phone-form.compact h3 {
+  font-family:
+    var(--font-ibm-plex-mono), "IBM Plex Mono", "SF Mono", Consolas, monospace;
+  font-size: 0.68rem;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 400;
+  margin-bottom: 8px;
+}
+
+.sms-phone-hint {
+  color: var(--muted);
+  margin-bottom: 14px;
+  font-size: 0.92rem;
+  line-height: 1.6;
+}
+
+.sms-phone-form.compact .sms-phone-hint {
+  margin-bottom: 10px;
+  font-size: 0.86rem;
+}
+
+.sms-phone-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.sms-phone-input {
+  min-height: 40px;
+  min-width: 200px;
+  flex: 1;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--well);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9rem;
+}
+
+.sms-phone-input::placeholder {
+  color: rgba(165, 180, 209, 0.65);
+}
+
+.sms-phone-input:focus {
+  border-color: rgba(129, 151, 255, 0.58);
+  box-shadow: 0 0 0 3px var(--brass-dim);
+  outline: none;
+}
+
+.sms-phone-form .btn {
+  min-width: 0;
+}
+
+.sms-phone-form .billing-note {
+  margin: 10px 0 0;
+}
+
+.subscription-panel .sms-phone-form {
+  padding-top: 16px;
+  border-top: 1px solid var(--line-soft);
+}
+
 .billing-label {
   font-family:
     var(--font-ibm-plex-mono), "IBM Plex Mono", "SF Mono", Consolas, monospace;
@@ -2387,6 +2507,16 @@ textarea:focus-visible {
 
   .alert-row-actions .btn,
   .alert-row-actions a.btn {
+    flex: 1;
+    text-align: center;
+  }
+
+  .sms-phone-input {
+    flex-basis: 100%;
+    min-width: 0;
+  }
+
+  .subscription-panel-actions .btn {
     flex: 1;
     text-align: center;
   }

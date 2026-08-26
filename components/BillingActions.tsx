@@ -14,7 +14,6 @@ interface BillingActionsProps {
   effectivePlan: Plan;
   billingMode: "none" | "subscription" | "prepaid";
   hasStripeCustomer: boolean;
-  phoneE164: string | null;
 }
 
 function dollars(cents: number): string {
@@ -25,17 +24,13 @@ export function BillingActions({
   effectivePlan,
   billingMode,
   hasStripeCustomer,
-  phoneE164,
 }: BillingActionsProps) {
   const [loading, setLoading] = useState<string | null>(null);
   const [error, setError] = useState("");
-  const [phone, setPhone] = useState(phoneE164 ?? "");
-  const [phoneMsg, setPhoneMsg] = useState("");
 
   const isPaid = effectivePlan === "plus" || effectivePlan === "max";
   const isSubscription = billingMode === "subscription" && isPaid;
   const isPrepaid = billingMode === "prepaid" && isPaid;
-  const smsAllowed = isPaid;
 
   async function startCheckout(method: Method, plan: PaidPlan) {
     setLoading(`${method}:${plan}`);
@@ -65,36 +60,6 @@ export function BillingActions({
       window.location.href = data.url;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Portal failed");
-      setLoading(null);
-    }
-  }
-
-  async function savePhone(sendTest: boolean) {
-    setLoading(sendTest ? "phone-test" : "phone");
-    setError("");
-    setPhoneMsg("");
-    try {
-      const res = await fetch("/api/billing/phone", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          phone: phone.trim() || null,
-          sendTest,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Could not save phone");
-      setPhone(data.phoneE164 ?? "");
-      setPhoneMsg(
-        sendTest
-          ? "Saved and sent a test SMS."
-          : data.phoneE164
-            ? "Phone saved for SMS alerts."
-            : "Phone removed.",
-      );
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save phone");
-    } finally {
       setLoading(null);
     }
   }
@@ -223,8 +188,8 @@ export function BillingActions({
 
       {(isSubscription || hasStripeCustomer) && (
         <div className="billing-action-group">
-          <h3>Manage subscription</h3>
-          <p>Update your card or cancel auto-renew in Stripe.</p>
+          <h3>Update payment</h3>
+          <p>Change your card or cancel auto-renew in Stripe.</p>
           <div className="billing-btn-row">
             <button
               className="btn btn-ghost"
@@ -235,43 +200,6 @@ export function BillingActions({
               {loading === "portal" ? "Opening…" : "Open billing portal"}
             </button>
           </div>
-        </div>
-      )}
-
-      {smsAllowed && (
-        <div className="billing-action-group">
-          <h3>SMS alerts</h3>
-          <p>
-            Optional. Use an international format with country code (e.g.
-            +14155552671).
-          </p>
-          <div className="billing-btn-row" style={{ flexWrap: "wrap" }}>
-            <input
-              type="tel"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder="+14155552671"
-              aria-label="Phone number for SMS"
-              style={{ minWidth: 200, flex: 1 }}
-            />
-            <button
-              className="btn btn-primary"
-              type="button"
-              disabled={loading !== null}
-              onClick={() => void savePhone(false)}
-            >
-              {loading === "phone" ? "Saving…" : "Save phone"}
-            </button>
-            <button
-              className="btn btn-ghost"
-              type="button"
-              disabled={loading !== null || !phone.trim()}
-              onClick={() => void savePhone(true)}
-            >
-              {loading === "phone-test" ? "Sending…" : "Save & test SMS"}
-            </button>
-          </div>
-          {phoneMsg && <p className="billing-note">{phoneMsg}</p>}
         </div>
       )}
     </div>

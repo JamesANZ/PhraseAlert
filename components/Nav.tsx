@@ -24,7 +24,7 @@ export async function Nav() {
             <a href="/#how">How it works</a>
             <a href="/#pricing">Pricing</a>
             {signedIn && <Link href="/watches">My alerts</Link>}
-            {signedIn && <Link href="/billing">Billing</Link>}
+            {signedIn && <Link href="/billing">Subscription</Link>}
           </nav>
           {signedIn ? (
             <div className="nav-actions">

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { BillingActions } from "@/components/BillingActions";
+import { SmsPhoneForm } from "@/components/SmsPhoneForm";
 import { auth } from "@/lib/auth";
 import { getBillingStatus } from "@/lib/billing/entitlements";
 import {
@@ -63,10 +64,14 @@ export default async function BillingPage({
     <main className="page-shell page-shell-app billing-page">
       <div className="app-page app-page-wide">
         <div className="page-header">
-          <p className="eyebrow">Billing</p>
-          <h1>Watch more phrases at once</h1>
+          <p className="eyebrow">Subscription</p>
+          <h1>
+            {isPaid ? "Manage your subscription" : "Watch more phrases at once"}
+          </h1>
           <p>
-            Choose a plan, then subscribe or pay one month by card or crypto.
+            {isPaid
+              ? "Update your plan, add a phone for SMS alerts, or change how you pay."
+              : "Choose a plan, then subscribe or pay one month by card or crypto."}
           </p>
         </div>
 
@@ -104,7 +109,19 @@ export default async function BillingPage({
               <p className="billing-value">{periodLabel}</p>
             </div>
           )}
+          <div>
+            <p className="billing-label">SMS</p>
+            <p className="billing-value">
+              {status.phoneE164 ?? (isPaid ? "Not set" : "Plus and Max")}
+            </p>
+          </div>
         </section>
+
+        {isPaid && (
+          <div className="billing-sms-block">
+            <SmsPhoneForm phoneE164={status.phoneE164} />
+          </div>
+        )}
 
         <div className="pricing-grid billing-plans">
           <div className="plan plan-muted">
@@ -173,7 +190,6 @@ export default async function BillingPage({
           effectivePlan={status.effectivePlan}
           billingMode={status.billingMode}
           hasStripeCustomer={Boolean(status.stripeCustomerId)}
-          phoneE164={status.phoneE164}
         />
 
         <p style={{ marginTop: 32 }}>

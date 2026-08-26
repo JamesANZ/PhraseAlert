@@ -4,6 +4,7 @@
  */
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { SubscriptionPanel } from "@/components/SubscriptionPanel";
 import { WatchList } from "@/components/WatchList";
 import { auth } from "@/lib/auth";
 import { getBillingStatus } from "@/lib/billing/entitlements";
@@ -31,12 +32,14 @@ export default async function WatchesPage() {
   const activeCount = await countActiveWatches(userId);
   const billing = await getBillingStatus(userId);
   const limit = billing?.watchLimit ?? 3;
-  const planLabel =
-    billing?.effectivePlan === "max"
-      ? "Max"
-      : billing?.effectivePlan === "plus"
-        ? "Plus"
-        : "Free";
+
+  const periodLabel = billing?.planPeriodEnd
+    ? billing.planPeriodEnd.toLocaleDateString("en-US", {
+        year: "numeric",
+        month: "long",
+        day: "numeric",
+      })
+    : null;
 
   const items = watches.map((w) => ({
     id: w.id,
@@ -59,31 +62,20 @@ export default async function WatchesPage() {
           <p className="app-page-lede">
             Phrases we&apos;re watching across the web.
           </p>
-          <div className="app-page-stats">
-            <span className="app-page-stat">
-              {activeCount} of {limit} active
-            </span>
-            <span className="app-page-stat-sep" aria-hidden="true">
-              ·
-            </span>
-            <span className="app-page-stat">{planLabel} plan</span>
-            <span className="app-page-stat-sep" aria-hidden="true">
-              ·
-            </span>
-            <span className="app-page-stat">{session.user.email}</span>
-          </div>
           <div className="app-page-actions">
             <Link className="btn btn-primary btn-small" href="/watches/new">
               New alert
             </Link>
-            {billing?.effectivePlan !== "max" && (
-              <Link className="btn btn-ghost btn-small" href="/billing">
-                {billing?.effectivePlan === "plus"
-                  ? "Upgrade to Max"
-                  : "Upgrade"}
-              </Link>
-            )}
           </div>
+          <SubscriptionPanel
+            effectivePlan={billing?.effectivePlan ?? "free"}
+            billingMode={billing?.billingMode ?? "none"}
+            activeCount={activeCount}
+            watchLimit={limit}
+            email={session.user.email ?? billing?.email ?? null}
+            phoneE164={billing?.phoneE164 ?? null}
+            periodLabel={periodLabel}
+          />
         </header>
         <WatchList watches={items} />
       </div>
