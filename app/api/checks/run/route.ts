@@ -11,6 +11,7 @@ import { getEffectivePlansForUsers } from "@/lib/billing/entitlements";
 import { runCheckForSearchGroup } from "@/lib/check";
 import { initDb } from "@/lib/db";
 import { isWatchDue } from "@/lib/monitoring-plan";
+import { runWithRetrievalCache } from "@/lib/retrieval";
 import {
   groupWatchingBySearchGroup,
   searchGroupIsDue,
@@ -38,68 +39,76 @@ async function handle(request: Request) {
 
   const started = Date.now();
   await initDb();
-  const allWatching = await listWatchingWatches();
-  const now = new Date();
-  const plans = await getEffectivePlansForUsers(
-    allWatching.map((w) => w.userId),
-    now.getTime(),
-  );
 
-  const dueGroups = groupWatchingBySearchGroup(allWatching).filter((members) =>
-    searchGroupIsDue(members, (watch) =>
-      isWatchDue(watch, now, plans.get(watch.userId) ?? "free"),
-    ),
-  );
-  const skipped = allWatching.length - dueGroups.reduce((n, g) => n + g.length, 0);
+  return runWithRetrievalCache(async () => {
+    const allWatching = await listWatchingWatches();
+    const now = new Date();
+    const plans = await getEffectivePlansForUsers(
+      allWatching.map((w) => w.userId),
+      now.getTime(),
+    );
 
-  let triggered = 0;
-  let deferred = 0;
-  const errors: Array<{ watch_id: string; error: string }> = [];
-  const results: Array<{
-    watch_id: string;
-    check_id: string;
-    sources_retrieved: number;
-    sources_evaluated: number;
-    should_notify: boolean;
-    top_verdict: string;
-  }> = [];
+    const dueGroups = groupWatchingBySearchGroup(allWatching).filter(
+      (members) =>
+        searchGroupIsDue(members, (watch) =>
+          isWatchDue(watch, now, plans.get(watch.userId) ?? "free"),
+        ),
+    );
+    const skipped =
+      allWatching.length - dueGroups.reduce((n, g) => n + g.length, 0);
 
-  for (const members of dueGroups) {
-    if (Date.now() - started > CHECKS_CRON_TIME_BUDGET_MS) {
-      deferred = dueGroups.reduce((n, g) => n + g.length, 0) - results.length - errors.length;
-      break;
-    }
-    try {
-      const groupResults = await runCheckForSearchGroup(members);
-      for (const result of groupResults) {
-        if (result.triggered) triggered += 1;
-        results.push({
-          watch_id: result.watchId,
-          check_id: result.checkId,
-          sources_retrieved: result.sourcesRetrieved,
-          sources_evaluated: result.sourcesEvaluated,
-          should_notify: result.decision.should_notify,
-          top_verdict: result.decision.top_verdict,
-        });
+    let triggered = 0;
+    let deferred = 0;
+    const errors: Array<{ watch_id: string; error: string }> = [];
+    const results: Array<{
+      watch_id: string;
+      check_id: string;
+      sources_retrieved: number;
+      sources_evaluated: number;
+      should_notify: boolean;
+      top_verdict: string;
+    }> = [];
+
+    for (const members of dueGroups) {
+      if (Date.now() - started > CHECKS_CRON_TIME_BUDGET_MS) {
+        deferred =
+          dueGroups.reduce((n, g) => n + g.length, 0) -
+          results.length -
+          errors.length;
+        break;
       }
-    } catch (err) {
-      for (const watch of members) {
-        errors.push({
-          watch_id: watch.id,
-          error: err instanceof Error ? err.message : "Check failed",
-        });
+      try {
+        const groupResults = await runCheckForSearchGroup(members);
+        for (const result of groupResults) {
+          if (result.triggered) triggered += 1;
+          results.push({
+            watch_id: result.watchId,
+            check_id: result.checkId,
+            sources_retrieved: result.sourcesRetrieved,
+            sources_evaluated: result.sourcesEvaluated,
+            should_notify: result.decision.should_notify,
+            top_verdict: result.decision.top_verdict,
+          });
+        }
+      } catch (err) {
+        for (const watch of members) {
+          errors.push({
+            watch_id: watch.id,
+            error: err instanceof Error ? err.message : "Check failed",
+          });
+        }
       }
     }
-  }
 
-  return NextResponse.json({
-    ok: true,
-    checked: results.length,
-    skipped,
-    deferred,
-    triggered,
-    errors,
-    results,
+    return NextResponse.json({
+      ok: true,
+      checked: results.length,
+      skipped,
+      deferred,
+      triggered,
+      errors,
+      results,
+    });
   });
 }
 

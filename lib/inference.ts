@@ -5,6 +5,7 @@
  * @custom:env HUGGINGFACE_API_KEY (required), HF_MODEL (optional override)
  */
 import { InferenceClient } from "@huggingface/inference";
+import { getCostMeter } from "@/lib/billing/check-cost";
 
 /** @dev Default instruct model when HF_MODEL is unset. */
 export const DEFAULT_MODEL = "meta-llama/Llama-3.3-70B-Instruct";
@@ -37,12 +38,14 @@ export function getModel(): string {
  * @param systemPrompt System role instructions (compiler/detect/vagueness prompts).
  * @param userPrompt User role content (watch text, candidate source, etc.).
  * @param model Optional model override.
+ * @param maxTokens Optional output cap (default 1200; batch detect may raise it).
  * @return Raw text, parsed JSON, and model id.
  */
 export async function completeJson<T>(
   systemPrompt: string,
   userPrompt: string,
   model = getModel(),
+  maxTokens = 1200,
 ): Promise<{ raw: string; parsed: T; model: string }> {
   const response = await getClient().chatCompletion({
     model,
@@ -50,9 +53,14 @@ export async function completeJson<T>(
       { role: "system", content: systemPrompt },
       { role: "user", content: userPrompt },
     ],
-    max_tokens: 1200,
+    max_tokens: maxTokens,
     temperature: 0.1,
   });
+
+  getCostMeter()?.addHfUsage(
+    response.usage?.prompt_tokens ?? 0,
+    response.usage?.completion_tokens ?? 0,
+  );
 
   const raw = response.choices[0]?.message?.content ?? "";
   const parsed = parseJsonFromModel<T>(raw);

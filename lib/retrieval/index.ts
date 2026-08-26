@@ -14,6 +14,8 @@ import { normalizeUrl } from "@/lib/filter";
 import type { RetrievalCandidate, WatchSpec } from "@/types";
 import { tavilyExtract, tavilySearch, type TavilySearchResult } from "./tavily";
 
+export { runWithRetrievalCache } from "./cache";
+
 /** @dev Quiet check vs dig-deeper / AI follow-up. Controls Tavily credit spend. */
 export type RetrievalMode = "baseline" | "deep";
 

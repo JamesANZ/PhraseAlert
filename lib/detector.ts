@@ -1,16 +1,18 @@
 /**
  * @title Event detector
- * @notice Judges whether a single web source shows the watched event actually occurred.
+ * @notice Judges whether web sources show the watched event actually occurred.
  * @dev Phase 1 judgment layer. Not keyword matching — requires credible evidence of the event post-watch.
+ *      Multiple candidates for one watch are judged in a single Llama 3.3 70B call.
  * @custom:pipeline step 3 — detect
  */
-import { completeJson } from "./inference";
+import { completeJson, getModel } from "./inference";
 import {
   DetectionResultSchema,
   type DetectionResult,
   type RetrievalCandidate,
   type WatchSpec,
 } from "@/types";
+import { z } from "zod";
 
 /** @dev System prompt for per-candidate TRIGGERED / NOT_TRIGGERED / AMBIGUOUS classification. */
 const DETECT_SYSTEM = `You decide whether a web source shows that a watched event has ACTUALLY occurred AFTER the watch was created.
@@ -39,6 +41,90 @@ AMBIGUOUS: plausible post-watch trigger but insufficient certainty from this sou
 
 Always set event_date_claimed when the source states when the event occurred (prefer ISO date or datetime). Use null only when no event date is stated.`;
 
+const DETECT_BATCH_SYSTEM = `${DETECT_SYSTEM}
+
+When given several candidate sources for the SAME watch, return ONLY valid JSON:
+{
+  "detections": [
+    {
+      "index": 0,
+      "verdict": "TRIGGERED" | "NOT_TRIGGERED" | "AMBIGUOUS",
+      "confidence": 0.0 to 1.0,
+      "reasoning": "one paragraph",
+      "event_date_claimed": "ISO date or datetime if the source states when the event occurred, else null"
+    }
+  ]
+}
+
+Judge each source independently. Include every index from 0 to N-1 exactly once. Do not mix evidence across sources.`;
+
+const BatchDetectionSchema = z.object({
+  detections: z.array(
+    DetectionResultSchema.extend({
+      index: z.number().int().optional(),
+    }),
+  ),
+});
+
+const MISSING_SLOT: DetectionResult = {
+  verdict: "AMBIGUOUS",
+  confidence: 0,
+  reasoning: "Batch detect did not return a verdict for this source.",
+  event_date_claimed: null,
+};
+
+/**
+ * @notice Map model batch output onto candidates by index; missing slots are AMBIGUOUS.
+ * @dev Exported for unit tests. Never treats a missing slot as TRIGGERED.
+ */
+export function alignBatchDetections(
+  parsed: unknown,
+  count: number,
+): DetectionResult[] {
+  const body = BatchDetectionSchema.safeParse(parsed);
+  if (!body.success) {
+    const single = DetectionResultSchema.safeParse(parsed);
+    if (single.success && count === 1) return [single.data];
+    return Array.from({ length: count }, () => ({ ...MISSING_SLOT }));
+  }
+
+  const byIndex = new Map<number, DetectionResult>();
+  body.data.detections.forEach((row, position) => {
+    const index = row.index ?? position;
+    if (index < 0 || index >= count || byIndex.has(index)) return;
+    const { index: _ignored, ...detection } = row;
+    byIndex.set(index, detection);
+  });
+
+  return Array.from(
+    { length: count },
+    (_, i) => byIndex.get(i) ?? MISSING_SLOT,
+  );
+}
+
+function watchPreamble(spec: WatchSpec): string {
+  return `Watch created at: ${spec.created_at}
+
+Clarified statement:
+${spec.clarified_statement}
+
+Trigger conditions:
+${spec.trigger_conditions.map((c) => `- ${c}`).join("\n")}
+
+Non-triggers (do NOT fire on these):
+${spec.non_triggers.map((c) => `- ${c}`).join("\n")}`;
+}
+
+function candidateBlock(candidate: RetrievalCandidate, index?: number): string {
+  const heading = index == null ? "Candidate source:" : `Candidate ${index}:`;
+  return `${heading}
+- Domain: ${candidate.domain}
+- Published: ${candidate.published_at}
+- Title: ${candidate.title}
+- Snippet: ${candidate.snippet}
+- URL: ${candidate.url}`;
+}
+
 /**
  * @notice Run detection for one retrieval candidate against a WatchSpec.
  * @dev Includes trigger/non-trigger conditions and watch creation timestamp in the user prompt.
@@ -50,31 +136,57 @@ export async function detectEvent(
   spec: WatchSpec,
   candidate: RetrievalCandidate,
 ): Promise<DetectionResult & { model: string }> {
-  const userPrompt = `Watch created at: ${spec.created_at}
+  const [result] = await detectEvents(spec, [candidate]);
+  return (
+    result ?? {
+      ...MISSING_SLOT,
+      model: getModel(),
+    }
+  );
+}
 
-Clarified statement:
-${spec.clarified_statement}
+/**
+ * @notice Judge every candidate for one watch. One HF call when there are 2+ sources.
+ * @dev Same Llama 3.3 70B model as detectEvent. A single candidate uses the original prompt.
+ */
+export async function detectEvents(
+  spec: WatchSpec,
+  candidates: RetrievalCandidate[],
+): Promise<Array<DetectionResult & { model: string }>> {
+  if (candidates.length === 0) return [];
 
-Trigger conditions:
-${spec.trigger_conditions.map((c) => `- ${c}`).join("\n")}
+  if (candidates.length === 1) {
+    const userPrompt = `${watchPreamble(spec)}
 
-Non-triggers (do NOT fire on these):
-${spec.non_triggers.map((c) => `- ${c}`).join("\n")}
-
-Candidate source:
-- Domain: ${candidate.domain}
-- Published: ${candidate.published_at}
-- Title: ${candidate.title}
-- Snippet: ${candidate.snippet}
-- URL: ${candidate.url}
+${candidateBlock(candidates[0]!)}
 
 Did this source confirm the watched event actually occurred on or after watch creation?
 If the event happened earlier, verdict must be NOT_TRIGGERED even if the article is recent.`;
 
+    const { parsed, model } = await completeJson<unknown>(
+      DETECT_SYSTEM,
+      userPrompt,
+    );
+    const result = DetectionResultSchema.parse(parsed);
+    return [{ ...result, model }];
+  }
+
+  const userPrompt = `${watchPreamble(spec)}
+
+${candidates.map((c, i) => candidateBlock(c, i)).join("\n\n")}
+
+Did each source confirm the watched event actually occurred on or after watch creation?
+If the event happened earlier, that source's verdict must be NOT_TRIGGERED even if the article is recent.`;
+
+  const maxTokens = Math.min(4000, 400 * candidates.length + 400);
   const { parsed, model } = await completeJson<unknown>(
-    DETECT_SYSTEM,
+    DETECT_BATCH_SYSTEM,
     userPrompt,
+    getModel(),
+    maxTokens,
   );
-  const result = DetectionResultSchema.parse(parsed);
-  return { ...result, model };
+  return alignBatchDetections(parsed, candidates.length).map((detection) => ({
+    ...detection,
+    model,
+  }));
 }

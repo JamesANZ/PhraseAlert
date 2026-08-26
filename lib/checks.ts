@@ -26,6 +26,7 @@ export interface CreateCheckInput {
   escalated?: boolean;
   decideReasoning?: string | null;
   findingsSummary?: string | null;
+  costCents?: number;
 }
 
 /** @dev One evidence row linked to a check (one evaluated URL). */
@@ -63,7 +64,7 @@ export async function createCheck(input: CreateCheckInput): Promise<string> {
     confidence,
     modelUsed: input.modelUsed,
     escalated: input.escalated ?? false,
-    costCents: 0,
+    costCents: input.costCents ?? 0,
     decideReasoning: input.decideReasoning ?? null,
     findingsSummary: input.findingsSummary ?? null,
   });
@@ -82,6 +83,16 @@ export async function updateCheckFindingsSummary(
     .update(checks)
     .set({ findingsSummary })
     .where(eq(checks.id, checkId));
+}
+
+/**
+ * @notice Persist the rounded check cost after late spend (findings LLM).
+ */
+export async function updateCheckCostCents(
+  checkId: string,
+  costCents: number,
+): Promise<void> {
+  await db.update(checks).set({ costCents }).where(eq(checks.id, checkId));
 }
 
 /**

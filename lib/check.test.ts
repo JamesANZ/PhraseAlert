@@ -23,9 +23,11 @@ vi.mock("@/lib/checks", () => ({
   createEvidence: vi.fn(async () => undefined),
   listEvidenceUrlsForWatch: vi.fn(async () => new Set<string>()),
   updateCheckFindingsSummary: vi.fn(async () => undefined),
+  updateCheckCostCents: vi.fn(async () => undefined),
 }));
 vi.mock("@/lib/detector", () => ({
   detectEvent: vi.fn(),
+  detectEvents: vi.fn(),
 }));
 vi.mock("@/lib/findings", () => ({
   buildFindingsForNotify: vi.fn(async () => ({ summary: "summary" })),
@@ -50,12 +52,18 @@ vi.mock("@/lib/monitoring-plan", async (importOriginal) => {
   return { ...actual, decideNextAction: vi.fn() };
 });
 
+import { getCostMeter } from "@/lib/billing/check-cost";
 import { getUser } from "@/lib/billing/entitlements";
 import { hashExtractContent } from "@/lib/change-gate";
-import { runCheckForSearchGroup, runCheckForWatch } from "@/lib/check";
+import {
+  runCheckForSearchGroup,
+  runCheckForWatch,
+  shouldConsultPlanner,
+} from "@/lib/check";
 import { createCheck, listEvidenceUrlsForWatch } from "@/lib/checks";
-import { detectEvent } from "@/lib/detector";
+import { detectEvent, detectEvents } from "@/lib/detector";
 import { decideNextAction } from "@/lib/monitoring-plan";
+import { sendWatchTriggeredEmail } from "@/lib/notifications/email";
 import { retrieveByUrls, retrieveCandidates } from "@/lib/retrieval";
 import {
   markWatchActivity,
@@ -175,7 +183,16 @@ function mockDetect(
     event_date_claimed?: string | null;
   },
 ) {
-  vi.mocked(detectEvent).mockImplementation(async (_spec, c) => {
+  const impl = async (
+    _spec: WatchSpec,
+    c: RetrievalCandidate,
+  ): Promise<{
+    verdict: "TRIGGERED" | "NOT_TRIGGERED" | "AMBIGUOUS";
+    confidence: number;
+    reasoning: string;
+    event_date_claimed: string | null;
+    model: string;
+  }> => {
     const r = fn(c);
     return {
       verdict: r.verdict,
@@ -184,7 +201,11 @@ function mockDetect(
       event_date_claimed: r.event_date_claimed ?? null,
       model: "mock-model",
     };
-  });
+  };
+  vi.mocked(detectEvent).mockImplementation(impl);
+  vi.mocked(detectEvents).mockImplementation(async (spec, candidates) =>
+    Promise.all(candidates.map((c) => impl(spec, c))),
+  );
 }
 
 beforeEach(() => {
@@ -229,7 +250,7 @@ describe("runCheckForWatch", () => {
     vi.mocked(retrieveCandidates).mockResolvedValueOnce([
       candidate("https://news.example.com/follow"),
     ]);
-    mockDetect(() => ({ verdict: "NOT_TRIGGERED", confidence: 0.7 }));
+    mockDetect(() => ({ verdict: "AMBIGUOUS", confidence: 0.4 }));
 
     await runCheckForWatch(
       watchRow({
@@ -281,6 +302,56 @@ describe("runCheckForWatch", () => {
       expect.any(String),
     );
     expect(vi.mocked(retrieveCandidates)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(sendWatchTriggeredEmail)).toHaveBeenCalledTimes(1);
+  });
+
+  it("notifies from a mixed batch when one authoritative source is TRIGGERED", async () => {
+    vi.mocked(retrieveCandidates).mockResolvedValueOnce([
+      candidate("https://news.example.com/forecast"),
+      candidate("https://metservice.com/confirmed"),
+    ]);
+    mockDetect((c) =>
+      c.url.includes("metservice.com")
+        ? {
+            verdict: "TRIGGERED",
+            confidence: 0.9,
+            event_date_claimed: "2026-07-25",
+          }
+        : { verdict: "NOT_TRIGGERED", confidence: 0.8 },
+    );
+
+    const result = await runCheckForWatch(watchRow());
+
+    expect(result.triggered).toBe(true);
+    expect(result.decision.should_notify).toBe(true);
+    expect(vi.mocked(detectEvents)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(detectEvents).mock.calls[0]![1]).toHaveLength(2);
+    expect(vi.mocked(decideNextAction)).not.toHaveBeenCalled();
+    expect(vi.mocked(sendWatchTriggeredEmail)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(updateWatchStatus)).toHaveBeenCalledWith(
+      "w_test",
+      "u_test",
+      "triggered",
+    );
+  });
+
+  it("still consults the planner for a solo trigger below the notify threshold", async () => {
+    vi.mocked(retrieveCandidates).mockResolvedValueOnce([
+      candidate("https://news.example.com/maybe"),
+    ]);
+    mockDetect(() => ({
+      verdict: "TRIGGERED",
+      confidence: 0.8,
+      event_date_claimed: "2026-07-25",
+    }));
+
+    const result = await runCheckForWatch(watchRow());
+
+    expect(result.triggered).toBe(false);
+    expect(result.decision.should_notify).toBe(false);
+    expect(result.decision.needs_corroboration).toBe(true);
+    expect(vi.mocked(decideNextAction)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(sendWatchTriggeredEmail)).not.toHaveBeenCalled();
   });
 
   it("keeps already-seen URLs blocked by default", async () => {
@@ -296,7 +367,26 @@ describe("runCheckForWatch", () => {
 
     expect(result.sourcesEvaluated).toBe(1);
     expect(vi.mocked(markWatchActivity)).toHaveBeenCalled();
-    expect(vi.mocked(detectEvent).mock.calls[0]![1].url).toBe(
+    expect(vi.mocked(detectEvents).mock.calls[0]![1][0]?.url).toBe(
+      "https://news.example.com/new",
+    );
+  });
+
+  it("treats a tracking-param URL as the same already-seen article", async () => {
+    vi.mocked(listEvidenceUrlsForWatch).mockResolvedValue(
+      new Set(["https://news.example.com/seen"]),
+    );
+    vi.mocked(retrieveCandidates).mockResolvedValueOnce([
+      candidate("https://news.example.com/seen?utm_source=twitter&fbclid=abc"),
+      candidate("https://news.example.com/new"),
+    ]);
+    mockDetect(() => ({ verdict: "NOT_TRIGGERED", confidence: 0.8 }));
+
+    const result = await runCheckForWatch(watchRow());
+
+    expect(result.sourcesEvaluated).toBe(1);
+    expect(vi.mocked(detectEvents).mock.calls[0]![1]).toHaveLength(1);
+    expect(vi.mocked(detectEvents).mock.calls[0]![1][0]?.url).toBe(
       "https://news.example.com/new",
     );
   });
@@ -379,6 +469,7 @@ describe("runCheckForWatch", () => {
     );
 
     expect(vi.mocked(detectEvent)).not.toHaveBeenCalled();
+    expect(vi.mocked(detectEvents)).not.toHaveBeenCalled();
     expect(result.sourcesEvaluated).toBe(0);
     expect(result.triggered).toBe(false);
     expect(vi.mocked(decideNextAction)).not.toHaveBeenCalled();
@@ -433,7 +524,7 @@ describe("runCheckForWatch", () => {
     vi.mocked(retrieveCandidates).mockResolvedValueOnce([
       candidate("https://news.example.com/early"),
     ]);
-    mockDetect(() => ({ verdict: "NOT_TRIGGERED", confidence: 0.7 }));
+    mockDetect(() => ({ verdict: "AMBIGUOUS", confidence: 0.5 }));
     vi.mocked(decideNextAction).mockResolvedValue(
       nextAction({
         action: "done",
@@ -493,5 +584,182 @@ describe("runCheckForWatch", () => {
     ]);
     expect(vi.mocked(createCheck)).toHaveBeenCalledTimes(2);
     expect(vi.mocked(updateWatchPlanState)).toHaveBeenCalledTimes(2);
+    expect(results[0]?.decision.should_notify).toBe(
+      results[1]?.decision.should_notify,
+    );
+    expect(
+      results.every((row) => row.decision.top_verdict === "NOT_TRIGGERED"),
+    ).toBe(true);
+    expect(results.every((row) => row.triggered === false)).toBe(true);
+    expect(
+      vi
+        .mocked(createCheck)
+        .mock.calls.map((call) => call[0]?.watchId)
+        .sort(),
+    ).toEqual(["w_copy", "w_test"]);
+  });
+
+  it("notifies every watching copy from the shared search-group judgment", async () => {
+    vi.mocked(retrieveCandidates).mockResolvedValueOnce([
+      candidate("https://metservice.com/confirmed"),
+    ]);
+    mockDetect(() => ({
+      verdict: "TRIGGERED",
+      confidence: 0.9,
+      event_date_claimed: "2026-07-25",
+    }));
+
+    const original = watchRow();
+    const copy = {
+      ...original,
+      id: "w_copy",
+      userId: "u_copy",
+      createdAt: "2026-08-25T00:00:00.000Z",
+      searchGroupId: "w_test",
+    };
+
+    const results = await runCheckForSearchGroup([copy, original]);
+
+    expect(vi.mocked(retrieveCandidates)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(detectEvents)).toHaveBeenCalledTimes(1);
+    expect(results.every((row) => row.triggered)).toBe(true);
+    expect(results.every((row) => row.decision.should_notify)).toBe(true);
+    expect(vi.mocked(sendWatchTriggeredEmail)).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(updateWatchStatus)).toHaveBeenCalledWith(
+      "w_copy",
+      "u_copy",
+      "triggered",
+    );
+    expect(vi.mocked(updateWatchStatus)).toHaveBeenCalledWith(
+      "w_test",
+      "u_test",
+      "triggered",
+    );
+  });
+
+  it("does not consult the planner when every judged source is NOT_TRIGGERED", async () => {
+    vi.mocked(retrieveCandidates).mockResolvedValueOnce([
+      candidate("https://news.example.com/a"),
+      candidate("https://news.example.com/b"),
+    ]);
+    mockDetect(() => ({ verdict: "NOT_TRIGGERED", confidence: 0.8 }));
+
+    const result = await runCheckForWatch(watchRow());
+
+    expect(result.sourcesEvaluated).toBe(2);
+    expect(vi.mocked(detectEvents)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(detectEvents).mock.calls[0]![1]).toHaveLength(2);
+    expect(vi.mocked(decideNextAction)).not.toHaveBeenCalled();
+    expect(vi.mocked(retrieveCandidates)).toHaveBeenCalledTimes(1);
+    const savedState = vi.mocked(updateWatchPlanState).mock.calls[0]![2];
+    expect(savedState.planner_note).toContain("planner_skip");
+  });
+
+  it("records 0 costCents when the check spent nothing", async () => {
+    const result = await runCheckForWatch(watchRow());
+    expect(result.sourcesEvaluated).toBe(0);
+    expect(vi.mocked(createCheck)).toHaveBeenCalledWith(
+      expect.objectContaining({ costCents: 0 }),
+    );
+  });
+
+  it("records costCents from Tavily + HF usage accumulated during the check", async () => {
+    vi.mocked(retrieveCandidates).mockResolvedValueOnce([
+      candidate("https://news.example.com/a"),
+    ]);
+    vi.mocked(detectEvents).mockImplementation(async (_spec, candidates) => {
+      getCostMeter()?.addTavilyCredits(2.6);
+      getCostMeter()?.addHfUsage(5 * 2000, 5 * 250);
+      return candidates.map((c) => ({
+        verdict: "NOT_TRIGGERED" as const,
+        confidence: 0.8,
+        reasoning: "mock",
+        event_date_claimed: null,
+        model: "mock-model",
+      }));
+    });
+
+    await runCheckForWatch(watchRow());
+
+    expect(vi.mocked(createCheck)).toHaveBeenCalledWith(
+      expect.objectContaining({ costCents: 2 }),
+    );
+  });
+});
+
+describe("shouldConsultPlanner", () => {
+  const notTriggered = {
+    candidate: candidate("https://news.example.com/a"),
+    detection: {
+      verdict: "NOT_TRIGGERED" as const,
+      confidence: 0.8,
+      reasoning: "no",
+      event_date_claimed: null,
+    },
+  };
+
+  it("skips all-clear NOT_TRIGGERED rounds", () => {
+    expect(
+      shouldConsultPlanner(
+        {
+          should_notify: false,
+          top_verdict: "NOT_TRIGGERED",
+          top_confidence: 0.8,
+          evidence: [notTriggered],
+          needs_corroboration: false,
+          reasoning: "No triggered evidence.",
+        },
+        [notTriggered],
+      ),
+    ).toBe(false);
+  });
+
+  it("runs when a solo trigger needs corroboration", () => {
+    const weakTrigger = {
+      candidate: candidate("https://news.example.com/a"),
+      detection: {
+        verdict: "TRIGGERED" as const,
+        confidence: 0.8,
+        reasoning: "single source",
+        event_date_claimed: "2026-07-25",
+      },
+    };
+    expect(
+      shouldConsultPlanner(
+        {
+          should_notify: false,
+          top_verdict: "TRIGGERED",
+          top_confidence: 0.8,
+          evidence: [weakTrigger],
+          needs_corroboration: true,
+          reasoning:
+            "Single trigger below the solo-source confidence threshold; requires corroboration.",
+        },
+        [weakTrigger],
+      ),
+    ).toBe(true);
+  });
+
+  it("runs when a source is AMBIGUOUS or needs corroboration", () => {
+    const ambiguous = {
+      ...notTriggered,
+      detection: {
+        ...notTriggered.detection,
+        verdict: "AMBIGUOUS" as const,
+      },
+    };
+    expect(
+      shouldConsultPlanner(
+        {
+          should_notify: false,
+          top_verdict: "AMBIGUOUS",
+          top_confidence: 0.4,
+          evidence: [ambiguous],
+          needs_corroboration: false,
+          reasoning: "Best verdict ambiguous; no notification.",
+        },
+        [ambiguous],
+      ),
+    ).toBe(true);
   });
 });

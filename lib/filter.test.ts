@@ -28,6 +28,17 @@ describe("normalizeUrl", () => {
     );
   });
 
+  it("strips tracking query params so the same article is not re-extracted", () => {
+    expect(
+      normalizeUrl(
+        "https://example.com/article?utm_source=twitter&utm_campaign=x&id=42",
+      ),
+    ).toBe("https://example.com/article?id=42");
+    expect(
+      normalizeUrl("https://example.com/article?fbclid=abc&gclid=def"),
+    ).toBe("https://example.com/article");
+  });
+
   it("passes through invalid URLs unchanged", () => {
     expect(normalizeUrl("not a url")).toBe("not a url");
   });
@@ -129,6 +140,22 @@ describe("applyRetrievalFilters", () => {
     );
     expect(filtered).toHaveLength(1);
     expect(filtered[0].domain).toBe("reuters.com");
+  });
+
+  it("treats a tracking-param URL as already seen when the clean URL was stored", () => {
+    const tracked = candidate({
+      url: "https://apnews.com/trump-wins-2024?utm_source=twitter&fbclid=abc",
+      domain: "apnews.com",
+      published_at: "2024-11-06T08:14:00-05:00",
+    });
+    const seen = new Set(["https://apnews.com/trump-wins-2024"]);
+    const filtered = applyRetrievalFilters(
+      [tracked, later],
+      WATCH_CREATED_AT,
+      seen,
+    );
+    expect(filtered).toHaveLength(1);
+    expect(filtered[0]?.url).toBe("https://reuters.com/trump-wins/");
   });
 
   it("keeps a seen URL when the plan approved it for a re-check", () => {

@@ -8,7 +8,8 @@ import type { RetrievalCandidate } from "@/types";
 
 /**
  * @notice Canonicalize a URL for deduplication across check runs.
- * @dev Strips hash fragments and trailing slashes. Invalid URLs pass through unchanged.
+ * @dev Strips hash fragments, trailing slashes, and tracking query params
+ *      (utm_*, click ids) so the same article is not extracted twice.
  * @param url Raw candidate URL.
  * @return Normalized URL string.
  */
@@ -19,10 +20,42 @@ export function normalizeUrl(url: string): string {
     if (parsed.pathname.endsWith("/")) {
       parsed.pathname = parsed.pathname.slice(0, -1);
     }
+    for (const key of [...parsed.searchParams.keys()]) {
+      if (isTrackingQueryParam(key)) {
+        parsed.searchParams.delete(key);
+      }
+    }
     return parsed.toString();
   } catch {
     return url;
   }
+}
+
+/** @dev Click-id / campaign params that do not change the article. */
+const TRACKING_QUERY_PARAMS = new Set([
+  "fbclid",
+  "gclid",
+  "gclsrc",
+  "dclid",
+  "msclkid",
+  "twclid",
+  "ttclid",
+  "mc_cid",
+  "mc_eid",
+  "igshid",
+  "igsh",
+  "si",
+  "ncid",
+  "_hsenc",
+  "_hsmi",
+  "ref",
+  "ref_src",
+  "referrer",
+]);
+
+function isTrackingQueryParam(key: string): boolean {
+  const lower = key.toLowerCase();
+  return lower.startsWith("utm_") || TRACKING_QUERY_PARAMS.has(lower);
 }
 
 /**

@@ -1,0 +1,139 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { runWithCostMeter } from "@/lib/billing/check-cost";
+import { runWithRetrievalCache } from "./cache";
+import { tavilyExtract, tavilySearch } from "./tavily";
+
+function jsonResponse(body: unknown) {
+  return {
+    ok: true,
+    json: async () => body,
+    text: async () => JSON.stringify(body),
+  } as Response;
+}
+
+const fetchMock = vi.fn();
+
+beforeEach(() => {
+  process.env.TAVILY_API_KEY = "tvly-test";
+  fetchMock.mockReset();
+  vi.stubGlobal("fetch", fetchMock);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  delete process.env.TAVILY_API_KEY;
+});
+
+describe("tavilySearch", () => {
+  it("asks Tavily for usage and not a generated answer", async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({
+        results: [{ url: "https://a.example.com", title: "t", content: "c" }],
+        usage: { credits: 1 },
+      }),
+    );
+
+    await tavilySearch("Auckland rain", {
+      searchDepth: "basic",
+      topic: "news",
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const body = JSON.parse(String(init.body));
+    expect(body.include_usage).toBe(true);
+    expect(body.include_answer).toBe(false);
+    expect(body.query).toBe("Auckland rain");
+  });
+
+  it("reuses one HTTP search for the same query inside a request cache", async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({
+        results: [{ url: "https://a.example.com", title: "t", content: "c" }],
+        usage: { credits: 1 },
+      }),
+    );
+
+    await runWithRetrievalCache(async () => {
+      await runWithCostMeter(async (meter) => {
+        const a = await tavilySearch("Auckland rain", {
+          searchDepth: "basic",
+          topic: "news",
+        });
+        const b = await tavilySearch("Auckland rain", {
+          searchDepth: "basic",
+          topic: "news",
+        });
+        expect(a).toEqual(b);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(meter.tavilyCredits).toBe(1);
+      });
+    });
+  });
+
+  it("does not share search results across different queries", async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({ results: [], usage: { credits: 1 } }),
+    );
+
+    await runWithRetrievalCache(async () => {
+      await tavilySearch("Auckland rain", { topic: "news" });
+      await tavilySearch("Wellington rain", { topic: "news" });
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("tavilyExtract", () => {
+  it("extracts the same canonical URL once even when watches pass different queries", async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({
+        results: [
+          {
+            url: "https://news.example.com/story",
+            raw_content: "14 mm of rain",
+          },
+        ],
+        usage: { credits: 0.2 },
+      }),
+    );
+
+    await runWithRetrievalCache(async () => {
+      await runWithCostMeter(async (meter) => {
+        const first = await tavilyExtract(["https://news.example.com/story"], {
+          query: "watch A rainfall",
+        });
+        const second = await tavilyExtract(
+          ["https://news.example.com/story?utm_source=twitter"],
+          { query: "watch B rainfall" },
+        );
+
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(first.results[0]?.raw_content).toBe("14 mm of rain");
+        expect(second.results[0]?.raw_content).toBe("14 mm of rain");
+        expect(meter.tavilyCredits).toBe(0.2);
+      });
+    });
+  });
+
+  it("pays again when there is no request cache", async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({
+        results: [
+          { url: "https://news.example.com/story", raw_content: "page" },
+        ],
+        usage: { credits: 0.2 },
+      }),
+    );
+
+    await tavilyExtract(["https://news.example.com/story"], {
+      query: "watch A",
+    });
+    await tavilyExtract(["https://news.example.com/story"], {
+      query: "watch B",
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});

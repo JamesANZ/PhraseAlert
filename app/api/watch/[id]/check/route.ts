@@ -9,6 +9,7 @@ import { NextResponse } from "next/server";
 import { requireUserId } from "@/lib/auth/session";
 import { runCheckForSearchGroup } from "@/lib/check";
 import { initDb } from "@/lib/db";
+import { runWithRetrievalCache } from "@/lib/retrieval";
 import { searchGroupIdOf } from "@/lib/search-group";
 import { getWatch, listWatchingInSearchGroup } from "@/lib/watches";
 
@@ -51,11 +52,16 @@ export async function POST(
     const toRun = members.some((member) => member.id === watch.id)
       ? members
       : [watch, ...members];
-    const groupResults = await runCheckForSearchGroup(toRun);
+    const groupResults = await runWithRetrievalCache(() =>
+      runCheckForSearchGroup(toRun),
+    );
     const result =
       groupResults.find((row) => row.watchId === watch.id) ?? groupResults[0];
     if (!result) {
-      return NextResponse.json({ error: "Check produced no result" }, { status: 500 });
+      return NextResponse.json(
+        { error: "Check produced no result" },
+        { status: 500 },
+      );
     }
 
     return NextResponse.json({

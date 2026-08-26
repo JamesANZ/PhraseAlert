@@ -16,6 +16,11 @@ import {
   type Plan,
 } from "@/lib/billing/entitlements";
 import {
+  estimateCheckCostCents,
+  getCostMeter,
+  runWithCostMeter,
+} from "@/lib/billing/check-cost";
+import {
   hashExtractContent,
   isUnchangedFingerprint,
   recordFingerprint,
@@ -25,13 +30,14 @@ import {
   createEvidence,
   listEvidenceUrlsForWatch,
   updateCheckFindingsSummary,
+  updateCheckCostCents,
 } from "@/lib/checks";
 import {
   decideFromEvidence,
   type DecideResult,
   type EvidenceRecord,
 } from "@/lib/decide";
-import { detectEvent } from "@/lib/detector";
+import { detectEvents } from "@/lib/detector";
 import { applyRetrievalFilters, normalizeUrl } from "@/lib/filter";
 import { buildFindingsForNotify } from "@/lib/findings";
 import {
@@ -70,6 +76,15 @@ const CHANGE_GATE_QUIET_ACTION: NextAction = {
   revisit_urls: [],
   recheck_after_hours: null,
   reasoning: "change_gate: no new or changed candidates",
+};
+
+/** @dev Cheap exit when every judged source clearly says the event has not happened. */
+const CLEAR_NEGATIVE_ACTION: NextAction = {
+  action: "done",
+  use_follow_up_queries: false,
+  revisit_urls: [],
+  recheck_after_hours: null,
+  reasoning: "planner_skip: all judged sources were NOT_TRIGGERED",
 };
 
 /** @dev Summary returned to API routes and cron after a check completes. */
@@ -126,16 +141,20 @@ export async function runCheckForSearchGroup(
 ): Promise<CheckRunResult[]> {
   if (watches.length === 0) return [];
 
-  const leader = pickSearchGroupLeader(watches);
-  const judged = await judgeWatch(leader);
-  const groupPlan = await planForSearchGroup(watches);
-  const newState = buildSharedPlanState(leader, judged, groupPlan);
+  return runWithCostMeter(async (meter) => {
+    const leader = pickSearchGroupLeader(watches);
+    const judged = await judgeWatch(leader);
+    const groupPlan = await planForSearchGroup(watches);
+    const newState = buildSharedPlanState(leader, judged, groupPlan);
+    const sharedCost = meter.snapshot();
 
-  const results: CheckRunResult[] = [];
-  for (const watch of watches) {
-    results.push(await persistJudgment(watch, judged, newState));
-  }
-  return results;
+    const results: CheckRunResult[] = [];
+    for (const watch of watches) {
+      meter.restore(sharedCost);
+      results.push(await persistJudgment(watch, judged, newState));
+    }
+    return results;
+  });
 }
 
 async function planForSearchGroup(watches: WatchRow[]): Promise<Plan> {
@@ -202,6 +221,12 @@ async function judgeWatch(watch: WatchRow): Promise<CheckJudgment> {
       allowSeen,
     ).slice(0, maxCandidates);
 
+    const toJudge: Array<{
+      candidate: RetrievalCandidate;
+      key: string;
+      contentHash: string;
+    }> = [];
+
     for (const candidate of filtered) {
       const key = normalizeUrl(candidate.url);
       const revisited = revisitByUrl.get(key);
@@ -222,12 +247,29 @@ async function judgeWatch(watch: WatchRow): Promise<CheckJudgment> {
         continue;
       }
 
-      const detection = await detectEvent(spec, candidate);
+      toJudge.push({ candidate, key, contentHash });
+    }
+
+    if (toJudge.length === 0) return;
+
+    const detections = await detectEvents(
+      spec,
+      toJudge.map((item) => item.candidate),
+    );
+    for (let i = 0; i < toJudge.length; i++) {
+      const item = toJudge[i]!;
+      const detection = detections[i];
+      if (!detection) continue;
       modelUsed = detection.model;
-      evaluatedThisRun.add(key);
-      planState = recordFingerprint(planState, candidate.url, contentHash, now);
+      evaluatedThisRun.add(item.key);
+      planState = recordFingerprint(
+        planState,
+        item.candidate.url,
+        item.contentHash,
+        now,
+      );
       evidenceRecords.push({
-        candidate,
+        candidate: item.candidate,
         detection: {
           verdict: detection.verdict,
           confidence: detection.confidence,
@@ -271,6 +313,8 @@ async function judgeWatch(watch: WatchRow): Promise<CheckJudgment> {
   if (!decision.should_notify) {
     if (evidenceRecords.length === 0) {
       nextAction = CHANGE_GATE_QUIET_ACTION;
+    } else if (!shouldConsultPlanner(decision, evidenceRecords)) {
+      nextAction = CLEAR_NEGATIVE_ACTION;
     } else {
       const eligibleRevisitUrls = filterRevisitUrls(
         plan,
@@ -326,6 +370,23 @@ async function judgeWatch(watch: WatchRow): Promise<CheckJudgment> {
     nextAction,
     planState,
   };
+}
+
+/**
+ * @notice True when round-1 evidence is thin or mixed enough to spend a planner call.
+ * @dev Skip when every judged source is a clear NOT_TRIGGERED — no dig-deeper Tavily.
+ */
+export function shouldConsultPlanner(
+  decision: DecideResult,
+  evidence: EvidenceRecord[],
+): boolean {
+  if (evidence.length === 0) return false;
+  if (decision.needs_corroboration) return true;
+  return evidence.some(
+    (row) =>
+      row.detection.verdict === "AMBIGUOUS" ||
+      row.detection.verdict === "TRIGGERED",
+  );
 }
 
 function buildSharedPlanState(
@@ -388,6 +449,7 @@ async function persistJudgment(
     modelUsed: judged.modelUsed,
     escalated: decision.needs_corroboration,
     decideReasoning: decision.reasoning,
+    costCents: currentCheckCostCents(),
   });
 
   await createEvidence(
@@ -414,6 +476,7 @@ async function persistJudgment(
       decision,
     });
     await updateCheckFindingsSummary(checkId, findings.summary);
+    await updateCheckCostCents(checkId, currentCheckCostCents());
 
     const user = await getUser(watch.userId);
     if (user?.email) {
@@ -490,3 +553,12 @@ async function persistJudgment(
   };
 }
 
+function currentCheckCostCents(): number {
+  return estimateCheckCostCents(
+    getCostMeter()?.snapshot() ?? {
+      tavilyCredits: 0,
+      promptTokens: 0,
+      completionTokens: 0,
+    },
+  );
+}
