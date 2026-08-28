@@ -1413,6 +1413,15 @@ textarea:focus-visible {
   gap: 10px 14px;
 }
 
+.watch-list-toolbar-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex: 1 1 220px;
+}
+
 .watch-search {
   position: relative;
   flex: 1 1 220px;
@@ -1467,10 +1476,14 @@ textarea:focus-visible {
 
 .watch-group-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 8px;
   margin-bottom: 8px;
   padding: 0 2px;
+}
+
+.watch-group-mark-read {
+  margin-left: auto;
 }
 
 .watch-group-title {

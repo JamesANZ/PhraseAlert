@@ -10,7 +10,7 @@ import { checks, evidence, watches } from "@/lib/db/schema";
 import { cloneWatchSpecForCopy, searchGroupIdOf } from "@/lib/search-group";
 import { extractShareToken, generateShareToken } from "@/lib/share";
 import type { PlanRuntimeState, WatchSpec } from "@/types";
-import { and, desc, eq, inArray, isNull, or } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNotNull, isNull, or } from "drizzle-orm";
 
 /** @dev Application-level watch record with camelCase fields and embedded WatchSpec JSON. */
 export interface WatchRow {
@@ -450,6 +450,32 @@ export async function markWatchViewed(
     .where(and(eq(watches.id, id), eq(watches.userId, userId)));
 
   return getWatch(id, userId);
+}
+
+/**
+ * @notice Clear unread highlights on every owned watch with unseen findings.
+ * @return Number of watches marked read.
+ */
+export async function markAllWatchesViewed(
+  userId: string,
+  at: string = new Date().toISOString(),
+): Promise<number> {
+  const updated = await db
+    .update(watches)
+    .set({ lastViewedAt: at })
+    .where(
+      and(
+        eq(watches.userId, userId),
+        isNotNull(watches.lastActivityAt),
+        or(
+          isNull(watches.lastViewedAt),
+          gt(watches.lastActivityAt, watches.lastViewedAt),
+        ),
+      ),
+    )
+    .returning({ id: watches.id });
+
+  return updated.length;
 }
 
 /**

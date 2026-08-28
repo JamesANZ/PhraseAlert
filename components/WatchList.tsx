@@ -3,7 +3,7 @@
 /**
  * @title WatchList
  * @notice Dashboard list of saved watches with search, keyword filter, grouping, pause, resume, delete.
- * @dev Client component; mutates via /api/watch/[id] PATCH and DELETE. Filters by active, inactive (paused), findings (coverage that did not fire), or triggered, plus category keyword. Unread findings pin to the top.
+ * @dev Client component; mutates via /api/watch/[id] PATCH/DELETE and POST /api/watch/read-all. Filters by active, inactive (paused), findings (coverage that did not fire), or triggered, plus category keyword. Unread findings pin to the top.
  */
 import Link from "next/link";
 import { useMemo, useState } from "react";
@@ -96,6 +96,7 @@ export function WatchList({ watches }: { watches: WatchListItem[] }) {
   const [filter, setFilter] = useState(() => initialWatchFilter(watches));
   const [query, setQuery] = useState("");
   const [keyword, setKeyword] = useState<string | null>(null);
+  const [markingRead, setMarkingRead] = useState(false);
 
   const activeWatches = useMemo(() => watches.filter(isActiveWatch), [watches]);
   const inactiveWatches = useMemo(
@@ -161,6 +162,10 @@ export function WatchList({ watches }: { watches: WatchListItem[] }) {
     () => findingsWatches.filter(isWatchUnread).length,
     [findingsWatches],
   );
+  const unreadTotal = useMemo(
+    () => watches.filter(isWatchUnread).length,
+    [watches],
+  );
   const hasQuery = query.trim().length > 0;
   const emptyCopy = watchFilterEmptyCopy(filter);
 
@@ -190,6 +195,22 @@ export function WatchList({ watches }: { watches: WatchListItem[] }) {
     }
 
     router.refresh();
+  }
+
+  async function markAllRead() {
+    if (markingRead || unreadTotal === 0) return;
+    setMarkingRead(true);
+    try {
+      const res = await fetch("/api/watch/read-all", { method: "POST" });
+      if (!res.ok) {
+        const data = (await res.json()) as { error?: string };
+        alert(data.error ?? "Could not mark alerts as read");
+        return;
+      }
+      router.refresh();
+    } finally {
+      setMarkingRead(false);
+    }
   }
 
   if (watches.length === 0) {
@@ -267,34 +288,47 @@ export function WatchList({ watches }: { watches: WatchListItem[] }) {
           </button>
         </div>
 
-        <div className="watch-search">
-          <label className="visually-hidden" htmlFor="watch-search">
-            Search alerts
-          </label>
-          <svg
-            className="watch-search-icon"
-            width="16"
-            height="16"
-            viewBox="0 0 16 16"
-            fill="none"
-            aria-hidden="true"
-          >
-            <circle cx="7" cy="7" r="4.5" stroke="currentColor" />
-            <path
-              d="M10.5 10.5 14 14"
-              stroke="currentColor"
-              strokeLinecap="round"
+        <div className="watch-list-toolbar-end">
+          {unreadTotal > 0 ? (
+            <button
+              type="button"
+              className="btn btn-ghost btn-small"
+              disabled={markingRead}
+              onClick={() => void markAllRead()}
+              aria-label="Mark all notifications as read"
+            >
+              {markingRead ? "Marking…" : "Mark all as read"}
+            </button>
+          ) : null}
+          <div className="watch-search">
+            <label className="visually-hidden" htmlFor="watch-search">
+              Search alerts
+            </label>
+            <svg
+              className="watch-search-icon"
+              width="16"
+              height="16"
+              viewBox="0 0 16 16"
+              fill="none"
+              aria-hidden="true"
+            >
+              <circle cx="7" cy="7" r="4.5" stroke="currentColor" />
+              <path
+                d="M10.5 10.5 14 14"
+                stroke="currentColor"
+                strokeLinecap="round"
+              />
+            </svg>
+            <input
+              id="watch-search"
+              className="watch-search-input"
+              type="search"
+              placeholder="Search alerts"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              autoComplete="off"
             />
-          </svg>
-          <input
-            id="watch-search"
-            className="watch-search-input"
-            type="search"
-            placeholder="Search alerts"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            autoComplete="off"
-          />
+          </div>
         </div>
       </div>
 
@@ -365,6 +399,17 @@ export function WatchList({ watches }: { watches: WatchListItem[] }) {
                 <span className="watch-group-count">
                   {group.watches.length}
                 </span>
+                {group.unread ? (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-small watch-group-mark-read"
+                    disabled={markingRead}
+                    onClick={() => void markAllRead()}
+                    aria-label="Mark all notifications as read"
+                  >
+                    {markingRead ? "Marking…" : "Mark all as read"}
+                  </button>
+                ) : null}
               </header>
               <div className="alert-panel watch-list">
                 {group.watches.map((watch) => {
