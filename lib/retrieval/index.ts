@@ -7,9 +7,9 @@
  *      Cost: "baseline" uses cheap 1-credit searches (news-only, capped queries,
  *      a shared topic query so similar watches collide, conditional site:);
  *      "deep" keeps dual-topic advanced searches for dig-deeper / follow-up rounds.
- *      Production cron persists Tavily JSON in Neon for TAVILY_CACHE_TTL_MS.
+ *      Production cron persists search/extract JSON in Neon for TAVILY_CACHE_TTL_MS.
  * @custom:pipeline step 2 — retrieve
- * @custom:env TAVILY_API_KEY
+ * @custom:env TAVILY_API_KEY, MONID_API_KEY, RETRIEVAL_PROVIDER
  */
 import { hashExtractContent } from "@/lib/change-gate";
 import { normalizeUrl } from "@/lib/filter";
@@ -18,9 +18,15 @@ import {
   canonicalTopicQuery,
   resolveSearchQueries,
 } from "./query";
-import { tavilyExtract, tavilySearch, type TavilySearchResult } from "./tavily";
+import {
+  extractPages,
+  getRetrievalProvider,
+  searchWeb,
+} from "./provider";
+import type { TavilySearchResult } from "./tavily";
 
 export { runWithRetrievalCache } from "./cache";
+export { getRetrievalProvider, missingRetrievalApiKey } from "./provider";
 export {
   canonicalTopicQuery,
   normalizeSearchQuery,
@@ -317,10 +323,11 @@ export async function retrieveCandidates(
     openJobs,
     SEARCH_CONCURRENCY,
     async ({ query, topic }) => {
-      const response = await tavilySearch(query, {
+      const response = await searchWeb(query, {
         maxResults: MAX_RESULTS_PER_QUERY,
         searchDepth: policy.searchDepth,
         topic,
+        purpose: spec.clarified_statement,
         // Domain filters make otherwise-identical news jobs unshareable.
         // Baseline relies on ranking + conditional site: instead.
         includeDomains:
@@ -350,10 +357,11 @@ export async function retrieveCandidates(
           siteJobs,
           SEARCH_CONCURRENCY,
           async ({ query, topic }) => {
-            const response = await tavilySearch(query, {
+            const response = await searchWeb(query, {
               maxResults: MAX_RESULTS_PER_QUERY,
               searchDepth: policy.searchDepth,
               topic,
+              purpose: spec.clarified_statement,
             });
             return response.results ?? [];
           },
@@ -415,7 +423,7 @@ export async function retrieveCandidates(
   const extractedByUrl = new Map<string, string>();
   if (extractUrls.length > 0) {
     try {
-      const extracted = await tavilyExtract(extractUrls, {
+      const extracted = await extractPages(extractUrls, {
         query: spec.clarified_statement,
         chunksPerSource: 3,
         extractDepth: "basic",
@@ -452,7 +460,7 @@ export async function retrieveCandidates(
       title: result.title || result.url,
       snippet,
       published_at: publishedAt,
-      retrieval_source: "tavily" as const,
+      retrieval_source: getRetrievalProvider(),
     });
   }
   return candidates;
@@ -486,7 +494,7 @@ export async function retrieveByUrls(
   if (urls.length === 0) return [];
 
   try {
-    const extracted = await tavilyExtract(urls, {
+    const extracted = await extractPages(urls, {
       query: spec.clarified_statement,
       chunksPerSource: 3,
       extractDepth: "basic",
@@ -503,7 +511,7 @@ export async function retrieveByUrls(
           title: item.url,
           snippet: truncateSnippet(item.raw_content),
           published_at: fetchedAt,
-          retrieval_source: "tavily" as const,
+          retrieval_source: getRetrievalProvider(),
         },
         contentHash: hashExtractContent(item.raw_content),
       });

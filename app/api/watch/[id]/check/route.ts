@@ -3,19 +3,19 @@
  * @notice Manually run one check now for a watching watch (dev / dashboard "Check now").
  * @dev Full pipeline: Tavily retrieve → filter → detect → decide → persist.
  * @custom:auth Required session
- * @custom:env TAVILY_API_KEY
+ * @custom:env TAVILY_API_KEY, MONID_API_KEY, RETRIEVAL_PROVIDER
  */
 import { NextResponse } from "next/server";
 import { requireUserId } from "@/lib/auth/session";
 import { runCheckForSearchGroup } from "@/lib/check";
 import { initDb } from "@/lib/db";
-import { runWithRetrievalCache } from "@/lib/retrieval";
+import { runWithRetrievalCache, missingRetrievalApiKey } from "@/lib/retrieval";
 import { searchGroupIdOf } from "@/lib/search-group";
 import { getWatch, listWatchingInSearchGroup } from "@/lib/watches";
 
 /**
  * @notice Run check for one watch owned by the user.
- * @return 200 check summary with evidence | 404 | 409 non-watching | 503 no Tavily key
+ * @return 200 check summary with evidence | 404 | 409 non-watching | 503 no retrieval key
  */
 export async function POST(
   _request: Request,
@@ -25,11 +25,9 @@ export async function POST(
     const userId = await requireUserId();
     const { id } = await params;
 
-    if (!process.env.TAVILY_API_KEY) {
-      return NextResponse.json(
-        { error: "TAVILY_API_KEY is not configured" },
-        { status: 503 },
-      );
+    const missingKey = missingRetrievalApiKey();
+    if (missingKey) {
+      return NextResponse.json({ error: missingKey }, { status: 503 });
     }
 
     await initDb();

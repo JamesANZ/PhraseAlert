@@ -1,6 +1,6 @@
 /**
  * @title Eval harness CLI
- * @notice Scores compiler, detector, filter, decide, dialogues, and live Tavily retrieval against fixtures.
+ * @notice Scores compiler, detector, filter, decide, dialogues, and live retrieval against fixtures.
  * @dev Run via `npm run eval` with flags: --compiler-only, --detector-only, --dialogues-only, --retrieval-only, --smoke.
  * @custom:phase 1
  */
@@ -14,7 +14,7 @@ import { detectEvent } from "../lib/detector";
 import { applyRetrievalFilters, normalizeUrl } from "../lib/filter";
 import { getModel } from "../lib/inference";
 import { filterRevisitUrls, planForSpec } from "../lib/monitoring-plan";
-import { retrieveCandidates } from "../lib/retrieval";
+import { getRetrievalProvider, retrieveCandidates } from "../lib/retrieval";
 import {
   EvalDialoguesFileSchema,
   EvalEventsFileSchema,
@@ -71,7 +71,16 @@ function loadRevisitCases(): RevisitEvalCase[] {
   return RevisitEvalFileSchema.parse(JSON.parse(raw)).cases;
 }
 
-function requireTavily(): void {
+function requireRetrievalKey(): void {
+  const provider = getRetrievalProvider();
+  if (provider === "tinyfish") {
+    if (!process.env.MONID_API_KEY) {
+      throw new Error(
+        "MONID_API_KEY is required for TinyFish live retrieval evals. Add it to .env.",
+      );
+    }
+    return;
+  }
   if (!process.env.TAVILY_API_KEY) {
     throw new Error(
       "TAVILY_API_KEY is required for live retrieval evals. Add it to .env.",
@@ -391,8 +400,9 @@ async function runDialogueEval(dialogues: EvalDialogue[]): Promise<boolean> {
 async function runLiveRetrievalEval(
   cases: LiveRetrievalCase[],
 ): Promise<boolean> {
-  console.log("\n=== Live Tavily retrieval smoke ===\n");
-  requireTavily();
+  const provider = getRetrievalProvider();
+  console.log(`\n=== Live ${provider} retrieval smoke ===\n`);
+  requireRetrievalKey();
   console.log(`Model: ${getModel()}\n`);
 
   let passed = 0;
@@ -412,7 +422,9 @@ async function runLiveRetrievalEval(
 
       // Deep mode: past-event smoke needs dual-topic advanced coverage.
       const retrieved = await retrieveCandidates(spec, { mode: "deep" });
-      const tavilyOk = retrieved.every((c) => c.retrieval_source === "tavily");
+      const sourceOk = retrieved.every(
+        (c) => c.retrieval_source === provider,
+      );
       const shapedOk = retrieved.every(
         (c) =>
           Boolean(c.url) &&
@@ -425,17 +437,17 @@ async function runLiveRetrievalEval(
       console.log(`  retrieved: ${retrieved.length} candidate(s)`);
       if (retrieved.length === 0) {
         caseOk = false;
-        console.log("  ✗ silent miss: no candidates from Tavily");
+        console.log(`  ✗ silent miss: no candidates from ${provider}`);
       } else if (retrieved.length < liveCase.require_min_retrieved) {
         caseOk = false;
         console.log(
           `  ✗ need ≥${liveCase.require_min_retrieved} retrieved results (got ${retrieved.length})`,
         );
-      } else if (!tavilyOk || !shapedOk) {
+      } else if (!sourceOk || !shapedOk) {
         caseOk = false;
         console.log("  ✗ candidate shape or retrieval_source invalid");
       } else {
-        console.log("  ✓ retrieval shape OK (tavily)");
+        console.log(`  ✓ retrieval shape OK (${provider})`);
       }
 
       for (const c of retrieved.slice(0, 3)) {

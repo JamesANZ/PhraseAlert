@@ -200,7 +200,7 @@ export const RetrievalCandidateSchema = z.object({
   snippet: z.string(),
   published_at: z.string().datetime({ offset: true }),
   retrieval_source: z
-    .enum(["fixture", "tavily", "brave", "rss"])
+    .enum(["fixture", "tavily", "tinyfish", "brave", "rss"])
     .default("fixture"),
 });
 export type RetrievalCandidate = z.infer<typeof RetrievalCandidateSchema>;

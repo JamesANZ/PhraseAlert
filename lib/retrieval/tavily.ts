@@ -59,6 +59,8 @@ export interface TavilySearchOptions {
   topic?: "general" | "news" | "finance";
   /** @dev Prefer results from these hostnames when the API honors the filter. */
   includeDomains?: string[];
+  /** @dev Optional intent for TinyFish Search; ignored by Tavily. */
+  purpose?: string;
 }
 
 /** @dev Options for tavilyExtract. query enables chunked relevance extraction. */
@@ -121,6 +123,7 @@ export async function tavilySearch(
     maxResults,
     startDate: opts.startDate,
     includeDomains: opts.includeDomains,
+    provider: "tavily",
   });
 
   const load = () =>
@@ -189,7 +192,7 @@ export async function tavilyExtract(
   const uniqueUrls = [...new Set(urls)];
   const uncached: string[] = [];
   for (const url of uniqueUrls) {
-    const key = cache.extractKey(url, extractDepth);
+    const key = cache.extractKey(url, extractDepth, "tavily");
     await cache.primeExtract(key);
     if (!cache.peekExtract(key)) uncached.push(url);
   }
@@ -197,7 +200,7 @@ export async function tavilyExtract(
   if (uncached.length > 0) {
     const batch = fetchAndMeterExtract(uncached, opts, extractDepth);
     for (const url of uncached) {
-      const key = cache.extractKey(url, extractDepth);
+      const key = cache.extractKey(url, extractDepth, "tavily");
       cache.loadExtract(key, async () => {
         const response = await batch;
         return matchExtractResult(response, url);
@@ -207,7 +210,7 @@ export async function tavilyExtract(
 
   const results: TavilyExtractResult[] = [];
   for (const url of uniqueUrls) {
-    const hit = await cache.peekExtract(cache.extractKey(url, extractDepth));
+    const hit = await cache.peekExtract(cache.extractKey(url, extractDepth, "tavily"));
     if (hit) results.push(hit);
   }
   return { results };

@@ -216,7 +216,9 @@ Create OAuth credentials in Google Cloud Console and add `http://localhost:3000/
 For live checks and emails:
 
 ```bash
-TAVILY_API_KEY=tvly-...
+MONID_API_KEY=monid_live_...
+# RETRIEVAL_PROVIDER=tavily
+# TAVILY_API_KEY=tvly-...
 RESEND_API_KEY=re_...
 EMAIL_FROM="PhraseAlert <alerts@phrasealert.com>"
 ```
@@ -289,7 +291,7 @@ Multi-turn vagueness dialogues only:
 npm run eval:dialogues
 ```
 
-Live past-event tracking (requires `TAVILY_API_KEY` + model key). Compiles watches with backdated `created_at` (e.g. Trump 2024 from 2023), searches Tavily, and fails loudly if news is missing or the detector silently never fires:
+Live past-event tracking (requires `MONID_API_KEY` + model key). Compiles watches with backdated `created_at` (e.g. Trump 2024 from 2023), searches TinyFish via Monid, and fails loudly if news is missing or the detector silently never fires:
 
 ```bash
 npm run eval:retrieval
@@ -317,13 +319,13 @@ Vague topic watches (e.g. `"Bitcoin"`) must stay `VAGUE` until a concrete outcom
 - Pre-watch distractors dropped 100%
 - Post-watch event-date lock: null / unparseable / pre-watch dates never notify
 - Dialogue smoke: keyword rejects + visa multi-turn + one-shot CLEAR
-- Live retrieval smoke: Tavily returns candidates for backdated watches; detector finds TRIGGERED evidence and `should_notify` on known past events (zero retrieval / silent detector miss / decide-without-notify all fail the suite)
+- Live retrieval smoke: TinyFish (or Tavily) returns candidates for backdated watches; detector finds TRIGGERED evidence and `should_notify` on known past events (zero retrieval / silent detector miss / decide-without-notify all fail the suite)
 
 ## Retrieval
 
-Set `TAVILY_API_KEY` for live checks. Scheduled `GET|POST /api/checks/run` (every 15 minutes; due watches only) and owner `POST /api/watch/[id]/check` search via Tavily using the monitoring plan’s baseline (and optional follow-up) queries, extract top pages, filter, run the detector, optionally revisit allowed URLs, persist `checks`/`evidence`, and mark the watch triggered when evidence confirms the event. On notify: Resend HTML email always; Twilio SMS when the owner is on Plus/Max and has a saved phone.
+Set `MONID_API_KEY` for live checks (TinyFish Search + Fetch via Monid, default). `RETRIEVAL_PROVIDER=tavily` plus `TAVILY_API_KEY` is the paid fallback. Scheduled `GET|POST /api/checks/run` (every 15 minutes; due watches only) and owner `POST /api/watch/[id]/check` search using the monitoring plan’s baseline (and optional follow-up) queries, extract top pages, filter, run the detector, optionally revisit allowed URLs, persist `checks`/`evidence`, and mark the watch triggered when evidence confirms the event. On notify: Resend HTML email always; Twilio SMS when the owner is on Plus/Max and has a saved phone.
 
-Fixture evals in `evals/events.json` remain the stable judgment-layer gate. `evals/live-retrieval.json` exercises real Tavily search on backdated historical watches (including US election 2024 with a 2023 watch timestamp). `evals/revisit.json` covers in-place page updates. Brave and RSS providers are typed but not implemented.
+Fixture evals in `evals/events.json` remain the stable judgment-layer gate. `evals/live-retrieval.json` exercises real search on backdated historical watches (including US election 2024 with a 2023 watch timestamp). `evals/revisit.json` covers in-place page updates. Brave and RSS providers are typed but not implemented.
 
 ## Documentation
 

@@ -3,7 +3,7 @@
  * @notice Cron endpoint: run checks for `watching` watches that are due.
  * @dev Vercel Cron invokes every 15 minutes; due logic uses plan baseline/ceiling.
  *      Protected by Authorization: Bearer CRON_SECRET when CRON_SECRET is set.
- * @custom:env TAVILY_API_KEY, CRON_SECRET (optional), TAVILY_CACHE_TTL_MS
+ * @custom:env TAVILY_API_KEY, MONID_API_KEY, RETRIEVAL_PROVIDER, CRON_SECRET (optional), TAVILY_CACHE_TTL_MS
  */
 import { NextResponse } from "next/server";
 import { CHECKS_CRON_TIME_BUDGET_MS } from "@/lib/constants";
@@ -12,7 +12,7 @@ import { runCheckForSearchGroup } from "@/lib/check";
 import { initDb } from "@/lib/db";
 import { isWatchDue } from "@/lib/monitoring-plan";
 import { pruneExpiredRetrievalCache } from "@/lib/retrieval/persist";
-import { runWithRetrievalCache } from "@/lib/retrieval";
+import { runWithRetrievalCache, missingRetrievalApiKey } from "@/lib/retrieval";
 import {
   groupWatchingBySearchGroup,
   searchGroupIsDue,
@@ -31,11 +31,9 @@ async function handle(request: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  if (!process.env.TAVILY_API_KEY) {
-    return NextResponse.json(
-      { error: "TAVILY_API_KEY is not configured" },
-      { status: 503 },
-    );
+  const missingKey = missingRetrievalApiKey();
+  if (missingKey) {
+    return NextResponse.json({ error: missingKey }, { status: 503 });
   }
 
   const started = Date.now();

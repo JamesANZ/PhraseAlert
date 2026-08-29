@@ -44,20 +44,22 @@ describe("tavilySearchCacheKey", () => {
     expect(a).toBe(b);
   });
 
-  it("separates depth and topic", () => {
-    const basic = tavilySearchCacheKey({
+  it("separates Tavily and TinyFish jobs", () => {
+    const tavily = tavilySearchCacheKey({
       query: "q",
       searchDepth: "basic",
       topic: "news",
       maxResults: 5,
+      provider: "tavily",
     });
-    const advanced = tavilySearchCacheKey({
+    const tinyfish = tavilySearchCacheKey({
       query: "q",
-      searchDepth: "advanced",
+      searchDepth: "basic",
       topic: "news",
       maxResults: 5,
+      provider: "tinyfish",
     });
-    expect(basic).not.toBe(advanced);
+    expect(tavily).not.toBe(tinyfish);
   });
 });
 
@@ -171,7 +173,7 @@ describe("runWithRetrievalCache", () => {
           let loads = 0;
           await getRetrievalCache()!.loadSearch("k", async () => {
             loads += 1;
-            return { results: [{ url: "https://live.example" }] };
+            return { results: [{ url: "https://live.example", title: "t", content: "c" }] };
           });
           expect(loads).toBe(1);
           expect(gets).toBe(0);

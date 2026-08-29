@@ -67,8 +67,12 @@ export class RetrievalCache {
     }
   }
 
-  extractKey(url: string, extractDepth: string): string {
-    return `${normalizeUrl(url)}|${extractDepth}`;
+  extractKey(
+    url: string,
+    extractDepth: string,
+    provider = "tavily",
+  ): string {
+    return `${provider}|${normalizeUrl(url)}|${extractDepth}`;
   }
 
   private async hydrateSearch(
@@ -165,9 +169,11 @@ export function tavilySearchCacheKey(args: {
   maxResults: number;
   startDate?: string;
   includeDomains?: string[];
+  provider?: string;
 }): string {
   const domains = [...(args.includeDomains ?? [])].sort().join(",");
   return [
+    args.provider ?? "tavily",
     normalizeSearchQuery(args.query),
     args.searchDepth,
     args.topic,
