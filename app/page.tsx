@@ -5,6 +5,14 @@
 import Link from "next/link";
 import { HeroWatchBox } from "@/components/HeroWatchBox";
 import { RevealOnScroll } from "@/components/RevealOnScroll";
+import {
+  MAX_MONTHLY_PRICE_CENTS,
+  PLUS_MONTHLY_PRICE_CENTS,
+} from "@/lib/constants";
+
+function dollars(cents: number): string {
+  return (cents / 100).toFixed(2).replace(/\.00$/, "");
+}
 
 const EXAMPLE_GROUPS = [
   {
@@ -182,7 +190,9 @@ export default function HomePage() {
             <div className="plan plan-featured reveal">
               <h3 className="plan-name">Plus</h3>
               <p className="plan-price">
-                <span className="plan-amount">$9.99</span>
+                <span className="plan-amount">
+                  ${dollars(PLUS_MONTHLY_PRICE_CENTS)}
+                </span>
                 <span className="plan-period">/month</span>
               </p>
               <ul className="plan-features">
@@ -197,7 +207,9 @@ export default function HomePage() {
             <div className="plan reveal">
               <h3 className="plan-name">Max</h3>
               <p className="plan-price">
-                <span className="plan-amount">$39.99</span>
+                <span className="plan-amount">
+                  ${dollars(MAX_MONTHLY_PRICE_CENTS)}
+                </span>
                 <span className="plan-period">/month</span>
               </p>
               <ul className="plan-features">

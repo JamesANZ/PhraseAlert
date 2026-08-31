@@ -16,8 +16,8 @@ export const MAX_TIER_MAX_WATCHES = 100;
 /** @notice Plus subscription price in US cents ($9.99/month). */
 export const PLUS_MONTHLY_PRICE_CENTS = 999;
 
-/** @notice Max subscription price in US cents ($39.99/month). */
-export const MAX_MONTHLY_PRICE_CENTS = 3999;
+/** @notice Max subscription price in US cents ($29.99/month). */
+export const MAX_MONTHLY_PRICE_CENTS = 2999;
 
 /** @dev Prepaid Helio/Stripe period duration in milliseconds (30 days). */
 export const PREPAID_PERIOD_MS = 30 * 24 * 60 * 60 * 1000;

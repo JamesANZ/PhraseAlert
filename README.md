@@ -98,7 +98,7 @@ Premium is fully wired: three tiers, Stripe card checkout (subscription + prepai
 | ---- | ------------- | -------------- | -------------------- | ------------- | ------------ |
 | Free | 3             | ~daily (23h)   | ~daily (23h)         | Email         | $0           |
 | Plus | 25            | Every 6h       | Hourly               | Email + SMS   | $9.99/month  |
-| Max  | 100           | Hourly         | Every 15 minutes     | Email + SMS   | $39.99/month |
+| Max  | 100           | Hourly         | Every 15 minutes     | Email + SMS   | $29.99/month |
 
 Only alerts with status `watching` count toward the limit. Triggered and paused alerts do not.
 
@@ -134,7 +134,7 @@ Checks cron runs every 15 minutes (`vercel.json`). Each watch is due from the ow
 ### Stripe setup
 
 1. Create Product “PhraseAlert Plus” with recurring monthly price ($9.99) → `STRIPE_PRICE_ID_PLUS_MONTHLY`
-2. Create Product “PhraseAlert Max” with recurring monthly price ($39.99) → `STRIPE_PRICE_ID_MAX_MONTHLY`
+2. Create Product “PhraseAlert Max” with recurring monthly price ($29.99) → `STRIPE_PRICE_ID_MAX_MONTHLY`
 3. Optional one-time prepaid prices → `STRIPE_PRICE_ID_PLUS_PREPAID` / `STRIPE_PRICE_ID_MAX_PREPAID` (otherwise Checkout uses inline `price_data`)
 4. Add webhook endpoint `POST /api/billing/webhook/stripe` for:
    - `checkout.session.completed`
