@@ -162,8 +162,9 @@ export default function HomePage() {
               </p>
               <p className="step-label">You get notified</p>
               <p className="step-body">
-                When it happens, we email or text you. New findings are
-                highlighted on My alerts even if it hasn&apos;t triggered yet.
+                When it happens, we email or text you, or send a webhook on Max.
+                New findings are highlighted on My alerts even if it hasn&apos;t
+                triggered yet.
               </p>
             </div>
           </div>
@@ -216,6 +217,7 @@ export default function HomePage() {
                 <li>100 active alerts</li>
                 <li>Hourly checks, up to every 15 minutes</li>
                 <li>Email and SMS notifications</li>
+                <li>Outbound webhooks</li>
               </ul>
               <Link className="btn btn-primary" href="/billing">
                 Upgrade to Max

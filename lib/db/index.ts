@@ -55,11 +55,15 @@ async function ensureSchema(): Promise<void> {
         plan_period_end TIMESTAMP,
         billing_mode TEXT NOT NULL DEFAULT 'none',
         phone_e164 TEXT,
-        phone_verified_at TIMESTAMP
+        phone_verified_at TIMESTAMP,
+        webhook_url TEXT,
+        webhook_secret TEXT
       )
     `,
     sql`ALTER TABLE "user" ADD COLUMN IF NOT EXISTS phone_e164 TEXT`,
     sql`ALTER TABLE "user" ADD COLUMN IF NOT EXISTS phone_verified_at TIMESTAMP`,
+    sql`ALTER TABLE "user" ADD COLUMN IF NOT EXISTS webhook_url TEXT`,
+    sql`ALTER TABLE "user" ADD COLUMN IF NOT EXISTS webhook_secret TEXT`,
     sql`
       CREATE TABLE IF NOT EXISTS account (
         "userId" TEXT NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,

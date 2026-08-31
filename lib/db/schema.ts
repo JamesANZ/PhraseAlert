@@ -39,6 +39,10 @@ export const authUsers = pgTable("user", {
   /** @dev E.164 phone for SMS alerts (Plus/Max). */
   phoneE164: text("phone_e164"),
   phoneVerifiedAt: timestamp("phone_verified_at", { mode: "date" }),
+  /** @dev HTTPS URL for Max outbound trigger webhooks. */
+  webhookUrl: text("webhook_url"),
+  /** @dev HMAC secret shown once on save/rotate (`whsec_…`). */
+  webhookSecret: text("webhook_secret"),
 });
 
 /** @dev Stripe or Helio subscription/prepaid records linked to user. */

@@ -1,0 +1,115 @@
+"use client";
+
+/**
+ * @title Webhook URL form
+ * @notice Save, test, or rotate the Max outbound trigger webhook.
+ */
+import { useState } from "react";
+
+interface WebhookUrlFormProps {
+  webhookUrl: string | null;
+}
+
+export function WebhookUrlForm({ webhookUrl }: WebhookUrlFormProps) {
+  const [url, setUrl] = useState(webhookUrl ?? "");
+  const [savedUrl, setSavedUrl] = useState(webhookUrl ?? "");
+  const [secret, setSecret] = useState<string | null>(null);
+  const [secretMasked, setSecretMasked] = useState<string | null>(null);
+  const [loading, setLoading] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const [msg, setMsg] = useState("");
+
+  async function save(opts: { sendTest?: boolean; rotateSecret?: boolean }) {
+    setLoading(opts.rotateSecret ? "rotate" : opts.sendTest ? "test" : "save");
+    setError("");
+    setMsg("");
+    try {
+      const res = await fetch("/api/billing/webhook", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          url: url.trim() || null,
+          sendTest: opts.sendTest,
+          rotateSecret: opts.rotateSecret,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Could not save webhook");
+      setUrl(data.webhookUrl ?? "");
+      setSavedUrl(data.webhookUrl ?? "");
+      setSecret(data.webhookSecret ?? null);
+      setSecretMasked(data.webhookSecretMasked ?? null);
+      if (!data.webhookUrl) {
+        setMsg("Webhook removed.");
+      } else if (opts.sendTest) {
+        setMsg("Saved and sent a test POST.");
+      } else if (opts.rotateSecret || data.generatedSecret) {
+        setMsg(
+          "Saved. Copy the signing secret now — it is shown in full once.",
+        );
+      } else {
+        setMsg("Webhook URL saved for Max alerts.");
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save webhook");
+    } finally {
+      setLoading(null);
+    }
+  }
+
+  return (
+    <div className="sms-phone-form" id="webhook">
+      <h3>Webhook alerts</h3>
+      <p className="sms-phone-hint">
+        {savedUrl
+          ? "We POST signed JSON here when an alert triggers. Verify with X-PhraseAlert-Signature (HMAC-SHA256 over timestamp.body)."
+          : "Add an HTTPS URL to receive a signed POST when an alert triggers."}
+      </p>
+      {error && <p className="form-error">{error}</p>}
+      <div className="sms-phone-row">
+        <input
+          className="sms-phone-input"
+          type="url"
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+          placeholder="https://example.com/phrasealert"
+          autoComplete="off"
+          aria-label="Webhook URL for Max alerts"
+        />
+        <button
+          className="btn btn-primary btn-small"
+          type="button"
+          disabled={loading !== null}
+          onClick={() => void save({})}
+        >
+          {loading === "save" ? "Saving…" : "Save URL"}
+        </button>
+        <button
+          className="btn btn-ghost btn-small"
+          type="button"
+          disabled={loading !== null || !url.trim()}
+          onClick={() => void save({ sendTest: true })}
+        >
+          {loading === "test" ? "Sending…" : "Save & test"}
+        </button>
+        <button
+          className="btn btn-ghost btn-small"
+          type="button"
+          disabled={loading !== null || !savedUrl}
+          onClick={() => void save({ rotateSecret: true })}
+        >
+          {loading === "rotate" ? "Rotating…" : "Rotate secret"}
+        </button>
+      </div>
+      {secret && (
+        <p className="billing-note">
+          Signing secret: <code>{secret}</code>
+        </p>
+      )}
+      {!secret && secretMasked && (
+        <p className="billing-note">Signing secret: {secretMasked}</p>
+      )}
+      {msg && <p className="billing-note">{msg}</p>}
+    </div>
+  );
+}

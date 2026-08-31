@@ -2,7 +2,7 @@
 
 **Write a phrase. Get alerted when it's true.**
 
-PhraseAlert monitors the web for specific future events. You write a phrase like "Tell me if Australian partner visa fees increase" or "Notify me when Bitcoin passes $100,000". PhraseAlert checks for credible evidence that the phrase has become true. If it has, you get notified by email (and SMS on Plus/Max). If not, you still see new findings highlighted on My alerts.
+PhraseAlert monitors the web for specific future events. You write a phrase like "Tell me if Australian partner visa fees increase" or "Notify me when Bitcoin passes $100,000". PhraseAlert checks for credible evidence that the phrase has become true. If it has, you get notified by email (SMS on Plus/Max, and a signed webhook on Max). If not, you still see new findings highlighted on My alerts.
 
 ## The problem
 
@@ -58,11 +58,11 @@ Three keyword alerts. One mattered. PhraseAlert sent that one.
 2. **Clarify until clear.** If the sentence is vague, PhraseAlert suggests more specific alert sentences and will not save until it is unambiguous.
 3. **Compile.** A model produces a structured watch spec: trigger conditions, non-triggers, search queries, authoritative domains, and a monitoring plan (baseline queries, follow-ups, optional page revisits).
 4. **Watch.** A 15-minute cron runs due checks based on the owner's plan. Each round retrieves web content via Tavily, filters out pre-watch and irrelevant results, evaluates candidates, and may dig deeper (follow-up queries / re-fetch known pages) when evidence is thin.
-5. **Notify.** When credible evidence confirms the event occurred _after_ the alert was created, you get email (and SMS on Plus/Max if a phone is saved). Checks that find relevant sources still write findings and pin them unread on My alerts, even when the phrase has not come true yet. The same findings appear on the alert detail page.
+5. **Notify.** When credible evidence confirms the event occurred _after_ the alert was created, you get email (SMS on Plus/Max if a phone is saved, and a signed webhook on Max if a URL is saved). Checks that find relevant sources still write findings and pin them unread on My alerts, even when the phrase has not come true yet. The same findings appear on the alert detail page.
 
 ## This repository
 
-PhraseAlert is a Next.js App Router product with a judgment layer, live retrieval, plan-gated check cadence, email + SMS notifications, Stripe/Helio billing, and a dashboard.
+PhraseAlert is a Next.js App Router product with a judgment layer, live retrieval, plan-gated check cadence, email + SMS notifications, Max outbound webhooks, Stripe/Helio billing, and a dashboard.
 
 **Judgment layer**
 
@@ -80,11 +80,11 @@ PhraseAlert is a Next.js App Router product with a judgment layer, live retrieva
 - Dashboard at `/watches` (“My alerts”) with Active / Inactive / Triggered filters, unread findings pinned to the top, pause, resume, delete, and check-now
 - Alert detail / findings page at `/watches/[id]` (same content as a trigger email, also shown when a check finds sources without triggering)
 - Unlisted share links at `/a/[token]`: anyone with the link can see findings and whether it triggered. Signed-in visitors can copy the alert onto their account (counts toward their active limit; copies share one search). Viewing alone does not email or SMS.
-- Billing at `/billing`: current plan, checkout (card or crypto), Stripe portal, optional SMS phone
+- Billing at `/billing`: current plan, checkout (card or crypto), Stripe portal, optional SMS phone, Max webhook URL
 - Google sign-in via NextAuth
 - Neon Postgres via Drizzle (Vercel-ready)
 - Checks cron every 15 minutes at `GET|POST /api/checks/run` (plan baseline / ceiling + time budget)
-- HTML trigger emails via Resend; optional SMS via Twilio on Plus/Max
+- HTML trigger emails via Resend; optional SMS via Twilio on Plus/Max; signed outbound webhooks on Max
 
 In the UI, saved items are called **alerts**. In code and APIs they are still **watches**.
 
@@ -92,13 +92,13 @@ Auth uses NextAuth with Google sign-in only. Set `GOOGLE_CLIENT_ID` and `GOOGLE_
 
 ## Billing (Free / Plus / Max)
 
-Premium is fully wired: three tiers, Stripe card checkout (subscription + prepaid), Helio crypto prepaid, Twilio SMS on paid plans, and automatic pause-on-downgrade. Caps and cadences live in `lib/constants.ts`.
+Premium is fully wired: three tiers, Stripe card checkout (subscription + prepaid), Helio crypto prepaid, Twilio SMS on paid plans, Max outbound webhooks, and automatic pause-on-downgrade. Caps and cadences live in `lib/constants.ts`.
 
-| Plan | Active alerts | Quiet baseline | Fastest AI follow-up | Notifications | Price        |
-| ---- | ------------- | -------------- | -------------------- | ------------- | ------------ |
-| Free | 3             | ~daily (23h)   | ~daily (23h)         | Email         | $0           |
-| Plus | 25            | Every 6h       | Hourly               | Email + SMS   | $9.99/month  |
-| Max  | 100           | Hourly         | Every 15 minutes     | Email + SMS   | $29.99/month |
+| Plan | Active alerts | Quiet baseline | Fastest AI follow-up | Notifications         | Price        |
+| ---- | ------------- | -------------- | -------------------- | --------------------- | ------------ |
+| Free | 3             | ~daily (23h)   | ~daily (23h)         | Email                 | $0           |
+| Plus | 25            | Every 6h       | Hourly               | Email + SMS           | $9.99/month  |
+| Max  | 100           | Hourly         | Every 15 minutes     | Email + SMS + webhook | $29.99/month |
 
 Only alerts with status `watching` count toward the limit. Triggered and paused alerts do not.
 
@@ -107,6 +107,7 @@ Only alerts with status `watching` count toward the limit. Triggered and paused 
 - **More active alerts** — Free 3 → Plus 25 → Max 100
 - **Faster checks** — Plus baseline every 6h (AI can pull forward to hourly); Max baseline hourly (AI can pull forward to every 15 minutes)
 - **SMS** — Plus and Max can save an E.164 phone on `/billing` and receive a short Twilio SMS when an alert triggers (email still always sends)
+- **Webhooks** — Max can save an HTTPS URL on `/billing` and receive a signed JSON POST when an alert triggers
 
 Free stays email-only with roughly daily checks.
 
@@ -126,6 +127,7 @@ Users can:
 - **Pay one month** with a card or crypto for Plus or Max
 - **Top up** prepaid months before they expire (reminders at 7, 3, and 1 days)
 - **Add a phone** on Plus/Max for SMS (`PUT /api/billing/phone`; optional test SMS)
+- **Add a webhook URL** on Max (`PUT /api/billing/webhook`; optional test POST and secret rotate)
 
 When a paid plan expires unpaid (or a Stripe subscription is canceled), the account returns to Free and newest active (`watching`) alerts are paused until at most 3 remain (oldest stay active). Downgrades use the same pause-newest rule when moving to a lower cap.
 
@@ -155,6 +157,21 @@ Checks cron runs every 15 minutes (`vercel.json`). Each watch is due from the ow
 
 Set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_FROM_NUMBER`. Users save a phone on `/billing`. Without Twilio env vars, paid users still get email; SMS is skipped with a warning log.
 
+### Webhooks (Max)
+
+Max users save an HTTPS URL on `/billing` (`PUT /api/billing/webhook`). On trigger, PhraseAlert POSTs:
+
+```json
+{
+  "event": "watch.triggered",
+  "id": "<checkId>",
+  "created_at": "<ISO>",
+  "findings": { "watchId": "...", "summary": "...", "sources": [] }
+}
+```
+
+Headers: `X-PhraseAlert-Signature: sha256=<hex>` (HMAC-SHA256 over `timestamp.rawBody` using the per-user `whsec_…` secret) and `X-PhraseAlert-Timestamp`. HTTP is rejected; localhost and private hosts are rejected. No extra env vars. Failed POSTs are logged and do not block email or SMS.
+
 ### Expiry emails
 
 Set `RESEND_API_KEY` and `EMAIL_FROM`. Daily cron `GET|POST /api/billing/run` (09:00 UTC; see `vercel.json`) sends prepaid reminders and applies downgrades. Protect with `CRON_SECRET`.
@@ -165,7 +182,7 @@ Set `RESEND_API_KEY` and `EMAIL_FROM`. Daily cron `GET|POST /api/billing/run` (0
 app/
   page.tsx                 Landing page (pricing: Free / Plus / Max)
   login/page.tsx           Google sign-in
-  billing/page.tsx         Plan status + checkout + SMS phone
+  billing/page.tsx         Plan status + checkout + SMS phone + Max webhook
   watches/page.tsx         My alerts dashboard
   watches/new/page.tsx     Create + clarify flow
   watches/[id]/page.tsx    Alert detail / findings
@@ -177,7 +194,7 @@ app/
   api/billing/portal/      Stripe Customer Portal
   api/billing/status/      Plan + limit for session user
   api/billing/phone/       Save / test SMS phone (Plus/Max)
-  api/billing/webhook/     Stripe + Helio webhooks
+  api/billing/webhook/     GET|PUT outbound Max URL; Stripe + Helio inbound
   api/billing/run/         Expiry reminders + downgrade
   api/checks/run/          Due Tavily checks every 15m (GET for Vercel Cron)
 components/                UI (HeroWatchBox, WatchCreator, WatchList, findings, BillingActions)
@@ -323,7 +340,7 @@ Vague topic watches (e.g. `"Bitcoin"`) must stay `VAGUE` until a concrete outcom
 
 ## Retrieval
 
-Set `MONID_API_KEY` for live checks (TinyFish Search + Fetch via Monid, default). `RETRIEVAL_PROVIDER=tavily` plus `TAVILY_API_KEY` is the paid fallback. Scheduled `GET|POST /api/checks/run` (every 15 minutes; due watches only) and owner `POST /api/watch/[id]/check` search using the monitoring plan’s baseline (and optional follow-up) queries, extract top pages, filter, run the detector, optionally revisit allowed URLs, persist `checks`/`evidence`, and mark the watch triggered when evidence confirms the event. On notify: Resend HTML email always; Twilio SMS when the owner is on Plus/Max and has a saved phone.
+Set `MONID_API_KEY` for live checks (TinyFish Search + Fetch via Monid, default). `RETRIEVAL_PROVIDER=tavily` plus `TAVILY_API_KEY` is the paid fallback. Scheduled `GET|POST /api/checks/run` (every 15 minutes; due watches only) and owner `POST /api/watch/[id]/check` search using the monitoring plan’s baseline (and optional follow-up) queries, extract top pages, filter, run the detector, optionally revisit allowed URLs, persist `checks`/`evidence`, and mark the watch triggered when evidence confirms the event. On notify: Resend HTML email always; Twilio SMS when the owner is on Plus/Max and has a saved phone; signed webhook POST when the owner is on Max and has a saved HTTPS URL.
 
 Fixture evals in `evals/events.json` remain the stable judgment-layer gate. `evals/live-retrieval.json` exercises real search on backdated historical watches (including US election 2024 with a 2023 watch timestamp). `evals/revisit.json` covers in-place page updates. Brave and RSS providers are typed but not implemented.
 
@@ -339,6 +356,6 @@ See `docs/natspec-userdoc.md` and `docs/natspec-devdoc.md`.
 
 ## Roadmap
 
-- Push and webhook delivery (SMS is shipped for Plus/Max)
+- Push notifications (webhooks shipped on Max)
 - Additional retrieval providers (Brave, RSS)
 - Richer findings history across multiple checks

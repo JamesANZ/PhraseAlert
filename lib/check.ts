@@ -13,6 +13,7 @@ import {
   getEffectivePlan,
   getUser,
   planAllowsSms,
+  shouldDeliverWebhook,
   type Plan,
 } from "@/lib/billing/entitlements";
 import {
@@ -50,6 +51,7 @@ import {
 } from "@/lib/monitoring-plan";
 import { sendWatchTriggeredEmail } from "@/lib/notifications/email";
 import { sendWatchTriggeredSms } from "@/lib/notifications/sms";
+import { sendWatchTriggeredWebhook } from "@/lib/notifications/webhook";
 import {
   retrieveByUrls,
   retrieveCandidates,
@@ -501,6 +503,22 @@ async function persistJudgment(
         await sendWatchTriggeredSms(user.phoneE164, findings);
       } catch (err) {
         console.error("[notify] failed to send watch SMS", {
+          watchId: watch.id,
+          userId: watch.userId,
+          err,
+        });
+      }
+    }
+
+    if (user && shouldDeliverWebhook(getEffectivePlan(user), user)) {
+      try {
+        await sendWatchTriggeredWebhook(
+          user.webhookUrl!,
+          user.webhookSecret!,
+          findings,
+        );
+      } catch (err) {
+        console.error("[notify] failed to send watch webhook", {
           watchId: watch.id,
           userId: watch.userId,
           err,

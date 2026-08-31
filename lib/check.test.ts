@@ -14,9 +14,13 @@ vi.mock("@/lib/billing/entitlements", () => ({
     billingMode: "none",
     planPeriodEnd: null,
     phoneE164: null,
+    webhookUrl: null,
+    webhookSecret: null,
   })),
   getEffectivePlan: vi.fn(() => "free"),
   planAllowsSms: vi.fn(() => false),
+  planAllowsWebhook: vi.fn(() => false),
+  shouldDeliverWebhook: vi.fn(() => false),
 }));
 vi.mock("@/lib/checks", () => ({
   createCheck: vi.fn(async () => "chk_test"),
@@ -38,6 +42,9 @@ vi.mock("@/lib/notifications/email", () => ({
 vi.mock("@/lib/notifications/sms", () => ({
   sendWatchTriggeredSms: vi.fn(async () => undefined),
 }));
+vi.mock("@/lib/notifications/webhook", () => ({
+  sendWatchTriggeredWebhook: vi.fn(async () => undefined),
+}));
 vi.mock("@/lib/retrieval", () => ({
   retrieveCandidates: vi.fn(async () => []),
   retrieveByUrls: vi.fn(async () => []),
@@ -53,7 +60,7 @@ vi.mock("@/lib/monitoring-plan", async (importOriginal) => {
 });
 
 import { getCostMeter } from "@/lib/billing/check-cost";
-import { getUser } from "@/lib/billing/entitlements";
+import { getUser, shouldDeliverWebhook } from "@/lib/billing/entitlements";
 import { hashExtractContent } from "@/lib/change-gate";
 import {
   runCheckForSearchGroup,
@@ -64,6 +71,7 @@ import { createCheck, listEvidenceUrlsForWatch } from "@/lib/checks";
 import { detectEvent, detectEvents } from "@/lib/detector";
 import { decideNextAction } from "@/lib/monitoring-plan";
 import { sendWatchTriggeredEmail } from "@/lib/notifications/email";
+import { sendWatchTriggeredWebhook } from "@/lib/notifications/webhook";
 import { retrieveByUrls, retrieveCandidates } from "@/lib/retrieval";
 import {
   markWatchActivity,
@@ -352,6 +360,118 @@ describe("runCheckForWatch", () => {
     expect(result.decision.needs_corroboration).toBe(true);
     expect(vi.mocked(decideNextAction)).toHaveBeenCalledTimes(1);
     expect(vi.mocked(sendWatchTriggeredEmail)).not.toHaveBeenCalled();
+    expect(vi.mocked(sendWatchTriggeredWebhook)).not.toHaveBeenCalled();
+  });
+
+  it("POSTs a Max webhook once when url and secret are saved", async () => {
+    vi.mocked(retrieveCandidates).mockResolvedValueOnce([
+      candidate("https://metservice.com/confirmed"),
+    ]);
+    mockDetect(() => ({
+      verdict: "TRIGGERED",
+      confidence: 0.9,
+      event_date_claimed: "2026-07-25",
+    }));
+    vi.mocked(getUser).mockResolvedValue({
+      email: "user@example.com",
+      webhookUrl: "https://hooks.example.com/pa",
+      webhookSecret: "whsec_abc",
+    } as Awaited<ReturnType<typeof getUser>>);
+    vi.mocked(shouldDeliverWebhook).mockReturnValue(true);
+
+    const result = await runCheckForWatch(watchRow());
+
+    expect(result.triggered).toBe(true);
+    expect(vi.mocked(sendWatchTriggeredWebhook)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(sendWatchTriggeredWebhook)).toHaveBeenCalledWith(
+      "https://hooks.example.com/pa",
+      "whsec_abc",
+      expect.objectContaining({ summary: "summary" }),
+    );
+  });
+
+  it("does not POST a webhook for Plus even when a URL is stored", async () => {
+    vi.mocked(retrieveCandidates).mockResolvedValueOnce([
+      candidate("https://metservice.com/confirmed"),
+    ]);
+    mockDetect(() => ({
+      verdict: "TRIGGERED",
+      confidence: 0.9,
+      event_date_claimed: "2026-07-25",
+    }));
+    vi.mocked(getUser).mockResolvedValue({
+      email: "user@example.com",
+      webhookUrl: "https://hooks.example.com/pa",
+      webhookSecret: "whsec_abc",
+    } as Awaited<ReturnType<typeof getUser>>);
+    vi.mocked(shouldDeliverWebhook).mockReturnValue(false);
+
+    await runCheckForWatch(watchRow());
+
+    expect(vi.mocked(sendWatchTriggeredWebhook)).not.toHaveBeenCalled();
+  });
+
+  it("does not POST a webhook when Max has no URL", async () => {
+    vi.mocked(retrieveCandidates).mockResolvedValueOnce([
+      candidate("https://metservice.com/confirmed"),
+    ]);
+    mockDetect(() => ({
+      verdict: "TRIGGERED",
+      confidence: 0.9,
+      event_date_claimed: "2026-07-25",
+    }));
+    vi.mocked(shouldDeliverWebhook).mockReturnValue(false);
+
+    await runCheckForWatch(watchRow());
+
+    expect(vi.mocked(sendWatchTriggeredWebhook)).not.toHaveBeenCalled();
+  });
+
+  it("still marks the watch triggered when the webhook throws", async () => {
+    vi.mocked(retrieveCandidates).mockResolvedValueOnce([
+      candidate("https://metservice.com/confirmed"),
+    ]);
+    mockDetect(() => ({
+      verdict: "TRIGGERED",
+      confidence: 0.9,
+      event_date_claimed: "2026-07-25",
+    }));
+    vi.mocked(shouldDeliverWebhook).mockReturnValue(true);
+    vi.mocked(getUser).mockResolvedValue({
+      email: "user@example.com",
+      webhookUrl: "https://hooks.example.com/pa",
+      webhookSecret: "whsec_abc",
+    } as Awaited<ReturnType<typeof getUser>>);
+    vi.mocked(sendWatchTriggeredWebhook).mockRejectedValueOnce(
+      new Error("Webhook POST failed: 500"),
+    );
+
+    const result = await runCheckForWatch(watchRow());
+
+    expect(result.triggered).toBe(true);
+    expect(vi.mocked(sendWatchTriggeredEmail)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(updateWatchStatus)).toHaveBeenCalledWith(
+      "w_test",
+      "u_test",
+      "triggered",
+    );
+  });
+
+  it("does not POST a webhook when the watch is already triggered", async () => {
+    vi.mocked(retrieveCandidates).mockResolvedValueOnce([
+      candidate("https://metservice.com/confirmed"),
+    ]);
+    mockDetect(() => ({
+      verdict: "TRIGGERED",
+      confidence: 0.9,
+      event_date_claimed: "2026-07-25",
+    }));
+    vi.mocked(shouldDeliverWebhook).mockReturnValue(true);
+
+    await runCheckForWatch({ ...watchRow(), status: "triggered" });
+
+    expect(vi.mocked(sendWatchTriggeredWebhook)).not.toHaveBeenCalled();
+    expect(vi.mocked(updateWatchStatus)).not.toHaveBeenCalled();
   });
 
   it("keeps already-seen URLs blocked by default", async () => {

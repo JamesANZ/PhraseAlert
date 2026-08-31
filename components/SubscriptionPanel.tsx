@@ -84,8 +84,14 @@ export function SubscriptionPanel({
         <SmsPhoneForm phoneE164={phoneE164} compact />
       ) : (
         <p className="subscription-panel-sms-hint">
-          Free includes email only.{" "}
-          <Link href="/billing">Upgrade to Plus</Link> to add SMS alerts.
+          Free includes email only. <Link href="/billing">Upgrade to Plus</Link>{" "}
+          to add SMS alerts.
+        </p>
+      )}
+      {effectivePlan === "max" && (
+        <p className="subscription-panel-sms-hint">
+          Max includes signed outbound webhooks.{" "}
+          <Link href="/billing#webhook">Save a URL on billing</Link>.
         </p>
       )}
     </section>

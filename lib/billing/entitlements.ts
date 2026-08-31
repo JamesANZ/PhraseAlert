@@ -26,6 +26,7 @@ export interface BillingStatus {
   watchLimit: number;
   email: string | null;
   phoneE164: string | null;
+  webhookUrl: string | null;
 }
 
 const PAID_PLANS: PaidPlan[] = ["plus", "max"];
@@ -64,6 +65,24 @@ export function planAllowsSms(plan: Plan): boolean {
   return plan === "plus" || plan === "max";
 }
 
+/** @notice True when the effective plan includes outbound trigger webhooks. */
+export function planAllowsWebhook(plan: Plan): boolean {
+  return plan === "max";
+}
+
+/** @notice Max users with a saved HTTPS URL and HMAC secret get a trigger POST. */
+export function shouldDeliverWebhook(
+  plan: Plan,
+  user: {
+    webhookUrl?: string | null;
+    webhookSecret?: string | null;
+  } | null,
+): boolean {
+  return Boolean(
+    user && planAllowsWebhook(plan) && user.webhookUrl && user.webhookSecret,
+  );
+}
+
 export async function getUser(userId: string): Promise<DbUser | null> {
   const rows = await db
     .select()
@@ -93,7 +112,14 @@ export async function getBillingStatus(
 ): Promise<BillingStatus | null> {
   const user = await getUser(userId);
   if (!user) return null;
+  return billingStatusFromUser(user, now);
+}
 
+/** @notice Build a billing snapshot from a loaded user row (no extra DB). */
+export function billingStatusFromUser(
+  user: DbUser,
+  now = Date.now(),
+): BillingStatus {
   const effectivePlan = getEffectivePlan(user, now);
   return {
     plan: user.plan as Plan,
@@ -104,6 +130,7 @@ export async function getBillingStatus(
     watchLimit: watchLimitForPlan(effectivePlan),
     email: user.email,
     phoneE164: user.phoneE164 ?? null,
+    webhookUrl: user.webhookUrl ?? null,
   };
 }
 
@@ -127,6 +154,18 @@ export async function setUserPhone(
       phoneE164,
       phoneVerifiedAt: phoneE164 ? new Date() : null,
     })
+    .where(eq(authUsers.id, userId));
+}
+
+/** @notice Save or clear the Max outbound webhook URL and HMAC secret. */
+export async function setUserWebhook(
+  userId: string,
+  webhookUrl: string | null,
+  webhookSecret: string | null,
+): Promise<void> {
+  await db
+    .update(authUsers)
+    .set({ webhookUrl, webhookSecret })
     .where(eq(authUsers.id, userId));
 }
 

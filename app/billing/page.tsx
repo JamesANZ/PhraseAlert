@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { BillingActions } from "@/components/BillingActions";
 import { SmsPhoneForm } from "@/components/SmsPhoneForm";
+import { WebhookUrlForm } from "@/components/WebhookUrlForm";
 import { auth } from "@/lib/auth";
 import { getBillingStatus } from "@/lib/billing/entitlements";
 import {
@@ -70,7 +71,9 @@ export default async function BillingPage({
           </h1>
           <p>
             {isPaid
-              ? "Update your plan, add a phone for SMS alerts, or change how you pay."
+              ? status.effectivePlan === "max"
+                ? "Update your plan, add a phone for SMS, save a webhook URL, or change how you pay."
+                : "Update your plan, add a phone for SMS alerts, or change how you pay."
               : "Choose a plan, then subscribe or pay one month by card or crypto."}
           </p>
         </div>
@@ -115,11 +118,27 @@ export default async function BillingPage({
               {status.phoneE164 ?? (isPaid ? "Not set" : "Plus and Max")}
             </p>
           </div>
+          <div>
+            <p className="billing-label">Webhook</p>
+            <p className="billing-value">
+              {status.effectivePlan === "max"
+                ? status.webhookUrl
+                  ? "Set"
+                  : "Not set"
+                : "Max only"}
+            </p>
+          </div>
         </section>
 
         {isPaid && (
           <div className="billing-sms-block">
             <SmsPhoneForm phoneE164={status.phoneE164} />
+          </div>
+        )}
+
+        {status.effectivePlan === "max" && (
+          <div className="billing-sms-block">
+            <WebhookUrlForm webhookUrl={status.webhookUrl} />
           </div>
         )}
 
@@ -169,6 +188,7 @@ export default async function BillingPage({
               <li>{MAX_TIER_MAX_WATCHES} active alerts</li>
               <li>Hourly checks, up to every 15 minutes</li>
               <li>Email and SMS notifications</li>
+              <li>Outbound webhooks</li>
             </ul>
             {status.effectivePlan === "max" ? (
               <p className="billing-plan-current">Your plan</p>
