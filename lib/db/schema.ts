@@ -152,7 +152,7 @@ export const watches = pgTable(
       .default("watching"),
     createdAt: text("created_at").notNull(),
     triggeredAt: text("triggered_at"),
-    /** @dev ISO time of the last check that wrote findings (triggered or not). */
+    /** @dev ISO time of the last check that found post-watch confirming coverage. */
     lastActivityAt: text("last_activity_at"),
     /** @dev ISO time the owner last opened the findings page. */
     lastViewedAt: text("last_viewed_at"),

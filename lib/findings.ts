@@ -84,6 +84,21 @@ export function isUsefulSnippet(text: string): boolean {
 }
 
 /**
+ * @notice Pick the check the findings page should render.
+ * @dev Only a decide-layer TRIGGERED check is a finding. Fall back to the
+ *      latest check solely when the watch already fired (legacy rows).
+ */
+export function pickFindingsCheck<T extends { verdict: string | null }>(
+  triggeredCheck: T | undefined,
+  latestCheck: T | undefined,
+  watchStatus: string,
+): T | undefined {
+  if (triggeredCheck) return triggeredCheck;
+  if (watchStatus === "triggered") return latestCheck;
+  return undefined;
+}
+
+/**
  * @notice Map TRIGGERED evidence records into FindingsSource rows.
  */
 export function sourcesFromEvidence(
@@ -111,7 +126,9 @@ export function fallbackFindingsSummary(
   sources: FindingsSource[],
 ): string {
   if (sources.length === 0) {
-    return decideReasoning || "PhraseAlert confirmed a match for your watch.";
+    return (
+      decideReasoning || "No confirming sources were stored for this check."
+    );
   }
   const top = sources[0];
   const extras =

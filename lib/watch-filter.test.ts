@@ -5,6 +5,7 @@ import {
   isFindingsWatch,
   isInactiveWatch,
   isTriggeredWatch,
+  sanitizeFindingsActivity,
   watchFilterLabel,
   watchHasFindings,
   watchStatusLabel,
@@ -48,6 +49,25 @@ describe("watch status filters", () => {
         lastActivityAt: null,
       }),
     ).toBe(false);
+  });
+
+  it("hides leftover activity when no TRIGGERED check exists", () => {
+    const watch = {
+      status: "watching" as const,
+      createdAt: "2026-08-01T00:00:00.000Z",
+      lastActivityAt: "2026-08-23T01:00:00.000Z",
+      lastViewedAt: null,
+    };
+    expect(sanitizeFindingsActivity(watch, false)).toEqual({
+      status: "watching",
+      createdAt: "2026-08-01T00:00:00.000Z",
+      lastActivityAt: "2026-08-01T00:00:00.000Z",
+      lastViewedAt: "2026-08-01T00:00:00.000Z",
+    });
+    expect(sanitizeFindingsActivity(watch, true)).toEqual(watch);
+    expect(
+      sanitizeFindingsActivity({ ...watch, status: "triggered" }, false),
+    ).toEqual({ ...watch, status: "triggered" });
   });
 
   it("filters non-triggered alerts that already have findings", () => {

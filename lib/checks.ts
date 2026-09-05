@@ -9,6 +9,7 @@ import { normalizeUrl } from "@/lib/filter";
 import {
   cleanDisplayText,
   fallbackFindingsSummary,
+  pickFindingsCheck,
   type FindingsSource,
   type WatchFindings,
 } from "@/lib/findings";
@@ -225,8 +226,38 @@ function mapEvidenceRow(row: typeof evidence.$inferSelect): FindingsSource {
 }
 
 /**
- * @notice Load the latest triggered check (or latest check) and its TRIGGERED evidence for the UI/email.
- * @dev Falls back to a composed summary when findings_summary was never stored (pre-feature checks).
+ * @notice Watch ids that have at least one decide-layer TRIGGERED check.
+ * @dev Used to hide leftover lastActivityAt stamps from negative checks.
+ */
+export async function listWatchIdsWithTriggeredChecks(
+  watchIds: string[],
+): Promise<Set<string>> {
+  if (watchIds.length === 0) return new Set();
+
+  const rows = await db
+    .select({ watchId: checks.watchId })
+    .from(checks)
+    .where(
+      and(inArray(checks.watchId, watchIds), eq(checks.verdict, "TRIGGERED")),
+    );
+
+  return new Set(rows.map((row) => row.watchId));
+}
+
+/**
+ * @notice True when this watch already has a decide-layer TRIGGERED check.
+ */
+export async function watchHasTriggeredCheck(
+  watchId: string,
+): Promise<boolean> {
+  const ids = await listWatchIdsWithTriggeredChecks([watchId]);
+  return ids.has(watchId);
+}
+
+/**
+ * @notice Load the latest triggered check and its TRIGGERED evidence for the UI/email.
+ * @dev Non-matches are not findings. Falls back to a composed summary when
+ *      findings_summary was never stored (pre-feature checks).
  */
 export async function getWatchFindings(
   watch: WatchRow,
@@ -238,17 +269,22 @@ export async function getWatchFindings(
     .orderBy(desc(checks.ranAt))
     .limit(1);
 
-  let check = triggeredChecks[0];
-  if (!check) {
+  let latestCheck: (typeof triggeredChecks)[number] | undefined;
+  if (!triggeredChecks[0] && watch.status === "triggered") {
     const latest = await db
       .select()
       .from(checks)
       .where(eq(checks.watchId, watch.id))
       .orderBy(desc(checks.ranAt))
       .limit(1);
-    check = latest[0];
+    latestCheck = latest[0];
   }
 
+  const check = pickFindingsCheck(
+    triggeredChecks[0],
+    latestCheck,
+    watch.status,
+  );
   if (!check) return null;
 
   const evidenceRows = await db
@@ -256,15 +292,12 @@ export async function getWatchFindings(
     .from(evidence)
     .where(eq(evidence.checkId, check.id));
 
-  const triggeredSources = evidenceRows
+  const sources = evidenceRows
     .filter((row) => row.verdict === "TRIGGERED")
     .map(mapEvidenceRow)
     .sort((a, b) => (b.confidence ?? 0) - (a.confidence ?? 0));
 
-  const sources =
-    triggeredSources.length > 0
-      ? triggeredSources
-      : evidenceRows.map(mapEvidenceRow);
+  if (sources.length === 0 && watch.status !== "triggered") return null;
 
   const decideReasoning =
     check.decideReasoning?.trim() ||

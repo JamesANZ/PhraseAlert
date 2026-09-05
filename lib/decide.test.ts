@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { DetectionResult, RetrievalCandidate, WatchSpec } from "@/types";
 import {
   decideFromEvidence,
+  hasPostWatchTriggerEvidence,
   isPostWatchConfirmedTrigger,
   parseEventDateClaimed,
   type EvidenceRecord,
@@ -109,6 +110,39 @@ describe("isPostWatchConfirmedTrigger", () => {
         createdAt,
       ),
     ).toBe(false);
+  });
+});
+
+describe("hasPostWatchTriggerEvidence", () => {
+  it("is false for negatives, old events, and undated triggers", () => {
+    expect(hasPostWatchTriggerEvidence(spec(), [])).toBe(false);
+    expect(
+      hasPostWatchTriggerEvidence(spec(), [
+        evidence("nytimes.com", "NOT_TRIGGERED", 0.9),
+      ]),
+    ).toBe(false);
+    expect(
+      hasPostWatchTriggerEvidence(spec(), [
+        {
+          candidate: candidate({
+            url: "https://apnews.com/old",
+            domain: "apnews.com",
+          }),
+          detection: detection({
+            verdict: "TRIGGERED",
+            event_date_claimed: "2022-01-01",
+          }),
+        },
+      ]),
+    ).toBe(false);
+  });
+
+  it("is true for a post-watch confirmed trigger", () => {
+    expect(
+      hasPostWatchTriggerEvidence(spec(), [
+        evidence("apnews.com", "TRIGGERED", 0.8),
+      ]),
+    ).toBe(true);
   });
 });
 

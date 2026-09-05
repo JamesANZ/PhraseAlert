@@ -4,7 +4,11 @@
  * @dev Phase 2 product layer. Active watch count is `watching` only; triggered and paused do not count toward limits.
  */
 import { getWatchLimit } from "@/lib/billing/entitlements";
-import { copyChecksToWatch } from "@/lib/checks";
+import {
+  copyChecksToWatch,
+  listWatchIdsWithTriggeredChecks,
+} from "@/lib/checks";
+import { sanitizeFindingsActivity } from "@/lib/watch-filter";
 import { db } from "@/lib/db";
 import { checks, evidence, watches } from "@/lib/db/schema";
 import { cloneWatchSpecForCopy, searchGroupIdOf } from "@/lib/search-group";
@@ -77,7 +81,13 @@ export async function listWatches(userId: string): Promise<WatchRow[]> {
     .from(watches)
     .where(eq(watches.userId, userId))
     .orderBy(desc(watches.createdAt));
-  return rows.map(mapWatch);
+  const mapped = rows.map(mapWatch);
+  const triggeredIds = await listWatchIdsWithTriggeredChecks(
+    mapped.map((watch) => watch.id),
+  );
+  return mapped.map((watch) =>
+    sanitizeFindingsActivity(watch, triggeredIds.has(watch.id)),
+  );
 }
 
 /**
@@ -415,7 +425,7 @@ export async function updateWatchPlanState(
 }
 
 /**
- * @notice Record that a check wrote findings (triggered or not) so the list can pin it unread.
+ * @notice Record that a check found post-watch confirming coverage so the list can pin it unread.
  */
 export async function markWatchActivity(
   id: string,
@@ -428,6 +438,25 @@ export async function markWatchActivity(
   await db
     .update(watches)
     .set({ lastActivityAt: at })
+    .where(and(eq(watches.id, id), eq(watches.userId, userId)));
+
+  return getWatch(id, userId);
+}
+
+/**
+ * @notice Clear a false findings stamp so the list no longer treats the watch as having coverage.
+ * @dev Sets lastActivityAt back to createdAt, matching a newly created watch.
+ */
+export async function resetWatchActivity(
+  id: string,
+  userId: string,
+): Promise<WatchRow | null> {
+  const existing = await getWatch(id, userId);
+  if (!existing) return null;
+
+  await db
+    .update(watches)
+    .set({ lastActivityAt: existing.createdAt })
     .where(and(eq(watches.id, id), eq(watches.userId, userId)));
 
   return getWatch(id, userId);

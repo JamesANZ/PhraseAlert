@@ -51,6 +51,22 @@ export function isFindingsWatch(watch: WatchFindingsFilterFields): boolean {
   return !isTriggeredWatch(watch) && watchHasFindings(watch);
 }
 
+/**
+ * @notice Hide leftover activity stamps from checks that only judged non-matches.
+ * @dev lastActivityAt used to bump on any judged URL. Until those rows are
+ *      healed, treat watches with no decide-TRIGGERED check as having no findings.
+ */
+export function sanitizeFindingsActivity<
+  T extends WatchFindingsFilterFields & { lastViewedAt?: string | null },
+>(watch: T, hasTriggeredCheck: boolean): T {
+  if (watch.status === "triggered" || hasTriggeredCheck) return watch;
+  return {
+    ...watch,
+    lastActivityAt: watch.createdAt,
+    lastViewedAt: watch.lastViewedAt ?? watch.createdAt,
+  };
+}
+
 /** @notice Human label for a dashboard status tab. */
 export function watchFilterLabel(filter: WatchFilter): string {
   if (filter === "active") return "Active";

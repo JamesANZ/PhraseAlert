@@ -85,6 +85,19 @@ export function isPostWatchConfirmedTrigger(
 }
 
 /**
+ * @notice True when at least one source is a post-watch confirmed TRIGGERED.
+ * @dev This is the bar for user-facing "findings" — not merely that a URL was judged.
+ */
+export function hasPostWatchTriggerEvidence(
+  spec: Pick<WatchSpec, "created_at">,
+  evidence: EvidenceRecord[],
+): boolean {
+  return evidence.some((e) =>
+    isPostWatchConfirmedTrigger(e.detection, spec.created_at),
+  );
+}
+
+/**
  * @notice Decide whether evidence from a check warrants user notification.
  * @dev Notification paths: (1) authoritative source ≥0.75 confidence TRIGGERED,
  *      (2) any source ≥0.9 confidence TRIGGERED, or (3) ≥2 TRIGGERED from distinct domains.

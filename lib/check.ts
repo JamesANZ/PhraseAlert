@@ -32,9 +32,11 @@ import {
   listEvidenceUrlsForWatch,
   updateCheckFindingsSummary,
   updateCheckCostCents,
+  watchHasTriggeredCheck,
 } from "@/lib/checks";
 import {
   decideFromEvidence,
+  hasPostWatchTriggerEvidence,
   type DecideResult,
   type EvidenceRecord,
 } from "@/lib/decide";
@@ -60,10 +62,12 @@ import {
 import { mostGenerousPlan, pickSearchGroupLeader } from "@/lib/search-group";
 import {
   markWatchActivity,
+  resetWatchActivity,
   updateWatchPlanState,
   updateWatchStatus,
   type WatchRow,
 } from "@/lib/watches";
+import { watchHasFindings } from "@/lib/watch-filter";
 import type { NextAction, PlanRuntimeState, RetrievalCandidate } from "@/types";
 
 /** @dev Cap on candidates judged in the first round, to control latency and inference cost. */
@@ -530,11 +534,23 @@ async function persistJudgment(
     triggered = true;
   }
 
-  if (triggered || evidenceRecords.length > 0) {
+  const foundCoverage = hasPostWatchTriggerEvidence(spec, evidenceRecords);
+  if (foundCoverage) {
     try {
       await markWatchActivity(watch.id, watch.userId, now);
     } catch (err) {
       console.error("[watch] failed to mark activity", {
+        watchId: watch.id,
+        err,
+      });
+    }
+  } else if (watchHasFindings(watch)) {
+    try {
+      if (!(await watchHasTriggeredCheck(watch.id))) {
+        await resetWatchActivity(watch.id, watch.userId);
+      }
+    } catch (err) {
+      console.error("[watch] failed to reset false findings activity", {
         watchId: watch.id,
         err,
       });

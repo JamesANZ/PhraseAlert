@@ -28,6 +28,7 @@ vi.mock("@/lib/checks", () => ({
   listEvidenceUrlsForWatch: vi.fn(async () => new Set<string>()),
   updateCheckFindingsSummary: vi.fn(async () => undefined),
   updateCheckCostCents: vi.fn(async () => undefined),
+  watchHasTriggeredCheck: vi.fn(async () => false),
 }));
 vi.mock("@/lib/detector", () => ({
   detectEvent: vi.fn(),
@@ -53,6 +54,7 @@ vi.mock("@/lib/watches", () => ({
   updateWatchStatus: vi.fn(async () => null),
   updateWatchPlanState: vi.fn(async () => null),
   markWatchActivity: vi.fn(async () => null),
+  resetWatchActivity: vi.fn(async () => null),
 }));
 vi.mock("@/lib/monitoring-plan", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/monitoring-plan")>();
@@ -67,7 +69,11 @@ import {
   runCheckForWatch,
   shouldConsultPlanner,
 } from "@/lib/check";
-import { createCheck, listEvidenceUrlsForWatch } from "@/lib/checks";
+import {
+  createCheck,
+  listEvidenceUrlsForWatch,
+  watchHasTriggeredCheck,
+} from "@/lib/checks";
 import { detectEvent, detectEvents } from "@/lib/detector";
 import { decideNextAction } from "@/lib/monitoring-plan";
 import { sendWatchTriggeredEmail } from "@/lib/notifications/email";
@@ -75,6 +81,7 @@ import { sendWatchTriggeredWebhook } from "@/lib/notifications/webhook";
 import { retrieveByUrls, retrieveCandidates } from "@/lib/retrieval";
 import {
   markWatchActivity,
+  resetWatchActivity,
   updateWatchPlanState,
   updateWatchStatus,
 } from "@/lib/watches";
@@ -225,6 +232,7 @@ beforeEach(() => {
     email: "user@example.com",
   } as Awaited<ReturnType<typeof getUser>>);
   vi.mocked(decideNextAction).mockResolvedValue(nextAction());
+  vi.mocked(watchHasTriggeredCheck).mockResolvedValue(false);
 });
 
 describe("runCheckForWatch", () => {
@@ -358,6 +366,11 @@ describe("runCheckForWatch", () => {
     expect(result.triggered).toBe(false);
     expect(result.decision.should_notify).toBe(false);
     expect(result.decision.needs_corroboration).toBe(true);
+    expect(vi.mocked(markWatchActivity)).toHaveBeenCalledWith(
+      "w_test",
+      "u_test",
+      expect.any(String),
+    );
     expect(vi.mocked(decideNextAction)).toHaveBeenCalledTimes(1);
     expect(vi.mocked(sendWatchTriggeredEmail)).not.toHaveBeenCalled();
     expect(vi.mocked(sendWatchTriggeredWebhook)).not.toHaveBeenCalled();
@@ -486,7 +499,7 @@ describe("runCheckForWatch", () => {
     const result = await runCheckForWatch(watchRow());
 
     expect(result.sourcesEvaluated).toBe(1);
-    expect(vi.mocked(markWatchActivity)).toHaveBeenCalled();
+    expect(vi.mocked(markWatchActivity)).not.toHaveBeenCalled();
     expect(vi.mocked(detectEvents).mock.calls[0]![1][0]?.url).toBe(
       "https://news.example.com/new",
     );
@@ -597,6 +610,39 @@ describe("runCheckForWatch", () => {
     const savedState = vi.mocked(updateWatchPlanState).mock.calls[0]![2];
     expect(savedState.planner_note).toContain("change_gate");
     expect(savedState.url_fingerprints[REVISIT_URL]?.content_hash).toBe(hash);
+  });
+
+  it("does not mark findings activity when every source is NOT_TRIGGERED", async () => {
+    vi.mocked(retrieveCandidates).mockResolvedValueOnce([
+      candidate("https://news.example.com/forecast"),
+    ]);
+    mockDetect(() => ({ verdict: "NOT_TRIGGERED", confidence: 0.85 }));
+
+    const result = await runCheckForWatch(watchRow());
+
+    expect(result.triggered).toBe(false);
+    expect(result.sourcesEvaluated).toBe(1);
+    expect(vi.mocked(markWatchActivity)).not.toHaveBeenCalled();
+    expect(vi.mocked(resetWatchActivity)).not.toHaveBeenCalled();
+  });
+
+  it("clears a leftover findings stamp when a negative check has no TRIGGERED history", async () => {
+    vi.mocked(retrieveCandidates).mockResolvedValueOnce([
+      candidate("https://news.example.com/forecast"),
+    ]);
+    mockDetect(() => ({ verdict: "NOT_TRIGGERED", confidence: 0.85 }));
+    vi.mocked(watchHasTriggeredCheck).mockResolvedValue(false);
+
+    await runCheckForWatch({
+      ...watchRow(),
+      lastActivityAt: "2026-08-01T00:00:00.000Z",
+    });
+
+    expect(vi.mocked(markWatchActivity)).not.toHaveBeenCalled();
+    expect(vi.mocked(resetWatchActivity)).toHaveBeenCalledWith(
+      "w_test",
+      "u_test",
+    );
   });
 
   it("does not consult the dig-deeper planner when round 1 judges nothing", async () => {
