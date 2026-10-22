@@ -72,7 +72,7 @@ PhraseAlert is a Next.js App Router product with a judgment layer, live retrieva
 - AI monitoring planner: after a non-notify round, may dig deeper once or schedule an earlier recheck (clamped to the plan ceiling)
 - Hard lock: notify only when TRIGGERED evidence has a parseable event date on/after watch creation
 - Backdated eval harness with historical fixtures, multi-turn dialogue smoke, page-revisit cases, and live Tavily retrieval
-- Hugging Face Inference Providers (default `meta-llama/Llama-3.3-70B-Instruct`) for text: rewrite suggestions, watch specs, planner, and findings summaries
+- Hugging Face Inference Providers (default `meta-llama/Llama-3.3-70B-Instruct`) for text: rewrite suggestions, watch specs, planner, and findings summaries. If Together pay-as-you-go is disabled, other live providers for that model are used so included or free access still works.
 
 **Product**
 
@@ -254,6 +254,7 @@ Optional:
 
 ```bash
 HF_MODEL=meta-llama/Llama-3.3-70B-Instruct
+# HF_PROVIDER=featherless-ai
 JEV_MODEL=jev-latest
 CRON_SECRET=your-secret
 # DATABASE_URL_UNPOOLED=...  # direct Neon URL for migrations
