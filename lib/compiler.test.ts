@@ -1,5 +1,47 @@
-import { describe, expect, it } from "vitest";
-import { enforceVaguenessInvariant } from "./compiler";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("./jev", () => ({
+  askJev: vi.fn(),
+}));
+vi.mock("./inference", () => ({
+  completeJson: vi.fn(),
+}));
+
+import { completeJson } from "./inference";
+import { askJev } from "./jev";
+import {
+  SPECIFICITY_MIN_PROBABILITY,
+  assessVagueness,
+  classifySpecificity,
+  enforceVaguenessInvariant,
+} from "./compiler";
+
+function jevSpecificity(probabilities: {
+  topic: number;
+  underspecified: number;
+  specific: number;
+}) {
+  const label = (
+    Object.keys(probabilities) as Array<keyof typeof probabilities>
+  ).sort((a, b) => probabilities[b] - probabilities[a])[0]!;
+  return {
+    model: "jev-1",
+    usage: { input_tokens: 120, output_tokens: 3 },
+    answers: {
+      specificity: {
+        type: "choice" as const,
+        choice: label,
+        confidence: 0.5,
+        probabilities,
+      },
+    },
+  };
+}
+
+beforeEach(() => {
+  vi.mocked(askJev).mockReset();
+  vi.mocked(completeJson).mockReset();
+});
 
 describe("enforceVaguenessInvariant", () => {
   it("forces VAGUE when interpretations are present", () => {
@@ -29,6 +71,98 @@ describe("enforceVaguenessInvariant", () => {
       classification: "VAGUE",
       reasoning: "too broad",
     });
+    expect(result.classification).toBe("VAGUE");
+    expect(result.interpretations).toBeUndefined();
+  });
+});
+
+describe("classifySpecificity", () => {
+  it("is CLEAR only at or above the specific threshold", () => {
+    expect(
+      classifySpecificity({
+        topic: 0,
+        underspecified: 1 - SPECIFICITY_MIN_PROBABILITY,
+        specific: SPECIFICITY_MIN_PROBABILITY,
+      }).classification,
+    ).toBe("CLEAR");
+    expect(
+      classifySpecificity({ topic: 0, underspecified: 0.3, specific: 0.7 })
+        .classification,
+    ).toBe("VAGUE");
+  });
+
+  it("explains a bare topic differently from missing scope", () => {
+    expect(
+      classifySpecificity({ topic: 0.9, underspecified: 0.1, specific: 0 })
+        .gaps[0],
+    ).toMatch(/topic/);
+    expect(
+      classifySpecificity({ topic: 0.1, underspecified: 0.6, specific: 0.3 })
+        .gaps[0],
+    ).toMatch(/several different events/);
+  });
+});
+
+describe("assessVagueness", () => {
+  it("returns CLEAR from Jev without calling the LLM", async () => {
+    vi.mocked(askJev).mockResolvedValue(
+      jevSpecificity({
+        topic: 0,
+        underspecified: 0.02,
+        specific: 0.98,
+      }) as never,
+    );
+
+    const result = await assessVagueness(
+      "Notify me when Bitcoin passes $100,000",
+    );
+
+    expect(askJev).toHaveBeenCalledWith(
+      { watch_sentence: "Notify me when Bitcoin passes $100,000" },
+      expect.objectContaining({ specificity: expect.any(Object) }),
+    );
+    expect(completeJson).not.toHaveBeenCalled();
+    expect(result.classification).toBe("CLEAR");
+    expect(result.interpretations).toBeUndefined();
+  });
+
+  it("asks the LLM for suggestions only when Jev says VAGUE", async () => {
+    vi.mocked(askJev).mockResolvedValue(
+      jevSpecificity({ topic: 1, underspecified: 0, specific: 0 }) as never,
+    );
+    vi.mocked(completeJson).mockResolvedValue({
+      parsed: {
+        interpretations: [
+          "Notify me when Bitcoin passes $100,000",
+          "Notify me when Bitcoin falls below $50,000",
+        ],
+      },
+      raw: "{}",
+      model: "llama",
+    });
+
+    const result = await assessVagueness("Bitcoin");
+
+    expect(completeJson).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(completeJson).mock.calls[0]![1]).toContain("Bitcoin");
+    expect(result.classification).toBe("VAGUE");
+    expect(result.interpretations).toHaveLength(2);
+    expect(result.reasoning).toMatch(/topic/);
+  });
+
+  it("stays VAGUE with no suggestions when the LLM fails", async () => {
+    vi.mocked(askJev).mockResolvedValue(
+      jevSpecificity({
+        topic: 0.1,
+        underspecified: 0.8,
+        specific: 0.1,
+      }) as never,
+    );
+    vi.mocked(completeJson).mockRejectedValue(new Error("HF down"));
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const result = await assessVagueness("Tell me when interest rates go up");
+
     expect(result.classification).toBe("VAGUE");
     expect(result.interpretations).toBeUndefined();
   });

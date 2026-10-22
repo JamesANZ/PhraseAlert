@@ -67,11 +67,12 @@ PhraseAlert is a Next.js App Router product with a judgment layer, live retrieva
 **Judgment layer**
 
 - Watch compiler (strict vagueness + structured watch spec + monitoring plan)
+- TypeSafe Jev (`jev-latest`) decides watch specificity and judges each search result against the watch; it returns calibrated probabilities, never text
 - Detection and decision pipeline (high-confidence confirmation or two independent triggers)
 - AI monitoring planner: after a non-notify round, may dig deeper once or schedule an earlier recheck (clamped to the plan ceiling)
 - Hard lock: notify only when TRIGGERED evidence has a parseable event date on/after watch creation
 - Backdated eval harness with historical fixtures, multi-turn dialogue smoke, page-revisit cases, and live Tavily retrieval
-- Hugging Face Inference Providers (default `meta-llama/Llama-3.3-70B-Instruct`)
+- Hugging Face Inference Providers (default `meta-llama/Llama-3.3-70B-Instruct`) for text: rewrite suggestions, watch specs, planner, and findings summaries
 
 **Product**
 
@@ -216,6 +217,7 @@ Create a `.env` file (see `.env.example`):
 
 ```bash
 HUGGINGFACE_API_KEY=hf_...
+TYPESAFE_API_KEY=api...  # TypeSafe Jev decisions
 AUTH_SECRET=generate-with-openssl-rand-base64-32
 DATABASE_URL=postgresql://...  # Neon connection string
 NEXT_PUBLIC_APP_URL=http://localhost:3000
@@ -252,6 +254,7 @@ Optional:
 
 ```bash
 HF_MODEL=meta-llama/Llama-3.3-70B-Instruct
+JEV_MODEL=jev-latest
 CRON_SECRET=your-secret
 # DATABASE_URL_UNPOOLED=...  # direct Neon URL for migrations
 ```

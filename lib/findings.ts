@@ -156,7 +156,7 @@ export async function generateFindingsSummary(input: {
     .slice(0, 5)
     .map(
       (s, i) =>
-        `${i + 1}. ${s.title} (${s.domain})\nURL: ${s.url}\nFinding: ${softTruncate(s.reasoning || s.snippet, 280)}`,
+        `${i + 1}. ${s.title} (${s.domain})\nURL: ${s.url}\nExcerpt: ${softTruncate(s.snippet, 400)}\nJudgement: ${softTruncate(s.reasoning, 240)}`,
     )
     .join("\n\n");
 
@@ -247,10 +247,11 @@ export function formatFindingsEmailText(
             `   ${s.domain}`,
             `   ${s.url}`,
           ];
+          if (isUsefulSnippet(s.snippet)) {
+            lines.push(`   ${softTruncate(s.snippet, 180)}`);
+          }
           if (s.reasoning) {
             lines.push(`   ${softTruncate(s.reasoning, 240)}`);
-          } else if (isUsefulSnippet(s.snippet)) {
-            lines.push(`   ${softTruncate(s.snippet, 180)}`);
           }
           lines.push("");
           return lines;
@@ -288,11 +289,12 @@ export function formatFindingsEmailHtml(
       : `<ol style="margin:0;padding-left:20px;">${findings.sources
           .slice(0, 5)
           .map((s) => {
-            const detail = s.reasoning
-              ? softTruncate(s.reasoning, 240)
-              : isUsefulSnippet(s.snippet)
-                ? softTruncate(s.snippet, 180)
-                : "";
+            const detail = [
+              isUsefulSnippet(s.snippet) ? softTruncate(s.snippet, 180) : "",
+              s.reasoning ? softTruncate(s.reasoning, 240) : "",
+            ]
+              .filter(Boolean)
+              .join(" ");
             return `<li style="margin:0 0 16px;">
   <a href="${escapeHtml(s.url)}" style="color:#111827;font-weight:600;text-decoration:none;">${escapeHtml(s.title)}</a>
   <div style="margin-top:4px;color:#6b7280;font-size:13px;">${escapeHtml(s.domain)}</div>

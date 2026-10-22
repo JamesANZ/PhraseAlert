@@ -1,63 +1,116 @@
 /**
  * @title Watch compiler
  * @notice Turns a plain-language watch sentence into a structured WatchSpec, with a vagueness gate first.
- * @dev Phase 1 judgment layer. Uses Hugging Face chat completion via `completeJson` with strict system prompts.
+ * @dev Phase 1 judgment layer. TypeSafe Jev decides CLEAR vs VAGUE; Hugging Face `completeJson`
+ *      only writes text (suggested rewrites for VAGUE sentences and the WatchSpec body).
  * @custom:pipeline step 1 — compile
  */
+import { choice } from "@typesafe-ai/sdk";
+import { z } from "zod";
 import { normalizeCategory } from "./category";
 import { completeJson } from "./inference";
+import { askJev } from "./jev";
 import { sanitizeMonitoringPlan } from "./monitoring-plan";
 import {
   MonitoringPlanSchema,
   PLAN_MAX_QUERIES,
-  VaguenessResultSchema,
   WatchSpecSchema,
   type VaguenessResult,
   type WatchSpec,
 } from "@/types";
 
-/** @dev System prompt for the vagueness classifier. Conservative: prefers VAGUE when unsure. */
-const VAGUENESS_SYSTEM = `You assess whether a user's event-watch sentence is specific enough to monitor.
-Return ONLY valid JSON with this shape:
-{
-  "classification": "CLEAR" | "VAGUE",
-  "interpretations": ["concrete watch sentence 1", "..."] (only when VAGUE, max 3),
-  "reasoning": "brief explanation"
+/**
+ * @dev Minimum Jev probability of `specific` for CLEAR. Unsure → VAGUE.
+ *      On the dialogue fixtures plus held-out sentences, VAGUE peaked at 0.70 and CLEAR bottomed at 0.86.
+ */
+export const SPECIFICITY_MIN_PROBABILITY = 0.8;
+
+const SPECIFICITY_LABELS = {
+  topic:
+    "Just a topic or keyword with no outcome to wait for, e.g. 'Bitcoin', 'visas', 'tariffs'",
+  underspecified:
+    "Names an outcome, but the subject or scope could mean several distinct real-world things (different countries, lotteries, exchanges, visa categories, product variants, elections), so the monitor would have to guess which one",
+  specific:
+    "One identifiable subject and one outcome to wait for; a monitor would know exactly what to search for without guessing. A country's headline rate, price, or index that is commonly reported as one figure counts as one subject",
+};
+
+const SPECIFICITY_QUESTIONS = {
+  specificity: choice(
+    "Which best describes the watch sentence?",
+    SPECIFICITY_LABELS,
+  ),
+};
+
+/** @dev Jev probability per specificity label. */
+export type SpecificityProbabilities = Record<
+  keyof typeof SPECIFICITY_LABELS,
+  number
+>;
+
+/**
+ * @notice Turn Jev specificity probabilities into CLEAR / VAGUE plus what is missing.
+ * @dev Exported for unit tests.
+ */
+export function classifySpecificity(probabilities: SpecificityProbabilities): {
+  classification: VaguenessResult["classification"];
+  gaps: string[];
+} {
+  if (probabilities.specific >= SPECIFICITY_MIN_PROBABILITY) {
+    return { classification: "CLEAR", gaps: [] };
+  }
+  if (probabilities.topic >= probabilities.underspecified) {
+    return {
+      classification: "VAGUE",
+      gaps: [
+        "It is a topic, not a specific change, threshold, or outcome to wait for.",
+      ],
+    };
+  }
+  return {
+    classification: "VAGUE",
+    gaps: [
+      "It could mean several different events; it does not pin down the location, market, operator, or variant.",
+    ],
+  };
 }
 
-STRICT rules — be conservative. Prefer VAGUE when unsure.
+/** @dev System prompt for rewrite suggestions once Jev has judged a sentence VAGUE. */
+const SUGGEST_SYSTEM = `You rewrite a vague event-watch sentence into concrete watch sentences the user can pick.
+Return ONLY valid JSON with this shape:
+{ "interpretations": ["concrete watch sentence 1", "..."] }
 
-Core test — think this through before classifying:
-1. Is the sentence fully descriptive and actionable using ONLY what is written?
-2. Would a monitor know exactly which real-world event to watch, without filling in unstated facts?
-3. What would you have to assume (locale, country, city, market, operator, product variant, legal path, actor, currency, exchange, etc.) to make it unambiguous?
-If any non-trivial assumption is required, classify VAGUE. Do NOT silently assume a default locale, brand instance, or variant.
-
-Invariant:
-- If you would suggest any tighter alternative sentences, you MUST classify VAGUE and return those as interpretations.
-- CLEAR means you are fully satisfied: return classification CLEAR with NO interpretations array (omit it or use []).
-- Never return interpretations with CLEAR.
-
-VAGUE (reject for monitoring) when ANY of these apply:
-- Topic or keyword only (e.g. "Bitcoin", "visas", "interest rates") with no concrete outcome
-- Missing threshold, direction, actor, jurisdiction, or other scope needed for a yes/no event
-- The wording is only actionable if you assume something the user did not say
-- Multiple plausible events / locales / variants could match the same sentence equally well
-- Broader than a single monitorable outcome (would match endless related news)
-- You can invent concrete tighter watch sentences that would reduce ambiguity
-
-CLEAR only when ALL of these apply:
-- One unambiguous real-world event a human could mark yes/no after the fact
-- Specific entity/instrument AND specific change, threshold, or outcome
-- All scope needed to disambiguate common variants is stated in the sentence itself
-- Low interpretation branching — a searcher would know what counts as the event without guessing
-- No useful tighter alternatives are needed
-
-When VAGUE, interpretations must be concrete candidate watch sentences the user can pick
-(each more specific than the input; each should supply the missing facts, not ask questions).
-Do NOT return open questions alone.
+Rules:
+- Return 1 to 3 interpretations, each more specific than the input.
+- Each must describe one real-world event a human could mark yes/no after the fact.
+- Each must supply the missing facts (threshold, direction, actor, jurisdiction, locale, market, operator, product variant) rather than ask questions.
+- State every piece of scope needed to disambiguate inside the sentence itself. Do NOT leave a locale, brand instance, or variant implied.
+- When the input could mean several locales or variants, offer different ones across the interpretations.
 Examples of good interpretations: "Notify me when Bitcoin passes $100,000",
 "Tell me if Australian onshore partner visa application fees increase".`;
+
+const SuggestionsSchema = z.object({
+  interpretations: z.array(z.string()),
+});
+
+/**
+ * @notice Ask the LLM for up to three tighter watch sentences.
+ * @dev Soft-fails to [] so the UI falls back to a custom rewrite.
+ */
+async function suggestInterpretations(
+  rawInput: string,
+  gaps: string[],
+): Promise<string[]> {
+  try {
+    const { parsed } = await completeJson<unknown>(
+      SUGGEST_SYSTEM,
+      `Vague watch sentence:\n"${rawInput}"\n\nWhat is missing:\n${gaps.map((g) => `- ${g}`).join("\n")}`,
+    );
+    return SuggestionsSchema.parse(parsed).interpretations;
+  } catch (err) {
+    console.warn("[compiler] suggestion generation failed", err);
+    return [];
+  }
+}
 
 /** @dev System prompt for WatchSpec body generation (trigger/non-trigger conditions, queries, domains). */
 const COMPILE_SYSTEM = `You compile event watches into structured JSON for a monitoring system.
@@ -157,18 +210,35 @@ export function normalizeDomains(domains: unknown): string[] {
 
 /**
  * @notice Classify whether a watch sentence is specific enough to monitor.
- * @dev First step in watch creation. Returns VAGUE with suggested concrete alternatives when rejected.
+ * @dev First step in watch creation. Jev answers the specificity checks; only VAGUE sentences
+ *      reach the LLM, which writes suggested concrete alternatives.
  * @param rawInput User's watch sentence (3–500 chars at API layer).
  * @return VaguenessResult with CLEAR or VAGUE classification.
  */
 export async function assessVagueness(
   rawInput: string,
 ): Promise<VaguenessResult> {
-  const { parsed } = await completeJson<unknown>(
-    VAGUENESS_SYSTEM,
-    `Assess this watch sentence:\n"${rawInput}"`,
+  const { answers } = await askJev(
+    { watch_sentence: rawInput },
+    SPECIFICITY_QUESTIONS,
   );
-  return enforceVaguenessInvariant(VaguenessResultSchema.parse(parsed));
+  const { classification, gaps } = classifySpecificity(
+    answers.specificity.probabilities,
+  );
+
+  if (classification === "CLEAR") {
+    return {
+      classification,
+      reasoning:
+        "Specific enough to monitor: one named event with a stated outcome and no missing scope.",
+    };
+  }
+
+  return enforceVaguenessInvariant({
+    classification,
+    interpretations: await suggestInterpretations(rawInput, gaps),
+    reasoning: gaps.join(" "),
+  });
 }
 
 /**

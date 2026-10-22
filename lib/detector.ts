@@ -2,191 +2,137 @@
  * @title Event detector
  * @notice Judges whether web sources show the watched event actually occurred.
  * @dev Phase 1 judgment layer. Not keyword matching — requires credible evidence of the event post-watch.
- *      Multiple candidates for one watch are judged in a single Llama 3.3 70B call.
+ *      Each candidate is judged independently by TypeSafe Jev; calls for one watch run in parallel.
  * @custom:pipeline step 3 — detect
  */
-import { completeJson, getModel } from "./inference";
-import {
-  DetectionResultSchema,
-  type DetectionResult,
-  type RetrievalCandidate,
-  type WatchSpec,
+import { choice, noul } from "@typesafe-ai/sdk";
+import { askJev } from "./jev";
+import type {
+  DetectionResult,
+  RetrievalCandidate,
+  Verdict,
+  WatchSpec,
 } from "@/types";
-import { z } from "zod";
 
-/** @dev System prompt for per-candidate TRIGGERED / NOT_TRIGGERED / AMBIGUOUS classification. */
-const DETECT_SYSTEM = `You decide whether a web source shows that a watched event has ACTUALLY occurred AFTER the watch was created.
-You are not doing keyword matching. The event must have happened per the source, not merely be discussed.
+/** @dev Minimum Jev probability that the source reports the event on/after watch creation. */
+export const POST_WATCH_MIN_PROBABILITY = 0.6;
 
-Return ONLY valid JSON:
-{
-  "verdict": "TRIGGERED" | "NOT_TRIGGERED" | "AMBIGUOUS",
-  "confidence": 0.0 to 1.0,
-  "reasoning": "one paragraph",
-  "event_date_claimed": "ISO date or datetime if the source states when the event occurred, else null"
-}
-
-TRIGGERED only when ALL apply:
-- Credible confirmation the watched event actually occurred (official announcement, reported outcome, threshold crossed)
-- The occurrence is on or after the watch created timestamp
-- Not speculation, prediction, rumor, or related discussion without confirmation
-
-NOT_TRIGGERED when ANY apply:
-- Related coverage but the event has not happened
-- Speculation, prediction, polls, guides, or live dashboards showing a current number without confirming the discrete event
-- The source affirms the event happened BEFORE the watch was created (including fresh recaps of older events)
-- The article is new but only restates a pre-watch outcome
-
-AMBIGUOUS: plausible post-watch trigger but insufficient certainty from this source alone.
-
-Always set event_date_claimed when the source states when the event occurred (prefer ISO date or datetime). Use null only when no event date is stated.`;
-
-const DETECT_BATCH_SYSTEM = `${DETECT_SYSTEM}
-
-When given several candidate sources for the SAME watch, return ONLY valid JSON:
-{
-  "detections": [
+/** @dev Per-candidate questions. The state carries the watch and exactly one source. */
+const DETECT_QUESTIONS = {
+  verdict: choice(
+    "Does the source show that the watched event (watch.statement, judged by watch.trigger_conditions) ACTUALLY occurred on or after watch.created_at? This is not keyword matching: the event must have happened per the source, not merely be discussed.",
     {
-      "index": 0,
-      "verdict": "TRIGGERED" | "NOT_TRIGGERED" | "AMBIGUOUS",
-      "confidence": 0.0 to 1.0,
-      "reasoning": "one paragraph",
-      "event_date_claimed": "ISO date or datetime if the source states when the event occurred, else null"
-    }
-  ]
-}
-
-Judge each source independently. Include every index from 0 to N-1 exactly once. Do not mix evidence across sources.`;
-
-const BatchDetectionSchema = z.object({
-  detections: z.array(
-    DetectionResultSchema.extend({
-      index: z.number().int().optional(),
-    }),
+      TRIGGERED:
+        "Credible confirmation in the source (official announcement, reported outcome, threshold crossed, recorded measurement, or a major news organisation calling a result after the vote count or game has finished) that the watched event occurred on or after watch.created_at",
+      NOT_TRIGGERED:
+        "Related coverage where the event has not happened; speculation, prediction, polls, guides, or live dashboards showing a current number without confirming the discrete event; anything matching watch.non_triggers; or the event happened before watch.created_at, including fresh recaps of older events",
+      AMBIGUOUS:
+        "A plausible post-watch occurrence of the event, but this source alone is not certain enough",
+    },
   ),
-});
-
-const MISSING_SLOT: DetectionResult = {
-  verdict: "AMBIGUOUS",
-  confidence: 0,
-  reasoning: "Batch detect did not return a verdict for this source.",
-  event_date_claimed: null,
+  post_watch: noul(
+    "Does the source report the watched event occurring on or after watch.created_at?",
+    {
+      true: "The event timing stated or clearly implied by the source is on or after watch.created_at",
+      false:
+        "The event happened before watch.created_at, has not happened, or the source gives no timing",
+    },
+  ),
 };
 
+function detectionState(spec: WatchSpec, candidate: RetrievalCandidate) {
+  return {
+    watch: {
+      created_at: spec.created_at,
+      statement: spec.clarified_statement,
+      trigger_conditions: spec.trigger_conditions,
+      non_triggers: spec.non_triggers,
+    },
+    source: {
+      domain: candidate.domain,
+      published_at: candidate.published_at,
+      title: candidate.title,
+      snippet: candidate.snippet,
+      url: candidate.url,
+    },
+  };
+}
+
+function percent(p: number): string {
+  return `${Math.round(p * 100)}%`;
+}
+
 /**
- * @notice Map model batch output onto candidates by index; missing slots are AMBIGUOUS.
- * @dev Exported for unit tests. Never treats a missing slot as TRIGGERED.
+ * @notice Map Jev answers onto the DetectionResult the decide layer expects.
+ * @dev Exported for unit tests. Confidence is Jev's probability for the chosen verdict.
+ *      Jev does not extract dates, so a TRIGGERED source that Jev places on/after watch
+ *      creation is dated by its published_at (retrieval filters already keep that post-watch);
+ *      otherwise event_date_claimed is null and decide will not notify on it.
  */
-export function alignBatchDetections(
-  parsed: unknown,
-  count: number,
-): DetectionResult[] {
-  const body = BatchDetectionSchema.safeParse(parsed);
-  if (!body.success) {
-    const single = DetectionResultSchema.safeParse(parsed);
-    if (single.success && count === 1) return [single.data];
-    return Array.from({ length: count }, () => ({ ...MISSING_SLOT }));
+export function detectionFromJev(
+  candidate: RetrievalCandidate,
+  answers: {
+    verdict: Verdict;
+    probabilities: Record<Verdict, number>;
+    postWatch: number;
+  },
+): DetectionResult {
+  const { verdict, probabilities, postWatch } = answers;
+  const confidence = probabilities[verdict];
+  const postWatchConfirmed =
+    verdict === "TRIGGERED" && postWatch >= POST_WATCH_MIN_PROBABILITY;
+
+  let reasoning: string;
+  if (verdict === "TRIGGERED") {
+    reasoning = postWatchConfirmed
+      ? `Confirms the watched event occurred (${percent(confidence)} likely), on or after the watch started.`
+      : `Confirms the watched event occurred (${percent(confidence)} likely), but not clearly on or after the watch started (${percent(postWatch)}).`;
+  } else if (verdict === "AMBIGUOUS") {
+    reasoning = `Possibly the watched event, but this source alone is not conclusive (${percent(confidence)} likely).`;
+  } else {
+    reasoning = `Does not confirm the watched event occurred after the watch started (${percent(confidence)} likely).`;
   }
 
-  const byIndex = new Map<number, DetectionResult>();
-  body.data.detections.forEach((row, position) => {
-    const index = row.index ?? position;
-    if (index < 0 || index >= count || byIndex.has(index)) return;
-    const { index: _ignored, ...detection } = row;
-    byIndex.set(index, detection);
-  });
-
-  return Array.from(
-    { length: count },
-    (_, i) => byIndex.get(i) ?? MISSING_SLOT,
-  );
-}
-
-function watchPreamble(spec: WatchSpec): string {
-  return `Watch created at: ${spec.created_at}
-
-Clarified statement:
-${spec.clarified_statement}
-
-Trigger conditions:
-${spec.trigger_conditions.map((c) => `- ${c}`).join("\n")}
-
-Non-triggers (do NOT fire on these):
-${spec.non_triggers.map((c) => `- ${c}`).join("\n")}`;
-}
-
-function candidateBlock(candidate: RetrievalCandidate, index?: number): string {
-  const heading = index == null ? "Candidate source:" : `Candidate ${index}:`;
-  return `${heading}
-- Domain: ${candidate.domain}
-- Published: ${candidate.published_at}
-- Title: ${candidate.title}
-- Snippet: ${candidate.snippet}
-- URL: ${candidate.url}`;
+  return {
+    verdict,
+    confidence,
+    reasoning,
+    event_date_claimed: postWatchConfirmed ? candidate.published_at : null,
+  };
 }
 
 /**
  * @notice Run detection for one retrieval candidate against a WatchSpec.
- * @dev Includes trigger/non-trigger conditions and watch creation timestamp in the user prompt.
  * @param spec Compiled watch specification.
  * @param candidate Filtered web source to evaluate.
- * @return DetectionResult plus the HF model id used for this call.
+ * @return DetectionResult plus the Jev model id used for this call.
  */
 export async function detectEvent(
   spec: WatchSpec,
   candidate: RetrievalCandidate,
 ): Promise<DetectionResult & { model: string }> {
-  const [result] = await detectEvents(spec, [candidate]);
-  return (
-    result ?? {
-      ...MISSING_SLOT,
-      model: getModel(),
-    }
+  const { answers, model } = await askJev(
+    detectionState(spec, candidate),
+    DETECT_QUESTIONS,
   );
+  return {
+    ...detectionFromJev(candidate, {
+      verdict: answers.verdict.choice,
+      probabilities: answers.verdict.probabilities,
+      postWatch: answers.post_watch.noul,
+    }),
+    model,
+  };
 }
 
 /**
- * @notice Judge every candidate for one watch. One HF call when there are 2+ sources.
- * @dev Same Llama 3.3 70B model as detectEvent. A single candidate uses the original prompt.
+ * @notice Judge every candidate for one watch, one Jev call per source in parallel.
+ * @dev Results align with `candidates` by index. Any failed call rejects the batch so
+ *      unjudged sources are not fingerprinted as evaluated.
  */
 export async function detectEvents(
   spec: WatchSpec,
   candidates: RetrievalCandidate[],
 ): Promise<Array<DetectionResult & { model: string }>> {
-  if (candidates.length === 0) return [];
-
-  if (candidates.length === 1) {
-    const userPrompt = `${watchPreamble(spec)}
-
-${candidateBlock(candidates[0]!)}
-
-Did this source confirm the watched event actually occurred on or after watch creation?
-If the event happened earlier, verdict must be NOT_TRIGGERED even if the article is recent.`;
-
-    const { parsed, model } = await completeJson<unknown>(
-      DETECT_SYSTEM,
-      userPrompt,
-    );
-    const result = DetectionResultSchema.parse(parsed);
-    return [{ ...result, model }];
-  }
-
-  const userPrompt = `${watchPreamble(spec)}
-
-${candidates.map((c, i) => candidateBlock(c, i)).join("\n\n")}
-
-Did each source confirm the watched event actually occurred on or after watch creation?
-If the event happened earlier, that source's verdict must be NOT_TRIGGERED even if the article is recent.`;
-
-  const maxTokens = Math.min(4000, 400 * candidates.length + 400);
-  const { parsed, model } = await completeJson<unknown>(
-    DETECT_BATCH_SYSTEM,
-    userPrompt,
-    getModel(),
-    maxTokens,
-  );
-  return alignBatchDetections(parsed, candidates.length).map((detection) => ({
-    ...detection,
-    model,
-  }));
+  return Promise.all(candidates.map((c) => detectEvent(spec, c)));
 }

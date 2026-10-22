@@ -13,6 +13,7 @@ import { decideFromEvidence } from "../lib/decide";
 import { detectEvent } from "../lib/detector";
 import { applyRetrievalFilters, normalizeUrl } from "../lib/filter";
 import { getModel } from "../lib/inference";
+import { getJevModel } from "../lib/jev";
 import { filterRevisitUrls, planForSpec } from "../lib/monitoring-plan";
 import { getRetrievalProvider, retrieveCandidates } from "../lib/retrieval";
 import {
@@ -172,7 +173,7 @@ async function runCompilerEval(events: EvalEvent[]): Promise<boolean> {
 
 async function runDetectorEval(events: EvalEvent[]): Promise<EvalScores> {
   console.log("\n=== Detector + pipeline eval ===\n");
-  console.log(`Model: ${getModel()}\n`);
+  console.log(`Model: ${getModel()} · Judge: ${getJevModel()}\n`);
 
   let fixtureTotal = 0;
   let fixtureCorrect = 0;
@@ -289,7 +290,7 @@ async function runDetectorEval(events: EvalEvent[]): Promise<EvalScores> {
 
 async function runDialogueEval(dialogues: EvalDialogue[]): Promise<boolean> {
   console.log("\n=== Dialogue / vagueness smoke ===\n");
-  console.log(`Model: ${getModel()}\n`);
+  console.log(`Model: ${getModel()} · Judge: ${getJevModel()}\n`);
 
   let dialoguesPassed = 0;
 
@@ -403,7 +404,7 @@ async function runLiveRetrievalEval(
   const provider = getRetrievalProvider();
   console.log(`\n=== Live ${provider} retrieval smoke ===\n`);
   requireRetrievalKey();
-  console.log(`Model: ${getModel()}\n`);
+  console.log(`Model: ${getModel()} · Judge: ${getJevModel()}\n`);
 
   let passed = 0;
 
@@ -422,9 +423,7 @@ async function runLiveRetrievalEval(
 
       // Deep mode: past-event smoke needs dual-topic advanced coverage.
       const retrieved = await retrieveCandidates(spec, { mode: "deep" });
-      const sourceOk = retrieved.every(
-        (c) => c.retrieval_source === provider,
-      );
+      const sourceOk = retrieved.every((c) => c.retrieval_source === provider);
       const shapedOk = retrieved.every(
         (c) =>
           Boolean(c.url) &&
@@ -540,7 +539,7 @@ async function runLiveRetrievalEval(
  */
 async function runRevisitEval(cases: RevisitEvalCase[]): Promise<boolean> {
   console.log("\n=== Revisit (page-update) eval ===\n");
-  console.log(`Model: ${getModel()}\n`);
+  console.log(`Model: ${getModel()} · Judge: ${getJevModel()}\n`);
 
   let passed = 0;
 
@@ -697,7 +696,7 @@ async function main(): Promise<void> {
     `PhraseAlert eval harness — ${events.length} events, ${dialogues.length} dialogues, ${liveCases.length} live retrieval cases, ${revisitCases.length} revisit cases`,
   );
   console.log(`Mode: ${mode}`);
-  console.log(`Model: ${getModel()}`);
+  console.log(`Model: ${getModel()} · Judge: ${getJevModel()}`);
 
   let ok = true;
 

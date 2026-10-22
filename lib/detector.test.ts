@@ -1,13 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { RetrievalCandidate, WatchSpec } from "@/types";
 
-vi.mock("./inference", () => ({
-  completeJson: vi.fn(),
-  getModel: vi.fn(() => "meta-llama/Llama-3.3-70B-Instruct"),
+vi.mock("./jev", () => ({
+  askJev: vi.fn(),
 }));
 
-import { completeJson } from "./inference";
-import { alignBatchDetections, detectEvents } from "./detector";
+import { askJev } from "./jev";
+import { detectEvents, detectionFromJev } from "./detector";
 
 const CREATED_AT = "2026-07-24T20:00:00+12:00";
 
@@ -45,150 +44,126 @@ function candidate(
   };
 }
 
+function jevAnswer(
+  verdict: "TRIGGERED" | "NOT_TRIGGERED" | "AMBIGUOUS",
+  probability: number,
+  postWatch: number,
+) {
+  const rest = (1 - probability) / 2;
+  return {
+    model: "jev-1",
+    usage: { input_tokens: 300, output_tokens: 4 },
+    answers: {
+      verdict: {
+        type: "choice" as const,
+        choice: verdict,
+        confidence: probability,
+        probabilities: {
+          TRIGGERED: verdict === "TRIGGERED" ? probability : rest,
+          NOT_TRIGGERED: verdict === "NOT_TRIGGERED" ? probability : rest,
+          AMBIGUOUS: verdict === "AMBIGUOUS" ? probability : rest,
+        },
+      },
+      post_watch: { type: "noul" as const, noul: postWatch },
+    },
+  };
+}
+
 beforeEach(() => {
-  vi.mocked(completeJson).mockReset();
+  vi.mocked(askJev).mockReset();
 });
 
-describe("alignBatchDetections", () => {
-  it("maps detections by index and fills gaps as AMBIGUOUS", () => {
-    const aligned = alignBatchDetections(
-      {
-        detections: [
-          {
-            index: 1,
-            verdict: "TRIGGERED",
-            confidence: 0.9,
-            reasoning: "official",
-            event_date_claimed: "2026-07-25",
-          },
-        ],
-      },
-      2,
-    );
+describe("detectionFromJev", () => {
+  const source = candidate("https://metservice.com/rain");
 
-    expect(aligned[0]?.verdict).toBe("AMBIGUOUS");
-    expect(aligned[0]?.confidence).toBe(0);
-    expect(aligned[1]?.verdict).toBe("TRIGGERED");
-    expect(aligned[1]?.event_date_claimed).toBe("2026-07-25");
+  it("uses the chosen verdict's probability as confidence", () => {
+    const result = detectionFromJev(source, {
+      verdict: "NOT_TRIGGERED",
+      probabilities: { TRIGGERED: 0.1, NOT_TRIGGERED: 0.8, AMBIGUOUS: 0.1 },
+      postWatch: 0.2,
+    });
+    expect(result.verdict).toBe("NOT_TRIGGERED");
+    expect(result.confidence).toBe(0.8);
+    expect(result.event_date_claimed).toBeNull();
   });
 
-  it("accepts a bare DetectionResult when judging one candidate", () => {
-    const aligned = alignBatchDetections(
-      {
-        verdict: "NOT_TRIGGERED",
-        confidence: 0.8,
-        reasoning: "forecast only",
-        event_date_claimed: null,
-      },
-      1,
-    );
-    expect(aligned).toHaveLength(1);
-    expect(aligned[0]?.verdict).toBe("NOT_TRIGGERED");
+  it("dates a post-watch TRIGGERED source by its published_at", () => {
+    const result = detectionFromJev(source, {
+      verdict: "TRIGGERED",
+      probabilities: { TRIGGERED: 0.95, NOT_TRIGGERED: 0.03, AMBIGUOUS: 0.02 },
+      postWatch: 0.9,
+    });
+    expect(result.event_date_claimed).toBe(source.published_at);
+    expect(result.reasoning).toMatch(/95% likely/);
   });
 
-  it("does not treat malformed output as TRIGGERED", () => {
-    const aligned = alignBatchDetections({ nope: true }, 2);
-    expect(aligned.every((row) => row.verdict === "AMBIGUOUS")).toBe(true);
+  it("leaves the event date null when Jev doubts post-watch timing", () => {
+    const result = detectionFromJev(source, {
+      verdict: "TRIGGERED",
+      probabilities: { TRIGGERED: 0.95, NOT_TRIGGERED: 0.03, AMBIGUOUS: 0.02 },
+      postWatch: 0.3,
+    });
+    expect(result.verdict).toBe("TRIGGERED");
+    expect(result.event_date_claimed).toBeNull();
+  });
+
+  it("never dates a non-TRIGGERED source", () => {
+    const result = detectionFromJev(source, {
+      verdict: "AMBIGUOUS",
+      probabilities: { TRIGGERED: 0.3, NOT_TRIGGERED: 0.2, AMBIGUOUS: 0.5 },
+      postWatch: 0.99,
+    });
+    expect(result.event_date_claimed).toBeNull();
   });
 });
 
 describe("detectEvents", () => {
-  it("uses the single-source JSON schema for one candidate", async () => {
-    vi.mocked(completeJson).mockResolvedValue({
-      parsed: {
-        verdict: "NOT_TRIGGERED",
-        confidence: 0.8,
-        reasoning: "forecast only",
-        event_date_claimed: null,
-      },
-      model: "meta-llama/Llama-3.3-70B-Instruct",
-      raw: "{}",
-    });
-
-    const [result] = await detectEvents(spec(), [
-      candidate("https://news.example.com/a"),
-    ]);
-
-    expect(completeJson).toHaveBeenCalledTimes(1);
-    const [systemPrompt, userPrompt, model, maxTokens] =
-      vi.mocked(completeJson).mock.calls[0]!;
-    expect(systemPrompt).not.toContain("detections");
-    expect(userPrompt).toContain("https://news.example.com/a");
-    expect(userPrompt).toContain("Candidate source:");
-    expect(model).toBeUndefined();
-    expect(maxTokens).toBeUndefined();
-    expect(result?.verdict).toBe("NOT_TRIGGERED");
-    expect(result?.model).toBe("meta-llama/Llama-3.3-70B-Instruct");
-  });
-
-  it("judges two-plus sources in one call and maps verdicts by index", async () => {
-    vi.mocked(completeJson).mockResolvedValue({
-      parsed: {
-        detections: [
-          {
-            index: 0,
-            verdict: "NOT_TRIGGERED",
-            confidence: 0.8,
-            reasoning: "forecast",
-            event_date_claimed: null,
-          },
-          {
-            index: 1,
-            verdict: "TRIGGERED",
-            confidence: 0.9,
-            reasoning: "official",
-            event_date_claimed: "2026-07-25",
-          },
-        ],
-      },
-      model: "meta-llama/Llama-3.3-70B-Instruct",
-      raw: "{}",
-    });
+  it("asks Jev once per source with the watch and only that source in state", async () => {
+    vi.mocked(askJev)
+      .mockResolvedValueOnce(jevAnswer("NOT_TRIGGERED", 0.9, 0.1) as never)
+      .mockResolvedValueOnce(jevAnswer("TRIGGERED", 0.97, 0.95) as never);
 
     const results = await detectEvents(spec(), [
       candidate("https://news.example.com/forecast"),
       candidate("https://metservice.com/confirmed"),
     ]);
 
-    expect(completeJson).toHaveBeenCalledTimes(1);
-    const [systemPrompt, userPrompt, model, maxTokens] =
-      vi.mocked(completeJson).mock.calls[0]!;
-    expect(systemPrompt).toContain("Do not mix evidence across sources");
-    expect(userPrompt).toContain("Candidate 0:");
-    expect(userPrompt).toContain("https://news.example.com/forecast");
-    expect(userPrompt).toContain("https://metservice.com/confirmed");
-    expect(model).toBe("meta-llama/Llama-3.3-70B-Instruct");
-    expect(maxTokens).toBe(1200);
+    expect(askJev).toHaveBeenCalledTimes(2);
+    const [firstState, questions] = vi.mocked(askJev).mock.calls[0]!;
+    expect(firstState).toMatchObject({
+      watch: {
+        created_at: CREATED_AT,
+        statement:
+          "Auckland records measurable rainfall on Saturday 25 July 2026",
+        non_triggers: ["Forecasts"],
+      },
+      source: { url: "https://news.example.com/forecast" },
+    });
+    expect(Object.keys(questions)).toEqual(["verdict", "post_watch"]);
+
     expect(results).toHaveLength(2);
     expect(results[0]?.verdict).toBe("NOT_TRIGGERED");
     expect(results[1]?.verdict).toBe("TRIGGERED");
-    expect(results[1]?.event_date_claimed).toBe("2026-07-25");
+    expect(results[1]?.confidence).toBe(0.97);
+    expect(results[1]?.event_date_claimed).toBe("2026-07-25T10:00:00+12:00");
+    expect(results[1]?.model).toBe("jev-1");
   });
 
-  it("does not treat a missing batch slot as TRIGGERED", async () => {
-    vi.mocked(completeJson).mockResolvedValue({
-      parsed: {
-        detections: [
-          {
-            index: 1,
-            verdict: "TRIGGERED",
-            confidence: 0.95,
-            reasoning: "only source 1 returned",
-            event_date_claimed: "2026-07-25",
-          },
-        ],
-      },
-      model: "meta-llama/Llama-3.3-70B-Instruct",
-      raw: "{}",
-    });
+  it("rejects when any Jev call fails so unjudged sources are not recorded", async () => {
+    vi.mocked(askJev)
+      .mockResolvedValueOnce(jevAnswer("TRIGGERED", 0.9, 0.9) as never)
+      .mockRejectedValueOnce(new Error("Jev unavailable"));
 
-    const results = await detectEvents(spec(), [
-      candidate("https://news.example.com/a"),
-      candidate("https://metservice.com/b"),
-    ]);
+    await expect(
+      detectEvents(spec(), [
+        candidate("https://metservice.com/a"),
+        candidate("https://news.example.com/b"),
+      ]),
+    ).rejects.toThrow("Jev unavailable");
+  });
 
-    expect(results[0]?.verdict).toBe("AMBIGUOUS");
-    expect(results[0]?.confidence).toBe(0);
-    expect(results[1]?.verdict).toBe("TRIGGERED");
+  it("returns nothing without calling Jev for zero candidates", async () => {
+    expect(await detectEvents(spec(), [])).toEqual([]);
+    expect(askJev).not.toHaveBeenCalled();
   });
 });

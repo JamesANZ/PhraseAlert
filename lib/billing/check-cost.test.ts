@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   DEFAULT_HF_INPUT_USD_PER_MILLION,
   DEFAULT_HF_OUTPUT_USD_PER_MILLION,
+  DEFAULT_JEV_USD_PER_CALL,
   DEFAULT_TAVILY_USD_PER_CREDIT,
   CostMeter,
   estimateCheckCostCents,
@@ -70,6 +71,18 @@ describe("estimateCheckCostCents", () => {
     ).toBe(28);
   });
 
+  it("adds Jev calls at the per-call rate before rounding", () => {
+    expect(
+      estimateCheckCostCents({
+        tavilyCredits: 0,
+        promptTokens: 0,
+        completionTokens: 0,
+        jevCalls: 1000,
+        jevUsdPerCall: DEFAULT_JEV_USD_PER_CALL,
+      }),
+    ).toBe(2);
+  });
+
   it("never returns negative cents", () => {
     expect(
       estimateCheckCostCents({
@@ -95,7 +108,9 @@ describe("CostMeter + ALS", () => {
     const meter = new CostMeter();
     meter.addTavilyCredits(2);
     meter.addHfUsage(100, 20);
+    meter.addJevCall();
     const snap = meter.snapshot();
+    expect(snap.jevCalls).toBe(1);
     meter.addTavilyCredits(9);
     meter.restore(snap);
     expect(meter.snapshot()).toEqual(snap);
