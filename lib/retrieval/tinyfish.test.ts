@@ -61,7 +61,7 @@ describe("tinyfishSearch", () => {
     const body = JSON.parse(String(init.body));
     expect(body).toEqual({
       provider: "tinyfish",
-      endpoint: "/search",
+      endpoint: "/free/search",
       input: {
         queryParams: {
           query: "Auckland rain",
@@ -104,17 +104,19 @@ describe("tinyfishSearch", () => {
   it("polls async Monid runs until completed", async () => {
     fetchMock
       .mockResolvedValueOnce(
-        jsonResponse(
-          { runId: "01HXYZ", status: "RUNNING" },
-          202,
-        ),
+        jsonResponse({ runId: "01HXYZ", status: "RUNNING" }, 202),
       )
       .mockResolvedValueOnce(
         jsonResponse({
           status: "COMPLETED",
           output: {
             results: [
-              { position: 1, title: "t", snippet: "c", url: "https://a.example" },
+              {
+                position: 1,
+                title: "t",
+                snippet: "c",
+                url: "https://a.example",
+              },
             ],
           },
           providerResponse: { httpStatus: 200 },
@@ -176,7 +178,7 @@ describe("tinyfishExtract", () => {
     const body = JSON.parse(String(init.body));
     expect(body).toEqual({
       provider: "tinyfish",
-      endpoint: "/fetch",
+      endpoint: "/free/fetch",
       input: {
         body: {
           urls: ["https://news.example.com/story"],

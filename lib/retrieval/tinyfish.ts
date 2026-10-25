@@ -2,7 +2,8 @@
  * @title TinyFish search + fetch via Monid
  * @notice Free TinyFish Search/Fetch called through Monid POST /v1/run.
  * @dev Normalizes TinyFish payloads to the Tavily-shaped cache contract used
- *      by retrieveCandidates. Search/Fetch are $0 — do not meter Tavily credits.
+ *      by retrieveCandidates. Uses /free/search and /free/fetch ($0 within
+ *      Monid's free quotas) — do not meter Tavily credits.
  * @custom:env MONID_API_KEY
  */
 import { getRetrievalCache, tavilySearchCacheKey } from "./cache";
@@ -17,8 +18,8 @@ import type {
 } from "./tavily";
 
 const MONID_BASE = "https://api.monid.ai";
-const SEARCH_ENDPOINT = "/search";
-const FETCH_ENDPOINT = "/fetch";
+const SEARCH_ENDPOINT = "/free/search";
+const FETCH_ENDPOINT = "/free/fetch";
 const POLL_INTERVAL_MS = 1000;
 const POLL_TIMEOUT_MS = 60_000;
 const TERMINAL_STATUSES = new Set([
@@ -162,10 +163,7 @@ function domainTypeForTopic(
   return topic === "news" ? "news" : "web";
 }
 
-function mapSearchHit(
-  hit: unknown,
-  index: number,
-): TavilySearchResult | null {
+function mapSearchHit(hit: unknown, index: number): TavilySearchResult | null {
   const record = asRecord(hit);
   const url = stringField(record, "url");
   if (!url) return null;
@@ -177,7 +175,12 @@ function mapSearchHit(
     url,
     title: stringField(record, "title") ?? url,
     content: stringField(record, "snippet", "content") ?? "",
-    published_date: stringField(record, "date", "published_date", "publishedAt"),
+    published_date: stringField(
+      record,
+      "date",
+      "published_date",
+      "publishedAt",
+    ),
     score: 1 / position,
   };
 }
