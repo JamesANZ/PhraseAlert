@@ -1,8 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import {
-  getRetrievalProvider,
-  missingRetrievalApiKey,
-} from "./provider";
+import { getRetrievalProvider, missingRetrievalApiKey } from "./provider";
 
 describe("getRetrievalProvider", () => {
   afterEach(() => {

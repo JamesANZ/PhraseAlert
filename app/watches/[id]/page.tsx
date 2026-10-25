@@ -5,6 +5,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ShareAlertButton } from "@/components/ShareAlertButton";
+import { StarAlertControl } from "@/components/StarAlertButton";
 import { WatchFindingsView } from "@/components/WatchFindingsView";
 import { auth } from "@/lib/auth";
 import { getWatchFindings } from "@/lib/checks";
@@ -62,6 +63,7 @@ export default async function WatchDetailPage({
             </p>
           ) : null}
           <div className="app-page-actions">
+            <StarAlertControl watchId={watch.id} starred={watch.starred} />
             <ShareAlertButton
               sharePath={sharePath(token)}
               rawInput={watch.rawInput}

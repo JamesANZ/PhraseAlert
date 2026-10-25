@@ -76,6 +76,53 @@ export function isPublishedAfterWatch(
   return published >= created;
 }
 
+/** @dev Why applyRetrievalFilters removed a URL. */
+export type FilterDropReason = "pre_watch" | "already_seen" | "denylist";
+
+/** @dev One URL removed before detection, with the reason. */
+export interface FilterDrop {
+  url: string;
+  reason: FilterDropReason;
+}
+
+/**
+ * @notice Split candidates into those eligible for detection and those dropped.
+ * @dev Same rules as applyRetrievalFilters. Dropped URLs are capped by the caller.
+ */
+export function partitionRetrievalFilters(
+  candidates: RetrievalCandidate[],
+  watchCreatedAt: string,
+  seenUrls: Set<string> = new Set(),
+  denylistDomains: string[] = [],
+  allowSeenUrls: Set<string> = new Set(),
+): { kept: RetrievalCandidate[]; dropped: FilterDrop[] } {
+  const deny = new Set(denylistDomains.map((d) => d.toLowerCase()));
+  const kept: RetrievalCandidate[] = [];
+  const dropped: FilterDrop[] = [];
+
+  for (const candidate of candidates) {
+    if (!isPublishedAfterWatch(candidate, watchCreatedAt)) {
+      dropped.push({ url: candidate.url, reason: "pre_watch" });
+      continue;
+    }
+
+    const normalized = normalizeUrl(candidate.url);
+    if (seenUrls.has(normalized) && !allowSeenUrls.has(normalized)) {
+      dropped.push({ url: candidate.url, reason: "already_seen" });
+      continue;
+    }
+
+    if (deny.has(candidate.domain.toLowerCase())) {
+      dropped.push({ url: candidate.url, reason: "denylist" });
+      continue;
+    }
+
+    kept.push(candidate);
+  }
+
+  return { kept, dropped };
+}
+
 /**
  * @notice Apply post-watch, dedup, and domain deny filters to a candidate list.
  * @dev Called after Tavily retrieval and before detection. Order preserved from input.
@@ -95,16 +142,11 @@ export function applyRetrievalFilters(
   denylistDomains: string[] = [],
   allowSeenUrls: Set<string> = new Set(),
 ): RetrievalCandidate[] {
-  const deny = new Set(denylistDomains.map((d) => d.toLowerCase()));
-
-  return candidates.filter((candidate) => {
-    if (!isPublishedAfterWatch(candidate, watchCreatedAt)) return false;
-
-    const normalized = normalizeUrl(candidate.url);
-    if (seenUrls.has(normalized) && !allowSeenUrls.has(normalized)) {
-      return false;
-    }
-
-    return !deny.has(candidate.domain.toLowerCase());
-  });
+  return partitionRetrievalFilters(
+    candidates,
+    watchCreatedAt,
+    seenUrls,
+    denylistDomains,
+    allowSeenUrls,
+  ).kept;
 }

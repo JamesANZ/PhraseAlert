@@ -41,7 +41,11 @@ import {
   type EvidenceRecord,
 } from "@/lib/decide";
 import { detectEvents } from "@/lib/detector";
-import { applyRetrievalFilters, normalizeUrl } from "@/lib/filter";
+import { attachClaims } from "@/lib/claim";
+import {
+  partitionRetrievalFilters,
+  normalizeUrl,
+} from "@/lib/filter";
 import { buildFindingsForNotify } from "@/lib/findings";
 import {
   clampRecheckHours,
@@ -54,6 +58,9 @@ import {
 import { sendWatchTriggeredEmail } from "@/lib/notifications/email";
 import { sendWatchTriggeredSms } from "@/lib/notifications/sms";
 import { sendWatchTriggeredWebhook } from "@/lib/notifications/webhook";
+import { primaryVetoesNotify } from "@/lib/retrieval/primary";
+import { getRetrievalProvider } from "@/lib/retrieval/provider";
+import { emptyRetrievalTrace } from "@/lib/retrieval/trace";
 import {
   retrieveByUrls,
   retrieveCandidates,
@@ -68,7 +75,12 @@ import {
   type WatchRow,
 } from "@/lib/watches";
 import { watchHasFindings } from "@/lib/watch-filter";
-import type { NextAction, PlanRuntimeState, RetrievalCandidate } from "@/types";
+import type {
+  CheckTrace,
+  NextAction,
+  PlanRuntimeState,
+  RetrievalCandidate,
+} from "@/types";
 
 /** @dev Cap on candidates judged in the first round, to control latency and inference cost. */
 const MAX_CANDIDATES_TO_EVALUATE = 8;
@@ -116,6 +128,7 @@ interface CheckJudgment {
   followUpRan: boolean;
   nextAction: NextAction | null;
   planState: PlanRuntimeState;
+  checkTrace: CheckTrace;
 }
 
 /**
@@ -186,6 +199,9 @@ async function judgeWatch(watch: WatchRow): Promise<CheckJudgment> {
   const seenUrls = await listEvidenceUrlsForWatch(watch.id);
   const evaluatedThisRun = new Set<string>();
   const evidenceRecords: EvidenceRecord[] = [];
+  const retrievalTrace = emptyRetrievalTrace(getRetrievalProvider());
+  const dropped: CheckTrace["dropped"] = [];
+  let changeGateSkipped = false;
   let sourcesRetrieved = 0;
   let modelUsed: string | null = null;
 
@@ -198,9 +214,14 @@ async function judgeWatch(watch: WatchRow): Promise<CheckJudgment> {
   ): Promise<void> {
     const [searched, revisitedPages] = await Promise.all([
       queries.length > 0
-        ? retrieveCandidates(spec, { queries, retrievedAt: now, mode })
+        ? retrieveCandidates(spec, {
+            queries,
+            retrievedAt: now,
+            mode,
+            trace: retrievalTrace,
+          })
         : Promise.resolve([]),
-      retrieveByUrls(spec, revisitUrls),
+      retrieveByUrls(spec, revisitUrls, retrievalTrace),
     ]);
     sourcesRetrieved += searched.length + revisitedPages.length;
 
@@ -219,13 +240,17 @@ async function judgeWatch(watch: WatchRow): Promise<CheckJudgment> {
       ...searched,
     ];
 
-    const filtered = applyRetrievalFilters(
+    const { kept, dropped: roundDropped } = partitionRetrievalFilters(
       merged,
       watchCreatedAt,
       alreadySeen,
       [],
       allowSeen,
-    ).slice(0, maxCandidates);
+    );
+    for (const drop of roundDropped) {
+      if (dropped.length < 25) dropped.push(drop);
+    }
+    const filtered = kept.slice(0, maxCandidates);
 
     const toJudge: Array<{
       candidate: RetrievalCandidate;
@@ -250,6 +275,7 @@ async function judgeWatch(watch: WatchRow): Promise<CheckJudgment> {
           contentHash,
           now,
         );
+        changeGateSkipped = true;
         continue;
       }
 
@@ -257,6 +283,15 @@ async function judgeWatch(watch: WatchRow): Promise<CheckJudgment> {
     }
 
     if (toJudge.length === 0) return;
+
+    const claimed = await attachClaims(
+      spec,
+      toJudge.map((item) => item.candidate),
+    );
+    for (let i = 0; i < toJudge.length; i++) {
+      const next = claimed[i];
+      if (next) toJudge[i]!.candidate = next;
+    }
 
     const detections = await detectEvents(
       spec,
@@ -375,6 +410,15 @@ async function judgeWatch(watch: WatchRow): Promise<CheckJudgment> {
     followUpRan,
     nextAction,
     planState,
+    checkTrace: {
+      provider: retrievalTrace.provider,
+      queries: retrievalTrace.queries.slice(0, 20),
+      primary_sources: retrievalTrace.primarySources.slice(0, 4),
+      extract_fallbacks: retrievalTrace.extractFallbacks.slice(0, 10),
+      dropped,
+      change_gate_skipped: changeGateSkipped,
+      quiet_reason: nextAction?.reasoning?.slice(0, 500) ?? null,
+    },
   };
 }
 
@@ -444,7 +488,16 @@ async function persistJudgment(
   newState: PlanRuntimeState,
 ): Promise<CheckRunResult> {
   const spec = watch.spec;
-  const { decision, evidenceRecords, now } = judged;
+  let { decision, evidenceRecords, now } = judged;
+  if (decision.should_notify && primaryVetoesNotify(evidenceRecords)) {
+    decision = {
+      ...decision,
+      should_notify: false,
+      needs_corroboration: false,
+      reasoning:
+        "A primary measurement does not meet the watch, so other coverage was not enough to notify.",
+    };
+  }
 
   const checkId = await createCheck({
     watchId: watch.id,
@@ -456,6 +509,7 @@ async function persistJudgment(
     escalated: decision.needs_corroboration,
     decideReasoning: decision.reasoning,
     costCents: currentCheckCostCents(),
+    checkTrace: judged.checkTrace,
   });
 
   await createEvidence(
@@ -469,6 +523,9 @@ async function persistJudgment(
       verdict: e.detection.verdict,
       confidence: e.detection.confidence,
       reasoning: e.detection.reasoning,
+      quote: e.candidate.quote?.slice(0, 500) ?? null,
+      claimedValue: e.candidate.claimed_value ?? null,
+      eventDateClaimed: e.detection.event_date_claimed ?? null,
     })),
   );
 

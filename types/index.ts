@@ -193,6 +193,16 @@ export type DetectionResult = z.infer<typeof DetectionResultSchema>;
  * @notice A web page (or fixture) candidate passed to the detector after retrieval and filtering.
  * @dev `published_at` must be on or after watch creation for the candidate to survive filtering.
  */
+/** @dev Mechanical measurement from a primary source. Veto blocks a web-only notify. */
+export const PrimaryFactSchema = z.object({
+  confirmed: z.boolean(),
+  veto: z.boolean(),
+  event_date: z.string(),
+  quote: z.string(),
+  value: z.string(),
+});
+export type PrimaryFact = z.infer<typeof PrimaryFactSchema>;
+
 export const RetrievalCandidateSchema = z.object({
   url: z.string().url(),
   domain: z.string(),
@@ -200,10 +210,31 @@ export const RetrievalCandidateSchema = z.object({
   snippet: z.string(),
   published_at: z.string().datetime({ offset: true }),
   retrieval_source: z
-    .enum(["fixture", "tavily", "tinyfish", "brave", "rss"])
+    .enum(["fixture", "tavily", "tinyfish", "brave", "rss", "primary"])
     .default("fixture"),
+  /** @dev Passage the detector should judge, copied from the page. */
+  quote: z.string().optional(),
+  /** @dev Figure or outcome named in the quote (price, fee, winner). */
+  claimed_value: z.string().nullable().optional(),
+  /** @dev When the source says the event happened, not when the page was published. */
+  claimed_event_date: z.string().nullable().optional(),
+  primary_fact: PrimaryFactSchema.optional(),
 });
 export type RetrievalCandidate = z.infer<typeof RetrievalCandidateSchema>;
+
+/** @dev Why a check stayed quiet or what retrieval did, stored on the check row. */
+export const CheckTraceSchema = z.object({
+  provider: z.string(),
+  queries: z.array(z.string()),
+  primary_sources: z.array(z.string()),
+  extract_fallbacks: z.array(z.string()),
+  dropped: z
+    .array(z.object({ url: z.string(), reason: z.string() }))
+    .max(25),
+  change_gate_skipped: z.boolean(),
+  quiet_reason: z.string().nullable(),
+});
+export type CheckTrace = z.infer<typeof CheckTraceSchema>;
 
 /** @dev Backdated eval fixture: labeled candidate with optional expected verdict for regression scoring. */
 export const EvalFixtureSchema = z.object({

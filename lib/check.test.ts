@@ -50,6 +50,9 @@ vi.mock("@/lib/retrieval", () => ({
   retrieveCandidates: vi.fn(async () => []),
   retrieveByUrls: vi.fn(async () => []),
 }));
+vi.mock("@/lib/claim", () => ({
+  attachClaims: vi.fn(async (_spec: unknown, candidates: unknown) => candidates),
+}));
 vi.mock("@/lib/watches", () => ({
   updateWatchStatus: vi.fn(async () => null),
   updateWatchPlanState: vi.fn(async () => null),
@@ -136,6 +139,7 @@ function watchRow(specOverrides: Partial<WatchSpec> = {}) {
     lastViewedAt: CREATED_AT,
     shareToken: null,
     searchGroupId: "w_test",
+    starred: false,
   };
 }
 
@@ -561,9 +565,11 @@ describe("runCheckForWatch", () => {
       }),
     );
 
-    expect(vi.mocked(retrieveByUrls)).toHaveBeenCalledWith(expect.anything(), [
-      REVISIT_URL,
-    ]);
+    expect(vi.mocked(retrieveByUrls)).toHaveBeenCalledWith(
+      expect.anything(),
+      [REVISIT_URL],
+      expect.anything(),
+    );
     expect(result.triggered).toBe(true);
     // The re-check consumed budget in the saved state.
     const savedState = vi.mocked(updateWatchPlanState).mock.calls[0]![2];
@@ -683,6 +689,7 @@ describe("runCheckForWatch", () => {
     expect(vi.mocked(retrieveByUrls)).toHaveBeenCalledWith(
       expect.anything(),
       [],
+      expect.anything(),
     );
   });
 

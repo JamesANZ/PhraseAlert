@@ -14,16 +14,15 @@
 import { hashExtractContent } from "@/lib/change-gate";
 import { normalizeUrl } from "@/lib/filter";
 import type { RetrievalCandidate, WatchSpec } from "@/types";
-import {
-  canonicalTopicQuery,
-  resolveSearchQueries,
-} from "./query";
-import {
-  extractPages,
-  getRetrievalProvider,
-  searchWeb,
-} from "./provider";
+import { fetchPageText } from "./http-fetch";
+import { queryPrimarySources } from "./primary";
+import { canonicalTopicQuery, resolveSearchQueries } from "./query";
+import { extractPages, getRetrievalProvider, searchWeb } from "./provider";
+import type { RetrievalTrace } from "./trace";
 import type { TavilySearchResult } from "./tavily";
+
+export type { RetrievalTrace } from "./trace";
+export { emptyRetrievalTrace } from "./trace";
 
 export { runWithRetrievalCache } from "./cache";
 export { getRetrievalProvider, missingRetrievalApiKey } from "./provider";
@@ -238,7 +237,8 @@ function normalizeAuthDomains(spec: WatchSpec): string[] {
     .slice(0, 4);
 }
 
-function isAuthoritativeUrl(url: string, authDomains: string[]): boolean {
+/** @dev Hostname matches an authoritative domain or one of its subdomains. */
+export function isAuthoritativeUrl(url: string, authDomains: string[]): boolean {
   try {
     const host = new URL(url).hostname.toLowerCase().replace(/^www\./, "");
     return authDomains.some((a) => host === a || host.endsWith(`.${a}`));
@@ -286,6 +286,65 @@ export function buildSiteSearchJobs(args: {
   }));
 }
 
+function rememberSiteQueries(
+  jobs: Array<{ query: string }>,
+  trace?: RetrievalTrace,
+): void {
+  for (const job of jobs) trace?.queries.push(job.query);
+}
+
+/**
+ * @notice URLs to extract, authoritative domains first even when the snippet is long.
+ * @dev Baseline otherwise skips extract once a snippet is already usable.
+ */
+export function selectExtractUrls(
+  ranked: Array<{ url: string; content?: string | null }>,
+  options: {
+    skipExtractWhenRich: boolean;
+    authDomains: string[];
+    maxUrls: number;
+  },
+): string[] {
+  const auth: string[] = [];
+  const rest: string[] = [];
+  for (const result of ranked) {
+    if (isAuthoritativeUrl(result.url, options.authDomains)) {
+      auth.push(result.url);
+      continue;
+    }
+    const rich = (result.content?.trim().length ?? 0) >= MIN_SNIPPET_SKIP_EXTRACT;
+    if (!options.skipExtractWhenRich || !rich) rest.push(result.url);
+  }
+
+  const urls: string[] = [];
+  for (const url of [...auth, ...rest]) {
+    if (urls.length >= options.maxUrls) break;
+    if (!urls.includes(url)) urls.push(url);
+  }
+  return urls;
+}
+
+/**
+ * @notice Prefer a primary-source row when the same URL also came back from search.
+ */
+export function mergePrimaryCandidates(
+  primary: RetrievalCandidate[],
+  searched: RetrievalCandidate[],
+): RetrievalCandidate[] {
+  const byUrl = new Map<string, RetrievalCandidate>();
+  for (const candidate of searched) {
+    byUrl.set(normalizeUrl(candidate.url), candidate);
+  }
+  for (const candidate of primary) {
+    byUrl.set(normalizeUrl(candidate.url), candidate);
+  }
+  return [...byUrl.values()].sort((a, b) => {
+    const aPrimary = a.retrieval_source === "primary" ? 0 : 1;
+    const bPrimary = b.retrieval_source === "primary" ? 0 : 1;
+    return aPrimary - bPrimary;
+  });
+}
+
 /**
  * @notice Retrieve web candidates for a watch using its compiled search_queries
  *         (or an explicit query list from the monitoring plan's current round).
@@ -296,6 +355,7 @@ export function buildSiteSearchJobs(args: {
  * @param options.retrievedAt Used as published_at when Tavily omits a date.
  * @param options.queries Bounded query list for this round; defaults to spec.search_queries.
  * @param options.mode "baseline" (cheap quiet check) or "deep" (dig-deeper / follow-up).
+ * @param options.trace Filled with queries, primary sources, and HTTP extract fallbacks.
  * @return Deduplicated candidates ready for applyRetrievalFilters.
  */
 export async function retrieveCandidates(
@@ -304,6 +364,7 @@ export async function retrieveCandidates(
     retrievedAt?: string;
     queries?: string[];
     mode?: RetrievalMode;
+    trace?: RetrievalTrace;
   } = {},
 ): Promise<RetrievalCandidate[]> {
   const retrievedAt = options.retrievedAt ?? new Date().toISOString();
@@ -314,12 +375,18 @@ export async function retrieveCandidates(
       ? options.queries
       : spec.search_queries;
   const queries = resolveSearchQueries(spec, requested, mode);
+  if (options.trace) {
+    options.trace.provider = getRetrievalProvider();
+  }
 
   // Do not pass Tavily start_date — it drops undated confirmation pages entirely.
   const openJobs = buildOpenSearchJobs(queries, mode);
   const authDomains = normalizeAuthDomains(spec);
+  for (const job of openJobs) options.trace?.queries.push(job.query);
 
-  const openBatches = await mapPool(
+  const [primaryCandidates, openBatches] = await Promise.all([
+    queryPrimarySources(spec, retrievedAt, options.trace),
+    mapPool(
     openJobs,
     SEARCH_CONCURRENCY,
     async ({ query, topic }) => {
@@ -336,8 +403,8 @@ export async function retrieveCandidates(
             : undefined,
       });
       return response.results ?? [];
-    },
-  );
+    }),
+  ]);
 
   const openResults = openBatches.flat();
   const seed =
@@ -350,6 +417,7 @@ export async function retrieveCandidates(
     authDomains,
     openResults,
   });
+  rememberSiteQueries(siteJobs, options.trace);
 
   const siteBatches =
     siteJobs.length > 0
@@ -410,15 +478,11 @@ export async function retrieveCandidates(
   });
   const uniqueResults = diversifyResultsByDomain(rankedResults);
 
-  const extractCandidates = uniqueResults.slice(0, MAX_EXTRACT_URLS);
-  const extractUrls = policy.skipExtractWhenRich
-    ? extractCandidates
-        .filter(
-          (r) =>
-            !(r.content && r.content.trim().length >= MIN_SNIPPET_SKIP_EXTRACT),
-        )
-        .map((r) => r.url)
-    : extractCandidates.map((r) => r.url);
+  const extractUrls = selectExtractUrls(uniqueResults, {
+    skipExtractWhenRich: policy.skipExtractWhenRich,
+    authDomains,
+    maxUrls: MAX_EXTRACT_URLS,
+  });
 
   const extractedByUrl = new Map<string, string>();
   if (extractUrls.length > 0) {
@@ -436,6 +500,7 @@ export async function retrieveCandidates(
     } catch {
       // Search snippets alone are enough to continue judging.
     }
+    await fillMissingExtracts(extractUrls, extractedByUrl, options.trace);
   }
 
   const candidates: RetrievalCandidate[] = [];
@@ -463,7 +528,27 @@ export async function retrieveCandidates(
       retrieval_source: getRetrievalProvider(),
     });
   }
-  return candidates;
+  return mergePrimaryCandidates(primaryCandidates, candidates);
+}
+
+/** @dev Fetch pages the provider extract left empty. Failures stay on the search snippet. */
+async function fillMissingExtracts(
+  urls: string[],
+  extractedByUrl: Map<string, string>,
+  trace?: RetrievalTrace,
+): Promise<void> {
+  const missing = urls.filter((url) => !extractedByUrl.has(normalizeUrl(url)));
+  if (missing.length === 0) return;
+
+  const fetched = await mapPool(missing, SEARCH_CONCURRENCY, async (url) => ({
+    url,
+    text: await fetchPageText(url),
+  }));
+  for (const item of fetched) {
+    if (!item.text) continue;
+    extractedByUrl.set(normalizeUrl(item.url), item.text);
+    trace?.extractFallbacks.push(item.url);
+  }
 }
 
 /**
@@ -490,35 +575,44 @@ export interface RetrievedPage {
 export async function retrieveByUrls(
   spec: WatchSpec,
   urls: string[],
+  trace?: RetrievalTrace,
 ): Promise<RetrievedPage[]> {
   if (urls.length === 0) return [];
 
+  const extractedByUrl = new Map<string, string>();
   try {
     const extracted = await extractPages(urls, {
       query: spec.clarified_statement,
       chunksPerSource: 3,
       extractDepth: "basic",
     });
-
-    const fetchedAt = new Date().toISOString();
-    const pages: RetrievedPage[] = [];
     for (const item of extracted.results ?? []) {
-      if (!item.url || !item.raw_content) continue;
-      pages.push({
-        candidate: {
-          url: item.url,
-          domain: domainFromUrl(item.url),
-          title: item.url,
-          snippet: truncateSnippet(item.raw_content),
-          published_at: fetchedAt,
-          retrieval_source: getRetrievalProvider(),
-        },
-        contentHash: hashExtractContent(item.raw_content),
-      });
+      if (item.url && item.raw_content) {
+        extractedByUrl.set(normalizeUrl(item.url), item.raw_content);
+      }
     }
-    return pages;
   } catch {
-    // A failed re-fetch should not fail the whole check.
-    return [];
+    // Provider extract failed; HTTP fallback below still runs.
   }
+
+  await fillMissingExtracts(urls, extractedByUrl, trace);
+
+  const fetchedAt = new Date().toISOString();
+  const pages: RetrievedPage[] = [];
+  for (const url of urls) {
+    const raw = extractedByUrl.get(normalizeUrl(url));
+    if (!raw) continue;
+    pages.push({
+      candidate: {
+        url,
+        domain: domainFromUrl(url),
+        title: url,
+        snippet: truncateSnippet(raw),
+        published_at: fetchedAt,
+        retrieval_source: getRetrievalProvider(),
+      },
+      contentHash: hashExtractContent(raw),
+    });
+  }
+  return pages;
 }

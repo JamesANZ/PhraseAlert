@@ -36,9 +36,7 @@ export function CopySharedAlertButton({
         upgradeUrl?: string;
       };
       if (res.status === 401) {
-        router.push(
-          `/login?callbackUrl=${encodeURIComponent(`/a/${token}`)}`,
-        );
+        router.push(`/login?callbackUrl=${encodeURIComponent(`/a/${token}`)}`);
         return;
       }
       if (!res.ok) {

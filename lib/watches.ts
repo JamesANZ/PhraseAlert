@@ -29,6 +29,7 @@ export interface WatchRow {
   lastViewedAt: string | null;
   shareToken: string | null;
   searchGroupId: string;
+  starred: boolean;
 }
 
 /** @dev Maps Drizzle row to WatchRow. */
@@ -45,6 +46,7 @@ function mapWatch(row: typeof watches.$inferSelect): WatchRow {
     lastViewedAt: row.lastViewedAt ?? null,
     shareToken: row.shareToken ?? null,
     searchGroupId: row.searchGroupId || row.id,
+    starred: row.starred,
   };
 }
 
@@ -213,6 +215,7 @@ export async function createWatch(
     lastViewedAt: spec.created_at,
     shareToken: generateShareToken(),
     searchGroupId: spec.id,
+    starred: false,
   });
 
   const created = await getWatch(spec.id, ownerId);
@@ -342,6 +345,7 @@ export async function copySharedWatch(
       lastViewedAt: now,
       shareToken: generateShareToken(),
       searchGroupId: groupId,
+      starred: false,
     });
   } catch (err) {
     const raced = await getUserWatchInSearchGroup(userId, groupId);
@@ -397,6 +401,26 @@ export async function updateWatchStatus(
           ? new Date().toISOString()
           : existing.triggeredAt,
     })
+    .where(and(eq(watches.id, id), eq(watches.userId, userId)));
+
+  return getWatch(id, userId);
+}
+
+/**
+ * @notice Mark or clear the owner's star on a watch.
+ * @return Updated WatchRow or null if not found.
+ */
+export async function setWatchStarred(
+  id: string,
+  userId: string,
+  starred: boolean,
+): Promise<WatchRow | null> {
+  const existing = await getWatch(id, userId);
+  if (!existing) return null;
+
+  await db
+    .update(watches)
+    .set({ starred })
     .where(and(eq(watches.id, id), eq(watches.userId, userId)));
 
   return getWatch(id, userId);

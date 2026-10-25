@@ -41,6 +41,7 @@ const DETECT_QUESTIONS = {
 };
 
 function detectionState(spec: WatchSpec, candidate: RetrievalCandidate) {
+  const passage = candidate.quote?.trim() || candidate.snippet;
   return {
     watch: {
       created_at: spec.created_at,
@@ -52,7 +53,9 @@ function detectionState(spec: WatchSpec, candidate: RetrievalCandidate) {
       domain: candidate.domain,
       published_at: candidate.published_at,
       title: candidate.title,
-      snippet: candidate.snippet,
+      snippet: passage,
+      claimed_value: candidate.claimed_value ?? null,
+      claimed_event_date: candidate.claimed_event_date ?? null,
       url: candidate.url,
     },
   };
@@ -64,10 +67,9 @@ function percent(p: number): string {
 
 /**
  * @notice Map Jev answers onto the DetectionResult the decide layer expects.
- * @dev Exported for unit tests. Confidence is Jev's probability for the chosen verdict.
- *      Jev does not extract dates, so a TRIGGERED source that Jev places on/after watch
- *      creation is dated by its published_at (retrieval filters already keep that post-watch);
- *      otherwise event_date_claimed is null and decide will not notify on it.
+ * @dev An extracted event date wins over published_at, including when it is
+ *      older than the article. That stops a recap from notifying. With no
+ *      extracted date, a post-watch TRIGGERED source is dated by published_at.
  */
 export function detectionFromJev(
   candidate: RetrievalCandidate,
@@ -79,11 +81,14 @@ export function detectionFromJev(
 ): DetectionResult {
   const { verdict, probabilities, postWatch } = answers;
   const confidence = probabilities[verdict];
+  const claimedDate = candidate.claimed_event_date?.trim() || null;
   const postWatchConfirmed =
     verdict === "TRIGGERED" && postWatch >= POST_WATCH_MIN_PROBABILITY;
 
   let reasoning: string;
-  if (verdict === "TRIGGERED") {
+  if (verdict === "TRIGGERED" && claimedDate) {
+    reasoning = `Confirms the watched event occurred (${percent(confidence)} likely). The source dates the event ${claimedDate.slice(0, 10)}.`;
+  } else if (verdict === "TRIGGERED") {
     reasoning = postWatchConfirmed
       ? `Confirms the watched event occurred (${percent(confidence)} likely), on or after the watch started.`
       : `Confirms the watched event occurred (${percent(confidence)} likely), but not clearly on or after the watch started (${percent(postWatch)}).`;
@@ -97,7 +102,39 @@ export function detectionFromJev(
     verdict,
     confidence,
     reasoning,
-    event_date_claimed: postWatchConfirmed ? candidate.published_at : null,
+    event_date_claimed:
+      verdict === "TRIGGERED"
+        ? claimedDate || (postWatchConfirmed ? candidate.published_at : null)
+        : null,
+  };
+}
+
+/**
+ * @notice Deterministic verdict for a primary-source measurement.
+ * @dev Skips Jev. A confirmed fact still has to clear the post-watch date lock.
+ */
+export function detectionFromPrimary(
+  candidate: RetrievalCandidate,
+): DetectionResult & { model: string } {
+  const fact = candidate.primary_fact;
+  if (!fact) {
+    throw new Error("detectionFromPrimary requires primary_fact");
+  }
+  if (fact.confirmed) {
+    return {
+      verdict: "TRIGGERED",
+      confidence: 0.99,
+      reasoning: `Primary source reports ${fact.value}.`,
+      event_date_claimed: fact.event_date,
+      model: "primary",
+    };
+  }
+  return {
+    verdict: "NOT_TRIGGERED",
+    confidence: 0.99,
+    reasoning: `Primary source reports ${fact.value}, which does not meet the watch.`,
+    event_date_claimed: null,
+    model: "primary",
   };
 }
 
@@ -134,5 +171,11 @@ export async function detectEvents(
   spec: WatchSpec,
   candidates: RetrievalCandidate[],
 ): Promise<Array<DetectionResult & { model: string }>> {
-  return Promise.all(candidates.map((c) => detectEvent(spec, c)));
+  return Promise.all(
+    candidates.map((candidate) =>
+      candidate.primary_fact
+        ? detectionFromPrimary(candidate)
+        : detectEvent(spec, candidate),
+    ),
+  );
 }

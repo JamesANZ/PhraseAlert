@@ -4,6 +4,7 @@ import {
   applyRetrievalFilters,
   isPublishedAfterWatch,
   normalizeUrl,
+  partitionRetrievalFilters,
 } from "./filter";
 
 const WATCH_CREATED_AT = "2023-01-01T00:00:00-05:00";
@@ -200,5 +201,16 @@ describe("applyRetrievalFilters", () => {
     );
     expect(filtered).toHaveLength(1);
     expect(filtered[0].domain).toBe("apnews.com");
+  });
+
+  it("records why a pre-watch URL was dropped", () => {
+    const { kept, dropped } = partitionRetrievalFilters(
+      [preWatch, postWatch],
+      WATCH_CREATED_AT,
+    );
+    expect(kept).toHaveLength(1);
+    expect(dropped).toEqual([
+      { url: preWatch.url, reason: "pre_watch" },
+    ]);
   });
 });

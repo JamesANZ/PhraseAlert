@@ -144,7 +144,10 @@ describe("runWithRetrievalCache", () => {
 
     await runWithRetrievalCache(
       async () => {
-        const result = await getRetrievalCache()!.loadSearch("k", async () => fresh);
+        const result = await getRetrievalCache()!.loadSearch(
+          "k",
+          async () => fresh,
+        );
         expect(result).toEqual(fresh);
         expect(written).toEqual([fresh]);
       },
@@ -173,7 +176,11 @@ describe("runWithRetrievalCache", () => {
           let loads = 0;
           await getRetrievalCache()!.loadSearch("k", async () => {
             loads += 1;
-            return { results: [{ url: "https://live.example", title: "t", content: "c" }] };
+            return {
+              results: [
+                { url: "https://live.example", title: "t", content: "c" },
+              ],
+            };
           });
           expect(loads).toBe(1);
           expect(gets).toBe(0);

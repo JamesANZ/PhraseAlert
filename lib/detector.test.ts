@@ -166,4 +166,53 @@ describe("detectEvents", () => {
     expect(await detectEvents(spec(), [])).toEqual([]);
     expect(askJev).not.toHaveBeenCalled();
   });
+
+  it("judges the quoted passage and skips Jev for a primary measurement", async () => {
+    vi.mocked(askJev).mockResolvedValueOnce(
+      jevAnswer("NOT_TRIGGERED", 0.9, 0.1) as never,
+    );
+
+    const results = await detectEvents(spec(), [
+      candidate("https://news.example.com/story", {
+        quote: "Auckland recorded 12 mm on 25 July 2026.",
+        claimed_event_date: "2024-07-25T00:00:00.000Z",
+      }),
+      candidate("https://www.coingecko.com/en/coins/bitcoin", {
+        retrieval_source: "primary",
+        primary_fact: {
+          confirmed: false,
+          veto: true,
+          event_date: "2026-07-25T10:00:00.000Z",
+          quote: "Bitcoin is $90,000, which is not above $100,000.",
+          value: "Bitcoin $90,000",
+        },
+      }),
+    ]);
+
+    expect(askJev).toHaveBeenCalledTimes(1);
+    const state = vi.mocked(askJev).mock.calls[0]![0] as {
+      source: { snippet: string };
+    };
+    expect(state.source.snippet).toBe(
+      "Auckland recorded 12 mm on 25 July 2026.",
+    );
+    expect(results[0]?.event_date_claimed).toBeNull();
+    expect(results[1]?.verdict).toBe("NOT_TRIGGERED");
+    expect(results[1]?.model).toBe("primary");
+  });
+});
+
+describe("extracted event dates", () => {
+  it("keeps a recap's older event date even when Jev says the article is post-watch", () => {
+    const source = candidate("https://abc.net.au/guide", {
+      published_at: "2026-07-25T10:00:00+12:00",
+      claimed_event_date: "2024-07-01T00:00:00.000Z",
+    });
+    const result = detectionFromJev(source, {
+      verdict: "TRIGGERED",
+      probabilities: { TRIGGERED: 0.96, NOT_TRIGGERED: 0.02, AMBIGUOUS: 0.02 },
+      postWatch: 0.95,
+    });
+    expect(result.event_date_claimed).toBe("2024-07-01T00:00:00.000Z");
+  });
 });

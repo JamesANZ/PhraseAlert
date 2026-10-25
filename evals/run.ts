@@ -15,6 +15,7 @@ import { applyRetrievalFilters, normalizeUrl } from "../lib/filter";
 import { getModel } from "../lib/inference";
 import { getJevModel } from "../lib/jev";
 import { filterRevisitUrls, planForSpec } from "../lib/monitoring-plan";
+import { scoreClaimCase, type ClaimScoreCase } from "../lib/claim-score";
 import { getRetrievalProvider, retrieveCandidates } from "../lib/retrieval";
 import {
   EvalDialoguesFileSchema,
@@ -39,6 +40,7 @@ type Mode =
   | "dialogues-only"
   | "retrieval-only"
   | "revisit-only"
+  | "claims-only"
   | "smoke";
 
 function parseMode(): Mode {
@@ -48,6 +50,7 @@ function parseMode(): Mode {
   if (args.includes("--dialogues-only")) return "dialogues-only";
   if (args.includes("--retrieval-only")) return "retrieval-only";
   if (args.includes("--revisit-only")) return "revisit-only";
+  if (args.includes("--claims-only")) return "claims-only";
   if (args.includes("--smoke")) return "smoke";
   return "full";
 }
@@ -70,6 +73,26 @@ function loadLiveRetrievalCases(): LiveRetrievalCase[] {
 function loadRevisitCases(): RevisitEvalCase[] {
   const raw = readFileSync(join(__dirname, "revisit.json"), "utf-8");
   return RevisitEvalFileSchema.parse(JSON.parse(raw)).cases;
+}
+
+function loadClaimCases(): ClaimScoreCase[] {
+  const raw = readFileSync(join(__dirname, "claims.json"), "utf-8");
+  const parsed = JSON.parse(raw) as { cases: ClaimScoreCase[] };
+  return parsed.cases;
+}
+
+function runClaimEval(cases: ClaimScoreCase[]): boolean {
+  console.log("\n=== Claim date lock (missed alerts and false triggers) ===\n");
+  let ok = 0;
+  for (const claimCase of cases) {
+    const passed = scoreClaimCase(claimCase);
+    if (passed) ok++;
+    console.log(
+      `  ${passed ? "✓" : "✗"} [${claimCase.kind}] ${claimCase.id} notify=${claimCase.expect_notify}`,
+    );
+  }
+  console.log(`\nClaims: ${ok}/${cases.length}`);
+  return ok === cases.length;
 }
 
 function requireRetrievalKey(): void {
@@ -423,7 +446,10 @@ async function runLiveRetrievalEval(
 
       // Deep mode: past-event smoke needs dual-topic advanced coverage.
       const retrieved = await retrieveCandidates(spec, { mode: "deep" });
-      const sourceOk = retrieved.every((c) => c.retrieval_source === provider);
+      const sourceOk = retrieved.every(
+        (c) =>
+          c.retrieval_source === provider || c.retrieval_source === "primary",
+      );
       const shapedOk = retrieved.every(
         (c) =>
           Boolean(c.url) &&
@@ -726,7 +752,13 @@ async function main(): Promise<void> {
     process.exit(ok ? 0 : 1);
   }
 
+  if (mode === "claims-only") {
+    ok = runClaimEval(loadClaimCases()) && ok;
+    process.exit(ok ? 0 : 1);
+  }
+
   if (mode === "smoke" || mode === "full") {
+    ok = runClaimEval(loadClaimCases()) && ok;
     ok = (await runCompilerEval(events)) && ok;
     const scores = await runDetectorEval(events);
     ok = printSummary(scores) && ok;

@@ -105,11 +105,13 @@ async function ensureSchema(): Promise<void> {
         created_at TEXT NOT NULL,
         triggered_at TEXT,
         last_activity_at TEXT,
-        last_viewed_at TEXT
+        last_viewed_at TEXT,
+        starred BOOLEAN NOT NULL DEFAULT FALSE
       )
     `,
     sql`ALTER TABLE watches ADD COLUMN IF NOT EXISTS last_activity_at TEXT`,
     sql`ALTER TABLE watches ADD COLUMN IF NOT EXISTS last_viewed_at TEXT`,
+    sql`ALTER TABLE watches ADD COLUMN IF NOT EXISTS starred BOOLEAN NOT NULL DEFAULT FALSE`,
     sql`ALTER TABLE watches ADD COLUMN IF NOT EXISTS share_token TEXT`,
     sql`CREATE UNIQUE INDEX IF NOT EXISTS watches_share_token_unique ON watches (share_token)`,
     sql`ALTER TABLE watches ADD COLUMN IF NOT EXISTS search_group_id TEXT`,
@@ -129,7 +131,8 @@ async function ensureSchema(): Promise<void> {
         escalated BOOLEAN NOT NULL DEFAULT FALSE,
         cost_cents INTEGER NOT NULL DEFAULT 0,
         decide_reasoning TEXT,
-        findings_summary TEXT
+        findings_summary TEXT,
+        check_trace JSONB
       )
     `,
     sql`
@@ -143,11 +146,18 @@ async function ensureSchema(): Promise<void> {
         snippet TEXT,
         verdict TEXT,
         confidence INTEGER,
-        reasoning TEXT
+        reasoning TEXT,
+        quote TEXT,
+        claimed_value TEXT,
+        event_date_claimed TEXT
       )
     `,
     sql`ALTER TABLE checks ADD COLUMN IF NOT EXISTS decide_reasoning TEXT`,
     sql`ALTER TABLE checks ADD COLUMN IF NOT EXISTS findings_summary TEXT`,
+    sql`ALTER TABLE checks ADD COLUMN IF NOT EXISTS check_trace JSONB`,
+    sql`ALTER TABLE evidence ADD COLUMN IF NOT EXISTS quote TEXT`,
+    sql`ALTER TABLE evidence ADD COLUMN IF NOT EXISTS claimed_value TEXT`,
+    sql`ALTER TABLE evidence ADD COLUMN IF NOT EXISTS event_date_claimed TEXT`,
     sql`ALTER TABLE evidence ADD COLUMN IF NOT EXISTS title TEXT`,
     sql`ALTER TABLE evidence ADD COLUMN IF NOT EXISTS confidence INTEGER`,
     // Existing DBs may lack ON DELETE CASCADE; recreate FKs so watch deletes work.

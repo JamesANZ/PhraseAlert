@@ -128,5 +128,6 @@ describe("watch status filters", () => {
     expect(watchFilterLabel("inactive")).toBe("Inactive");
     expect(watchFilterLabel("findings")).toBe("Findings");
     expect(watchFilterLabel("triggered")).toBe("Triggered");
+    expect(watchFilterLabel("starred")).toBe("Starred");
   });
 });

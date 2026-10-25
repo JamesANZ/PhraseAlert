@@ -40,6 +40,20 @@ export function sortWatchesByRecency<T extends WatchUnreadFields>(
   );
 }
 
+/**
+ * @notice Starred alerts first, then newest activity.
+ * @dev Stars mark the alerts the owner is more keen on, inside each dashboard group.
+ */
+export function sortWatchesForDashboard<
+  T extends WatchUnreadFields & { starred?: boolean },
+>(watches: T[]): T[] {
+  return [...watches].sort((a, b) => {
+    const star = Number(Boolean(b.starred)) - Number(Boolean(a.starred));
+    if (star !== 0) return star;
+    return watchRecencyKey(b).localeCompare(watchRecencyKey(a));
+  });
+}
+
 export interface WatchDashboardGroup<T> {
   category: string;
   watches: T[];
@@ -50,12 +64,12 @@ export interface WatchDashboardGroup<T> {
  * @notice Pin unread watches to a New findings group, then keep the rest in category groups.
  */
 export function groupWatchesForDashboard<
-  T extends WatchUnreadFields & { category?: string | null },
+  T extends WatchUnreadFields & { category?: string | null; starred?: boolean },
 >(
   watches: T[],
   groupByCategory: (items: T[]) => { category: string; watches: T[] }[],
 ): WatchDashboardGroup<T>[] {
-  const unread = sortWatchesByRecency(watches.filter(isWatchUnread));
+  const unread = sortWatchesForDashboard(watches.filter(isWatchUnread));
   const rest = watches.filter((watch) => !isWatchUnread(watch));
   const groups: WatchDashboardGroup<T>[] = [];
 
@@ -70,7 +84,7 @@ export function groupWatchesForDashboard<
   for (const group of groupByCategory(rest)) {
     groups.push({
       category: group.category,
-      watches: sortWatchesByRecency(group.watches),
+      watches: sortWatchesForDashboard(group.watches),
       unread: false,
     });
   }

@@ -37,9 +37,7 @@ function examplesForInput(wrap: HTMLElement): string[] {
       ? Math.max(0, ghost.clientWidth - 12)
       : Math.max(0, wrap.clientWidth - GHOST_PAD);
   if (maxWidth === 0) return pool;
-  return heroExamplesThatFit(pool, maxWidth, (text) =>
-    measureText(wrap, text),
-  );
+  return heroExamplesThatFit(pool, maxWidth, (text) => measureText(wrap, text));
 }
 
 function sameExamples(a: string[], b: string[]): boolean {

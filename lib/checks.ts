@@ -14,6 +14,7 @@ import {
   type WatchFindings,
 } from "@/lib/findings";
 import type { WatchRow } from "@/lib/watches";
+import type { CheckTrace } from "@/types";
 import { and, desc, eq, inArray } from "drizzle-orm";
 
 /** @dev Input for inserting one check row after decide completes. */
@@ -28,6 +29,7 @@ export interface CreateCheckInput {
   decideReasoning?: string | null;
   findingsSummary?: string | null;
   costCents?: number;
+  checkTrace?: CheckTrace | null;
 }
 
 /** @dev One evidence row linked to a check (one evaluated URL). */
@@ -40,6 +42,9 @@ export interface CreateEvidenceInput {
   verdict: string | null;
   confidence?: number | null;
   reasoning: string | null;
+  quote?: string | null;
+  claimedValue?: string | null;
+  eventDateClaimed?: string | null;
 }
 
 /**
@@ -68,6 +73,7 @@ export async function createCheck(input: CreateCheckInput): Promise<string> {
     costCents: input.costCents ?? 0,
     decideReasoning: input.decideReasoning ?? null,
     findingsSummary: input.findingsSummary ?? null,
+    checkTrace: input.checkTrace ?? null,
   });
 
   return id;
@@ -122,6 +128,9 @@ export async function createEvidence(
           ? null
           : Math.round(Math.min(1, Math.max(0, row.confidence)) * 100),
       reasoning: row.reasoning,
+      quote: row.quote ?? null,
+      claimedValue: row.claimedValue ?? null,
+      eventDateClaimed: row.eventDateClaimed ?? null,
     })),
   );
 }
@@ -188,6 +197,7 @@ export async function copyChecksToWatch(
       costCents: check.costCents,
       decideReasoning: check.decideReasoning,
       findingsSummary: check.findingsSummary,
+      checkTrace: check.checkTrace,
     });
 
     const evidenceRows = await db
@@ -208,6 +218,9 @@ export async function copyChecksToWatch(
         verdict: row.verdict,
         confidence: row.confidence,
         reasoning: row.reasoning,
+        quote: row.quote,
+        claimedValue: row.claimedValue,
+        eventDateClaimed: row.eventDateClaimed,
       })),
     );
   }
@@ -222,6 +235,9 @@ function mapEvidenceRow(row: typeof evidence.$inferSelect): FindingsSource {
     confidence: row.confidence == null ? null : row.confidence / 100,
     reasoning: cleanDisplayText(row.reasoning ?? ""),
     publishedAt: row.publishedAt,
+    quote: row.quote ? cleanDisplayText(row.quote) : null,
+    claimedValue: row.claimedValue ? cleanDisplayText(row.claimedValue) : null,
+    eventDate: row.eventDateClaimed,
   };
 }
 

@@ -5,6 +5,7 @@ import {
   isWatchUnread,
   NEW_FINDINGS_GROUP,
   sortWatchesByRecency,
+  sortWatchesForDashboard,
 } from "./watch-unread";
 
 describe("isWatchUnread", () => {
@@ -69,6 +70,26 @@ describe("sortWatchesByRecency", () => {
       },
     ]);
     expect(sorted.map((watch) => watch.id)).toEqual(["new", "mid", "old"]);
+  });
+});
+
+describe("sortWatchesForDashboard", () => {
+  it("puts starred alerts ahead of newer unstarred ones", () => {
+    const sorted = sortWatchesForDashboard([
+      {
+        id: "new",
+        createdAt: "2026-08-03T00:00:00.000Z",
+        lastActivityAt: "2026-08-20T00:00:00.000Z",
+        starred: false,
+      },
+      {
+        id: "starred-old",
+        createdAt: "2026-08-01T00:00:00.000Z",
+        lastActivityAt: null,
+        starred: true,
+      },
+    ]);
+    expect(sorted.map((watch) => watch.id)).toEqual(["starred-old", "new"]);
   });
 });
 

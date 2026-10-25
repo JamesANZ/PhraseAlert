@@ -1258,6 +1258,37 @@ textarea:focus-visible {
   box-shadow: inset 3px 0 0 var(--brass);
 }
 
+.alert-star-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: rgba(165, 180, 209, 0.72);
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+
+.alert-star-btn:hover:not(:disabled) {
+  color: var(--brass-bright);
+  border-color: rgba(129, 151, 255, 0.48);
+}
+
+.alert-star-btn.is-starred {
+  color: var(--brass-bright);
+  background: var(--brass-dim);
+  border-color: rgba(129, 151, 255, 0.48);
+}
+
+.alert-star-btn:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+
 .alert-row.is-unread:hover {
   background: rgba(129, 151, 255, 0.11);
 }
@@ -1762,6 +1793,15 @@ textarea:focus-visible {
   color: rgba(165, 180, 209, 0.8);
   font-family:
     var(--font-ibm-plex-mono), "IBM Plex Mono", "SF Mono", Consolas, monospace;
+}
+
+.findings-source-quote {
+  margin: 8px 0 0;
+  padding: 0 0 0 12px;
+  border-left: 2px solid var(--brass);
+  font-size: 0.86rem;
+  color: var(--text);
+  line-height: 1.55;
 }
 
 .findings-source-snippet {

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   cleanDisplayText,
   fallbackFindingsSummary,
+  formatFindingsEmailText,
   isUsefulSnippet,
   pickFindingsCheck,
   softTruncate,
@@ -73,5 +74,39 @@ describe("fallbackFindingsSummary", () => {
     expect(fallbackFindingsSummary("No triggered evidence.", [])).toBe(
       "No triggered evidence.",
     );
+  });
+
+  it("quotes the passage, the claimed value, and the event date in the email", () => {
+    const text = formatFindingsEmailText(
+      {
+        watchId: "w",
+        checkId: "c",
+        rawInput: "Tell me if partner visa fees increase",
+        clarified: "Partner visa fees increase",
+        decideReasoning: "Authoritative source.",
+        summary: "Home Affairs confirmed the increase.",
+        confidence: 0.9,
+        triggeredAt: "2026-07-02T00:00:00.000Z",
+        sources: [
+          {
+            url: "https://immi.homeaffairs.gov.au/fees",
+            domain: "homeaffairs.gov.au",
+            title: "Visa pricing",
+            snippet: "Navigation and a much longer page body that should not replace the quote.",
+            quote:
+              "From 1 July 2026 the partner visa application charge increases for new applications.",
+            claimedValue: "partner visa application charge increases",
+            eventDate: "2026-07-01T00:00:00.000Z",
+            confidence: 0.9,
+            reasoning: "Official page states the increase.",
+            publishedAt: "2026-07-02T00:00:00.000Z",
+          },
+        ],
+      },
+      "https://phrasealert.com/watches/w",
+    );
+    expect(text).toContain("From 1 July 2026 the partner visa application charge increases");
+    expect(text).toContain("Claimed: partner visa application charge increases");
+    expect(text).toContain("Event date: 2026-07-01");
   });
 });

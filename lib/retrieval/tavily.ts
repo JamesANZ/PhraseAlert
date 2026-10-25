@@ -210,7 +210,9 @@ export async function tavilyExtract(
 
   const results: TavilyExtractResult[] = [];
   for (const url of uniqueUrls) {
-    const hit = await cache.peekExtract(cache.extractKey(url, extractDepth, "tavily"));
+    const hit = await cache.peekExtract(
+      cache.extractKey(url, extractDepth, "tavily"),
+    );
     if (hit) results.push(hit);
   }
   return { results };

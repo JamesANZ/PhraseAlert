@@ -18,7 +18,11 @@ describe("heroExamplesThatFit", () => {
 
   it("falls back to the shortest phrase when nothing fits", () => {
     expect(
-      heroExamplesThatFit(["longer one", "tiny"], 1, (text) => text.length * 10),
+      heroExamplesThatFit(
+        ["longer one", "tiny"],
+        1,
+        (text) => text.length * 10,
+      ),
     ).toEqual(["tiny"]);
   });
 });

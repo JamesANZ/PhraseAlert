@@ -16,6 +16,7 @@
     "eval:dialogues": "tsx evals/run.ts --dialogues-only",
     "eval:retrieval": "tsx evals/run.ts --retrieval-only",
     "eval:revisit": "tsx evals/run.ts --revisit-only",
+    "eval:claims": "tsx evals/run.ts --claims-only",
     "eval:smoke": "tsx evals/run.ts --smoke",
     "docs:extract": "tsx scripts/extract-natspec.ts",
     "test": "vitest run",

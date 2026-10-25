@@ -11,7 +11,10 @@ interface SmsPhoneFormProps {
   compact?: boolean;
 }
 
-export function SmsPhoneForm({ phoneE164, compact = false }: SmsPhoneFormProps) {
+export function SmsPhoneForm({
+  phoneE164,
+  compact = false,
+}: SmsPhoneFormProps) {
   const [phone, setPhone] = useState(phoneE164 ?? "");
   const [savedPhone, setSavedPhone] = useState(phoneE164 ?? "");
   const [loading, setLoading] = useState<string | null>(null);

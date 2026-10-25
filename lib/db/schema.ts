@@ -15,7 +15,7 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import type { AdapterAccount } from "next-auth/adapters";
-import type { WatchSpec } from "@/types";
+import type { CheckTrace, WatchSpec } from "@/types";
 
 /** @notice NextAuth user row extended with plan and Stripe/Helio billing fields. */
 export const authUsers = pgTable("user", {
@@ -156,6 +156,8 @@ export const watches = pgTable(
     lastActivityAt: text("last_activity_at"),
     /** @dev ISO time the owner last opened the findings page. */
     lastViewedAt: text("last_viewed_at"),
+    /** @dev Owner marked this alert as one they care about more. */
+    starred: boolean("starred").notNull().default(false),
     /** @dev Unguessable token for the public share page. Null until the owner shares. */
     shareToken: text("share_token"),
     /**
@@ -196,6 +198,8 @@ export const checks = pgTable("checks", {
   decideReasoning: text("decide_reasoning"),
   /** @dev Model-written user-facing summary stored when a watch notifies. */
   findingsSummary: text("findings_summary"),
+  /** @dev Provider, queries, dropped URLs, and why detection was skipped. */
+  checkTrace: jsonb("check_trace").$type<CheckTrace>(),
 });
 
 /** @dev Per-URL judgment stored for a check (audit trail for notifications). */
@@ -213,6 +217,12 @@ export const evidence = pgTable("evidence", {
   /** @dev Detector confidence stored as 0–100 integer. */
   confidence: integer("confidence"),
   reasoning: text("reasoning"),
+  /** @dev Cited passage judged for this source. */
+  quote: text("quote"),
+  /** @dev Figure or outcome named in the quote. */
+  claimedValue: text("claimed_value"),
+  /** @dev Event date the source claims, distinct from published_at. */
+  eventDateClaimed: text("event_date_claimed"),
 });
 
 export type DbUser = typeof authUsers.$inferSelect;

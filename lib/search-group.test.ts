@@ -15,8 +15,7 @@ function spec(overrides: Partial<WatchSpec> = {}): WatchSpec {
     id: "w_orig",
     user_id: "user_a",
     raw_input: "Notify me if Jim Cramer encourages people to buy Bitcoin",
-    clarified_statement:
-      "Jim Cramer encourages people to buy Bitcoin on CNBC",
+    clarified_statement: "Jim Cramer encourages people to buy Bitcoin on CNBC",
     trigger_conditions: ["Cramer tells viewers to buy Bitcoin"],
     non_triggers: ["Old clips", "Jokes"],
     entities: ["Jim Cramer", "Bitcoin"],
@@ -43,6 +42,7 @@ function watch(overrides: Partial<WatchRow> = {}): WatchRow {
     lastViewedAt: "2026-08-06T00:00:00.000Z",
     shareToken: "573e9bf6fef44ad59ed38a65ec6f2065",
     searchGroupId: "w_orig",
+    starred: false,
     ...overrides,
   };
 }

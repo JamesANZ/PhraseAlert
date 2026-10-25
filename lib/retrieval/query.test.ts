@@ -24,7 +24,9 @@ describe("canonicalTopicQuery", () => {
   });
 
   it("returns null when there is nothing to share", () => {
-    expect(canonicalTopicQuery({ entities: [], category: undefined })).toBeNull();
+    expect(
+      canonicalTopicQuery({ entities: [], category: undefined }),
+    ).toBeNull();
   });
 });
 

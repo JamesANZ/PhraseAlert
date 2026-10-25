@@ -28,8 +28,8 @@ export function SharedAlertCta({
         <p className="share-cta-title">This is your alert</p>
         <p>
           Anyone with this link can see the findings and whether it has
-          triggered. They will not get email or SMS unless they copy it to
-          their own account.
+          triggered. They will not get email or SMS unless they copy it to their
+          own account.
         </p>
         {manageHref ? (
           <div className="share-cta-actions">
@@ -84,7 +84,9 @@ export function SharedAlertCta({
             className="btn btn-primary btn-small"
             href={loginToShareHref(shareToken)}
           >
-            {triggered ? "Sign in to add this alert" : "Sign in to get notified"}
+            {triggered
+              ? "Sign in to add this alert"
+              : "Sign in to get notified"}
           </Link>
         )}
         <Link

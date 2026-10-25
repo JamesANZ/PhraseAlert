@@ -67,11 +67,7 @@ export class RetrievalCache {
     }
   }
 
-  extractKey(
-    url: string,
-    extractDepth: string,
-    provider = "tavily",
-  ): string {
+  extractKey(url: string, extractDepth: string, provider = "tavily"): string {
     return `${provider}|${normalizeUrl(url)}|${extractDepth}`;
   }
 
@@ -129,7 +125,8 @@ export function tavilyCacheTtlMs(): number {
   const raw = process.env.TAVILY_CACHE_TTL_MS;
   if (raw === undefined || raw === "") return DEFAULT_TAVILY_CACHE_TTL_MS;
   const parsed = Number(raw);
-  if (!Number.isFinite(parsed) || parsed < 0) return DEFAULT_TAVILY_CACHE_TTL_MS;
+  if (!Number.isFinite(parsed) || parsed < 0)
+    return DEFAULT_TAVILY_CACHE_TTL_MS;
   return parsed;
 }
 

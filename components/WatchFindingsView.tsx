@@ -79,16 +79,19 @@ export function WatchFindingsView({ findings }: { findings: WatchFindings }) {
                 <p className="findings-source-meta">
                   {[
                     source.domain,
-                    formatDate(source.publishedAt),
+                    source.eventDate
+                      ? `Event ${formatDate(source.eventDate)}`
+                      : formatDate(source.publishedAt),
+                    source.claimedValue,
                     formatConfidence(source.confidence),
                   ]
                     .filter(Boolean)
                     .join(" · ")}
                 </p>
-                {isUsefulSnippet(source.snippet) ? (
-                  <p className="findings-source-snippet">
-                    {softTruncate(source.snippet, 280)}
-                  </p>
+                {isUsefulSnippet(source.quote || source.snippet) ? (
+                  <blockquote className="findings-source-quote">
+                    {softTruncate(source.quote || source.snippet, 400)}
+                  </blockquote>
                 ) : null}
                 {source.reasoning ? (
                   <p className="findings-source-reasoning">

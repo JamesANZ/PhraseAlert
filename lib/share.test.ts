@@ -31,6 +31,7 @@ function watch(overrides: Partial<WatchRow> = {}): WatchRow {
     lastViewedAt: "2026-08-20T00:00:00.000Z",
     shareToken: "aabbccddeeff00112233445566778899",
     searchGroupId: "w_secret1",
+    starred: false,
     ...overrides,
   };
 }

@@ -153,8 +153,12 @@ export function WatchCreator({ initialInput = "" }: { initialInput?: string }) {
 
         throw new Error(data.error ?? "Failed to create alert");
       }
+      const id = data.watch?.id;
+      if (typeof id !== "string" || !id) {
+        throw new Error("Failed to create alert");
+      }
       setStep("done");
-      router.push("/watches");
+      router.push(`/watches/${id}`);
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong");
@@ -185,11 +189,15 @@ export function WatchCreator({ initialInput = "" }: { initialInput?: string }) {
     });
   }
 
-  if (step === "compiling" || (loading && step !== "clarify")) {
+  if (
+    step === "compiling" ||
+    step === "done" ||
+    (loading && step !== "clarify")
+  ) {
     return (
       <div className="clarify-panel">
         <p className="loading mono">
-          {step === "compiling"
+          {step === "compiling" || step === "done"
             ? "Creating your alert…"
             : "Checking specificity…"}
         </p>

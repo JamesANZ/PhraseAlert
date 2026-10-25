@@ -9,6 +9,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ShareAlertButton } from "@/components/ShareAlertButton";
+import { StarAlertControl } from "@/components/StarAlertButton";
 import {
   categoryHeadingId,
   groupWatchesByCategory,
@@ -41,6 +42,7 @@ export interface WatchListItem {
   lastViewedAt: string | null;
   category?: string | null;
   sharePath: string;
+  starred: boolean;
 }
 
 function formatDate(iso: string): string {
@@ -85,6 +87,12 @@ function watchFilterEmptyCopy(filter: WatchFilter): {
       body: "When a check finds relevant coverage that does not fire the alert, it shows up here. Triggered alerts stay in Triggered.",
     };
   }
+  if (filter === "starred") {
+    return {
+      title: "No starred alerts",
+      body: "Star an alert to keep the ones you care about most easy to find.",
+    };
+  }
   return {
     title: "No triggered alerts yet",
     body: "When an active alert fires, it will show up here with findings.",
@@ -97,19 +105,37 @@ export function WatchList({ watches }: { watches: WatchListItem[] }) {
   const [query, setQuery] = useState("");
   const [keyword, setKeyword] = useState<string | null>(null);
   const [markingRead, setMarkingRead] = useState(false);
+  const [starredById, setStarredById] = useState<Record<string, boolean>>({});
 
-  const activeWatches = useMemo(() => watches.filter(isActiveWatch), [watches]);
+  const listedWatches = useMemo(
+    () =>
+      watches.map((watch) =>
+        Object.hasOwn(starredById, watch.id)
+          ? { ...watch, starred: starredById[watch.id]! }
+          : watch,
+      ),
+    [watches, starredById],
+  );
+
+  const activeWatches = useMemo(
+    () => listedWatches.filter(isActiveWatch),
+    [listedWatches],
+  );
   const inactiveWatches = useMemo(
-    () => watches.filter(isInactiveWatch),
-    [watches],
+    () => listedWatches.filter(isInactiveWatch),
+    [listedWatches],
   );
   const triggeredWatches = useMemo(
-    () => watches.filter(isTriggeredWatch),
-    [watches],
+    () => listedWatches.filter(isTriggeredWatch),
+    [listedWatches],
   );
   const findingsWatches = useMemo(
-    () => watches.filter(isFindingsWatch),
-    [watches],
+    () => listedWatches.filter(isFindingsWatch),
+    [listedWatches],
+  );
+  const starredWatches = useMemo(
+    () => listedWatches.filter((watch) => watch.starred),
+    [listedWatches],
   );
   const statusWatches =
     filter === "active"
@@ -118,7 +144,9 @@ export function WatchList({ watches }: { watches: WatchListItem[] }) {
         ? inactiveWatches
         : filter === "findings"
           ? findingsWatches
-          : triggeredWatches;
+          : filter === "starred"
+            ? starredWatches
+            : triggeredWatches;
   const keywords = useMemo(
     () => listWatchKeywords(statusWatches),
     [statusWatches],
@@ -162,9 +190,13 @@ export function WatchList({ watches }: { watches: WatchListItem[] }) {
     () => findingsWatches.filter(isWatchUnread).length,
     [findingsWatches],
   );
+  const unreadStarredCount = useMemo(
+    () => starredWatches.filter(isWatchUnread).length,
+    [starredWatches],
+  );
   const unreadTotal = useMemo(
-    () => watches.filter(isWatchUnread).length,
-    [watches],
+    () => listedWatches.filter(isWatchUnread).length,
+    [listedWatches],
   );
   const hasQuery = query.trim().length > 0;
   const emptyCopy = watchFilterEmptyCopy(filter);
@@ -243,6 +275,19 @@ export function WatchList({ watches }: { watches: WatchListItem[] }) {
             <span className="watch-filter-count">{activeWatches.length}</span>
             {unreadActiveCount > 0 ? (
               <span className="watch-unread-count">{unreadActiveCount}</span>
+            ) : null}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={filter === "starred"}
+            className={`watch-filter-btn${filter === "starred" ? " is-active" : ""}`}
+            onClick={() => setFilter("starred")}
+          >
+            Starred
+            <span className="watch-filter-count">{starredWatches.length}</span>
+            {unreadStarredCount > 0 ? (
+              <span className="watch-unread-count">{unreadStarredCount}</span>
             ) : null}
           </button>
           <button
@@ -417,7 +462,7 @@ export function WatchList({ watches }: { watches: WatchListItem[] }) {
                   return (
                     <article
                       key={watch.id}
-                      className={`alert-row${unread ? " is-unread" : ""}`}
+                      className={`alert-row${unread ? " is-unread" : ""}${watch.starred ? " is-starred" : ""}`}
                     >
                       <Link
                         href={`/watches/${watch.id}`}
@@ -466,6 +511,16 @@ export function WatchList({ watches }: { watches: WatchListItem[] }) {
                           {normalizeCategory(watch.category)}
                         </button>
                         <div className="alert-row-actions">
+                          <StarAlertControl
+                            watchId={watch.id}
+                            starred={watch.starred}
+                            onStarredChange={(starred) =>
+                              setStarredById((current) => ({
+                                ...current,
+                                [watch.id]: starred,
+                              }))
+                            }
+                          />
                           {watch.sharePath ? (
                             <ShareAlertButton
                               sharePath={watch.sharePath}

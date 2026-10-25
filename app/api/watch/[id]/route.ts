@@ -6,10 +6,15 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireUserId } from "@/lib/auth/session";
-import { deleteWatch, getWatch, updateWatchStatus } from "@/lib/watches";
+import {
+  deleteWatch,
+  getWatch,
+  setWatchStarred,
+  updateWatchStatus,
+} from "@/lib/watches";
 
 const PatchSchema = z.object({
-  action: z.enum(["pause", "resume"]),
+  action: z.enum(["pause", "resume", "star", "unstar"]),
 });
 
 /** @notice GET — fetch one watch by id. */
@@ -34,7 +39,7 @@ export async function GET(
   }
 }
 
-/** @notice PATCH — pause or resume watch. Resume may 403 if at active watch limit. */
+/** @notice PATCH — pause, resume, or star a watch. Resume may 403 if at active watch limit. */
 export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
@@ -43,6 +48,14 @@ export async function PATCH(
     const userId = await requireUserId();
     const { id } = await params;
     const body = PatchSchema.parse(await request.json());
+
+    if (body.action === "star" || body.action === "unstar") {
+      const watch = await setWatchStarred(id, userId, body.action === "star");
+      if (!watch) {
+        return NextResponse.json({ error: "Alert not found" }, { status: 404 });
+      }
+      return NextResponse.json({ watch });
+    }
 
     const status = body.action === "pause" ? "paused" : "watching";
     const watch = await updateWatchStatus(id, userId, status);

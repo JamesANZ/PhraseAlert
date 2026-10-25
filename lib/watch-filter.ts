@@ -6,7 +6,12 @@
  */
 
 export type WatchStatus = "watching" | "triggered" | "paused";
-export type WatchFilter = "active" | "inactive" | "findings" | "triggered";
+export type WatchFilter =
+  | "active"
+  | "inactive"
+  | "findings"
+  | "triggered"
+  | "starred";
 
 /** @dev Fields used to tell whether a check wrote findings after create. */
 export interface WatchFindingsFilterFields {
@@ -72,6 +77,7 @@ export function watchFilterLabel(filter: WatchFilter): string {
   if (filter === "active") return "Active";
   if (filter === "inactive") return "Inactive";
   if (filter === "findings") return "Findings";
+  if (filter === "starred") return "Starred";
   return "Triggered";
 }
 

@@ -100,10 +100,7 @@ export default async function SharedAlertPage({
   const isOwner = session?.user?.id === watch.userId;
   const existingCopy =
     session?.user?.id && !isOwner
-      ? await getUserWatchInSearchGroup(
-          session.user.id,
-          searchGroupIdOf(watch),
-        )
+      ? await getUserWatchInSearchGroup(session.user.id, searchGroupIdOf(watch))
       : null;
   const updatedLabel = formatDate(view.lastActivityAt ?? view.createdAt);
 

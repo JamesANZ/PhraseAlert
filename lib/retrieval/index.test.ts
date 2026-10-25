@@ -3,7 +3,9 @@ import {
   buildOpenSearchJobs,
   buildSiteSearchJobs,
   diversifyResultsByDomain,
+  mergePrimaryCandidates,
   publishedDateFromUrl,
+  selectExtractUrls,
   toIsoDate,
   urlLooksHistorical,
 } from "./index";
@@ -188,5 +190,64 @@ describe("urlLooksHistorical", () => {
         created,
       ),
     ).toBe(false);
+  });
+});
+
+describe("selectExtractUrls", () => {
+  it("extracts an authoritative page even when the snippet is already long", () => {
+    const urls = selectExtractUrls(
+      [
+        {
+          url: "https://www.theguardian.com/long",
+          content: "x".repeat(800),
+        },
+        {
+          url: "https://www.homeaffairs.gov.au/fees",
+          content: "y".repeat(800),
+        },
+      ],
+      {
+        skipExtractWhenRich: true,
+        authDomains: ["homeaffairs.gov.au"],
+        maxUrls: 5,
+      },
+    );
+    expect(urls).toEqual(["https://www.homeaffairs.gov.au/fees"]);
+  });
+});
+
+describe("mergePrimaryCandidates", () => {
+  it("lets a primary row replace the same URL from search and sorts it first", () => {
+    const searched = [
+      {
+        url: "https://www.coingecko.com/en/coins/bitcoin",
+        domain: "coingecko.com",
+        title: "search",
+        snippet: "snippet",
+        published_at: "2026-07-25T00:00:00.000Z",
+        retrieval_source: "tavily" as const,
+      },
+      {
+        url: "https://news.example.com/story",
+        domain: "news.example.com",
+        title: "news",
+        snippet: "snippet",
+        published_at: "2026-07-25T00:00:00.000Z",
+        retrieval_source: "tavily" as const,
+      },
+    ];
+    const primary = [
+      {
+        ...searched[0]!,
+        title: "price",
+        retrieval_source: "primary" as const,
+      },
+    ];
+    const merged = mergePrimaryCandidates(primary, searched);
+    expect(merged.map((c) => c.url)).toEqual([
+      "https://www.coingecko.com/en/coins/bitcoin",
+      "https://news.example.com/story",
+    ]);
+    expect(merged[0]?.title).toBe("price");
   });
 });

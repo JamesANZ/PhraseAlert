@@ -16,6 +16,12 @@ export interface FindingsSource {
   confidence: number | null;
   reasoning: string;
   publishedAt: string | null;
+  /** @dev Cited passage. Shown instead of the page snippet when present. */
+  quote?: string | null;
+  /** @dev Figure or outcome named in the quote. */
+  claimedValue?: string | null;
+  /** @dev When the source says the event happened. */
+  eventDate?: string | null;
 }
 
 /** @dev Canonical findings object shared by email + UI. */
@@ -115,6 +121,11 @@ export function sourcesFromEvidence(
       confidence: e.detection.confidence,
       reasoning: cleanDisplayText(e.detection.reasoning),
       publishedAt: e.candidate.published_at,
+      quote: e.candidate.quote ? cleanDisplayText(e.candidate.quote) : null,
+      claimedValue: e.candidate.claimed_value
+        ? cleanDisplayText(e.candidate.claimed_value)
+        : null,
+      eventDate: e.detection.event_date_claimed ?? e.candidate.claimed_event_date,
     }));
 }
 
@@ -156,7 +167,7 @@ export async function generateFindingsSummary(input: {
     .slice(0, 5)
     .map(
       (s, i) =>
-        `${i + 1}. ${s.title} (${s.domain})\nURL: ${s.url}\nExcerpt: ${softTruncate(s.snippet, 400)}\nJudgement: ${softTruncate(s.reasoning, 240)}`,
+        `${i + 1}. ${s.title} (${s.domain})\nURL: ${s.url}\nQuoted passage: ${softTruncate(citedPassage(s), 400)}${s.claimedValue ? `\nClaimed: ${s.claimedValue}` : ""}${s.eventDate ? `\nEvent date: ${s.eventDate.slice(0, 10)}` : ""}\nJudgement: ${softTruncate(s.reasoning, 240)}`,
     )
     .join("\n\n");
 
@@ -164,7 +175,7 @@ export async function generateFindingsSummary(input: {
     const { parsed } = await completeJson<{ summary: string }>(
       `You write brief alert emails for PhraseAlert.
 Return JSON only: { "summary": string }
-The summary must be 2-4 complete sentences, concrete, and grounded only in the provided sources.
+The summary must be 2-4 complete sentences, concrete, and grounded only in the quoted passages, claimed values, and event dates.
 Mention domains by name. Do not invent facts, dates, or URLs. No greeting or sign-off.
 Never cut a sentence off mid-word.`,
       `Watch: ${input.rawInput}
@@ -216,6 +227,19 @@ export async function buildFindingsForNotify(input: {
   };
 }
 
+function citedPassage(source: FindingsSource): string {
+  return source.quote?.trim() || source.snippet;
+}
+
+function citationLines(source: FindingsSource): string[] {
+  const lines: string[] = [];
+  const passage = citedPassage(source);
+  if (isUsefulSnippet(passage)) lines.push(softTruncate(passage, 400));
+  if (source.claimedValue) lines.push(`Claimed: ${source.claimedValue}`);
+  if (source.eventDate) lines.push(`Event date: ${source.eventDate.slice(0, 10)}`);
+  return lines;
+}
+
 function clarifiedDiffers(rawInput: string, clarified: string): boolean {
   return (
     Boolean(clarified.trim()) &&
@@ -247,8 +271,9 @@ export function formatFindingsEmailText(
             `   ${s.domain}`,
             `   ${s.url}`,
           ];
-          if (isUsefulSnippet(s.snippet)) {
-            lines.push(`   ${softTruncate(s.snippet, 180)}`);
+          const cited = citationLines(s);
+          if (cited.length > 0) {
+            for (const line of cited) lines.push(`   ${line}`);
           }
           if (s.reasoning) {
             lines.push(`   ${softTruncate(s.reasoning, 240)}`);
@@ -290,7 +315,7 @@ export function formatFindingsEmailHtml(
           .slice(0, 5)
           .map((s) => {
             const detail = [
-              isUsefulSnippet(s.snippet) ? softTruncate(s.snippet, 180) : "",
+              ...citationLines(s).map((line) => softTruncate(line, 220)),
               s.reasoning ? softTruncate(s.reasoning, 240) : "",
             ]
               .filter(Boolean)
