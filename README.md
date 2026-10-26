@@ -265,10 +265,15 @@ For Plus / Max billing and SMS, copy Stripe, Helio, and Twilio keys from `.env.e
 Database helpers:
 
 ```bash
-npm run db:generate
-npm run db:migrate
-npm run db:push
+npm run db:generate  # Generate a migration after changing lib/db/schema.ts
+npm run db:migrate   # Apply migrations before starting or deploying the app
+npm run db:push      # Optional development-only schema push
 ```
+
+Run `npm run db:migrate` once during local setup and as a deployment step before
+the new application version receives traffic. Application requests, authentication,
+and cron cold starts never create or alter tables. The baseline migration is
+idempotent so an existing PhraseAlert database can adopt migration-based deploys.
 
 ## Unit tests
 
