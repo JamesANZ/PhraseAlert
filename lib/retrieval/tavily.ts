@@ -15,6 +15,7 @@ import { getRetrievalCache, tavilySearchCacheKey } from "./cache";
 import { extractWithProviderCache } from "./extract-cache";
 
 const TAVILY_BASE = "https://api.tavily.com";
+const REQUEST_TIMEOUT_MS = 20_000;
 
 /** @dev Single result from Tavily search API. */
 export interface TavilySearchResult {
@@ -91,6 +92,7 @@ async function tavilyFetch<T>(
       Authorization: `Bearer ${getApiKey()}`,
     },
     body: JSON.stringify({ ...body, include_usage: true }),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
 
   if (!response.ok) {

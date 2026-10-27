@@ -73,6 +73,7 @@ import {
 } from "@/lib/billing/entitlements";
 import { hashExtractContent } from "@/lib/change-gate";
 import {
+  CheckDeadlineError,
   runCheckForSearchGroup,
   runCheckForWatch,
   shouldConsultPlanner,
@@ -775,6 +776,16 @@ describe("runCheckForWatch", () => {
     });
 
     expect(vi.mocked(getEffectivePlansForUsers)).not.toHaveBeenCalled();
+  });
+
+  it("defers an expired group before retrieval or persistence", async () => {
+    await expect(
+      runCheckForSearchGroup([watchRow()], { deadlineAt: Date.now() - 1 }),
+    ).rejects.toBeInstanceOf(CheckDeadlineError);
+
+    expect(vi.mocked(retrieveCandidates)).not.toHaveBeenCalled();
+    expect(vi.mocked(retrieveByUrls)).not.toHaveBeenCalled();
+    expect(vi.mocked(createCheck)).not.toHaveBeenCalled();
   });
 
   it("runs one search and stores one check for a search group", async () => {

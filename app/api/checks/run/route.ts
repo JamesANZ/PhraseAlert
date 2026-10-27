@@ -8,7 +8,7 @@
 import { NextResponse } from "next/server";
 import { CHECKS_CRON_TIME_BUDGET_MS } from "@/lib/constants";
 import { getEffectivePlansForUsers } from "@/lib/billing/entitlements";
-import { runCheckForSearchGroup } from "@/lib/check";
+import { isCheckDeadlineError, runCheckForSearchGroup } from "@/lib/check";
 import { initDb } from "@/lib/db";
 import { isWatchDue } from "@/lib/monitoring-plan";
 import { pruneExpiredRetrievalCache } from "@/lib/retrieval/persist";
@@ -37,6 +37,7 @@ async function handle(request: Request) {
   }
 
   const started = Date.now();
+  const deadlineAt = started + CHECKS_CRON_TIME_BUDGET_MS;
   await initDb();
   void pruneExpiredRetrievalCache();
 
@@ -55,8 +56,8 @@ async function handle(request: Request) {
             isWatchDue(watch, now, plans.get(watch.userId) ?? "free"),
           ),
       );
-      const skipped =
-        allWatching.length - dueGroups.reduce((n, g) => n + g.length, 0);
+      const dueWatchCount = dueGroups.reduce((n, g) => n + g.length, 0);
+      const skipped = allWatching.length - dueWatchCount;
 
       let triggered = 0;
       let deferred = 0;
@@ -71,16 +72,14 @@ async function handle(request: Request) {
       }> = [];
 
       for (const members of dueGroups) {
-        if (Date.now() - started > CHECKS_CRON_TIME_BUDGET_MS) {
-          deferred =
-            dueGroups.reduce((n, g) => n + g.length, 0) -
-            results.length -
-            errors.length;
+        if (Date.now() >= deadlineAt) {
+          deferred = dueWatchCount - results.length - errors.length;
           break;
         }
         try {
           const groupResults = await runCheckForSearchGroup(members, {
             plansByUser: plans,
+            deadlineAt,
           });
           for (const result of groupResults) {
             if (result.triggered) triggered += 1;
@@ -94,6 +93,10 @@ async function handle(request: Request) {
             });
           }
         } catch (err) {
+          if (isCheckDeadlineError(err)) {
+            deferred = dueWatchCount - results.length - errors.length;
+            break;
+          }
           for (const watch of members) {
             errors.push({
               watch_id: watch.id,

@@ -168,6 +168,25 @@ export async function runCheckForWatch(
 export interface CheckRunOptions {
   /** Effective plans already loaded by cron, keyed by user id. */
   plansByUser?: Map<string, Plan>;
+  /** Cooperative wall-clock deadline. Expiry defers the group before persistence. */
+  deadlineAt?: number;
+}
+
+export class CheckDeadlineError extends Error {
+  constructor() {
+    super("Check deferred because the cron time budget was exhausted");
+    this.name = "CheckDeadlineError";
+  }
+}
+
+export function isCheckDeadlineError(error: unknown): error is CheckDeadlineError {
+  return error instanceof CheckDeadlineError;
+}
+
+function assertCheckDeadline(deadlineAt?: number): void {
+  if (deadlineAt !== undefined && Date.now() >= deadlineAt) {
+    throw new CheckDeadlineError();
+  }
 }
 
 export async function runCheckForSearchGroup(
@@ -177,9 +196,11 @@ export async function runCheckForSearchGroup(
   if (watches.length === 0) return [];
 
   return runWithCostMeter(async () => {
+    assertCheckDeadline(options.deadlineAt);
     const leader = pickSearchGroupLeader(watches);
-    const judged = await judgeWatch(leader);
+    const judged = await judgeWatch(leader, options.deadlineAt);
     const groupPlan = await planForSearchGroup(watches, options.plansByUser);
+    assertCheckDeadline(options.deadlineAt);
     const newState = buildSharedPlanState(leader, judged, groupPlan);
     const shared = await persistSharedJudgment(
       leader,
@@ -207,7 +228,11 @@ async function planForSearchGroup(
   );
 }
 
-async function judgeWatch(watch: WatchRow): Promise<CheckJudgment> {
+async function judgeWatch(
+  watch: WatchRow,
+  deadlineAt?: number,
+): Promise<CheckJudgment> {
+  assertCheckDeadline(deadlineAt);
   const spec = watch.spec;
   const now = new Date().toISOString();
   const watchCreatedAt = spec.created_at || watch.createdAt;
@@ -234,6 +259,7 @@ async function judgeWatch(watch: WatchRow): Promise<CheckJudgment> {
     maxCandidates: number,
     mode: RetrievalMode,
   ): Promise<void> {
+    assertCheckDeadline(deadlineAt);
     const [searched, revisitedPages] = await Promise.all([
       queries.length > 0
         ? retrieveCandidates(spec, {
@@ -245,6 +271,7 @@ async function judgeWatch(watch: WatchRow): Promise<CheckJudgment> {
         : Promise.resolve([]),
       retrieveByUrls(spec, revisitUrls, retrievalTrace),
     ]);
+    assertCheckDeadline(deadlineAt);
     sourcesRetrieved += searched.length + revisitedPages.length;
 
     const revisitByUrl = new Map(
@@ -306,19 +333,23 @@ async function judgeWatch(watch: WatchRow): Promise<CheckJudgment> {
 
     if (toJudge.length === 0) return;
 
+    assertCheckDeadline(deadlineAt);
     const claimed = await attachClaims(
       spec,
       toJudge.map((item) => item.candidate),
     );
+    assertCheckDeadline(deadlineAt);
     for (let i = 0; i < toJudge.length; i++) {
       const next = claimed[i];
       if (next) toJudge[i]!.candidate = next;
     }
 
+    assertCheckDeadline(deadlineAt);
     const detections = await detectEvents(
       spec,
       toJudge.map((item) => item.candidate),
     );
+    assertCheckDeadline(deadlineAt);
     for (let i = 0; i < toJudge.length; i++) {
       const item = toJudge[i]!;
       const detection = detections[i];
@@ -386,6 +417,7 @@ async function judgeWatch(watch: WatchRow): Promise<CheckJudgment> {
         seenUrls,
       );
 
+      assertCheckDeadline(deadlineAt);
       nextAction = await decideNextAction({
         spec,
         plan,
@@ -395,6 +427,7 @@ async function judgeWatch(watch: WatchRow): Promise<CheckJudgment> {
         followUpQueriesAvailable: !followUpsUsedInRound1,
         now,
       });
+      assertCheckDeadline(deadlineAt);
 
       if (nextAction.action === "dig_deeper") {
         const round2Queries = nextAction.use_follow_up_queries

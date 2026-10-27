@@ -27,6 +27,8 @@ import {
 export const DEFAULT_MODEL = "meta-llama/Llama-3.3-70B-Instruct";
 
 const KNOWN_PROVIDERS: readonly string[] = INFERENCE_PROVIDERS;
+const PROVIDER_DISCOVERY_TIMEOUT_MS = 10_000;
+const COMPLETION_TIMEOUT_MS = 45_000;
 
 let client: InferenceClient | null = null;
 const providerListCache = new Map<string, string[]>();
@@ -70,7 +72,7 @@ async function liveProvidersForModel(
     }
     const response = await fetch(
       `https://huggingface.co/api/models/${modelId}?expand[]=inferenceProviderMapping`,
-      { headers },
+      { headers, signal: AbortSignal.timeout(PROVIDER_DISCOVERY_TIMEOUT_MS) },
     );
     if (!response.ok) {
       throw new Error(`Hub provider mapping returned ${response.status}`);
@@ -138,13 +140,16 @@ async function chatCompletion(params: {
   let lastError: unknown;
   for (const provider of attempts) {
     try {
-      return await getClient().chatCompletion({
-        model: modelId,
-        provider: provider as InferenceProvider,
-        messages: params.messages,
-        max_tokens: params.maxTokens,
-        temperature: 0.1,
-      });
+      return await getClient().chatCompletion(
+        {
+          model: modelId,
+          provider: provider as InferenceProvider,
+          messages: params.messages,
+          max_tokens: params.maxTokens,
+          temperature: 0.1,
+        },
+        { signal: AbortSignal.timeout(COMPLETION_TIMEOUT_MS) },
+      );
     } catch (err) {
       lastError = err;
       if (!isSkippableProviderFailure(err)) {

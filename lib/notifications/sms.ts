@@ -5,6 +5,8 @@
  */
 import type { WatchFindings } from "@/lib/findings";
 
+const REQUEST_TIMEOUT_MS = 10_000;
+
 function twilioConfigured(): boolean {
   return Boolean(
     process.env.TWILIO_ACCOUNT_SID &&
@@ -60,6 +62,7 @@ export async function sendWatchTriggeredSms(
         "Content-Type": "application/x-www-form-urlencoded",
       },
       body: params.toString(),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     },
   );
 

@@ -7,6 +7,7 @@ import { getAppUrl } from "@/lib/billing/stripe";
 import { getUser, type PaidPlan } from "@/lib/billing/entitlements";
 
 const HELIO_API_BASE = process.env.HELIO_API_BASE ?? "https://api.hel.io/v1";
+const REQUEST_TIMEOUT_MS = 15_000;
 
 export function verifyHelioSignature(
   rawBody: string,
@@ -82,6 +83,7 @@ export async function createHelioCheckout(
           },
         },
       }),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     },
   );
 

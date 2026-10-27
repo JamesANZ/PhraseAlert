@@ -22,6 +22,7 @@ const SEARCH_ENDPOINT = "/free/search";
 const FETCH_ENDPOINT = "/free/fetch";
 const POLL_INTERVAL_MS = 1000;
 const POLL_TIMEOUT_MS = 60_000;
+const REQUEST_TIMEOUT_MS = 20_000;
 const TERMINAL_STATUSES = new Set([
   "COMPLETED",
   "FAILED",
@@ -98,6 +99,7 @@ async function pollRun(runId: string): Promise<MonidRunResult> {
     await sleep(POLL_INTERVAL_MS);
     const response = await fetch(`${MONID_BASE}/v1/runs/${runId}`, {
       headers: { Authorization: `Bearer ${getApiKey()}` },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
     const body = asRecord(await readJson(response));
     if (!response.ok) {
@@ -128,6 +130,7 @@ async function monidRun(
       endpoint,
       input,
     }),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
   const body = asRecord(await readJson(response));
 

@@ -64,6 +64,42 @@ function decodeEntities(text: string): string {
     });
 }
 
+/** @dev Read at most MAX_BYTES, cancelling the stream as soon as it exceeds the cap. */
+async function readBoundedBody(response: Response): Promise<Uint8Array | null> {
+  const declaredLength = Number(response.headers.get("content-length"));
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_BYTES) {
+    await response.body?.cancel().catch(() => {});
+    return null;
+  }
+  if (!response.body) {
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    return bytes.byteLength <= MAX_BYTES ? bytes : null;
+  }
+
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (!value) continue;
+    total += value.byteLength;
+    if (total > MAX_BYTES) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return bytes;
+}
+
 /**
  * @notice Fetch a public page and return its visible text, or null on failure.
  * @dev Timeouts, non-text bodies, and oversized responses return null.
@@ -85,8 +121,8 @@ export async function fetchPageText(rawUrl: string): Promise<string | null> {
     const type = response.headers.get("content-type") ?? "";
     if (type && !/html|text|xml|json/i.test(type)) return null;
 
-    const bytes = await response.arrayBuffer();
-    if (bytes.byteLength === 0 || bytes.byteLength > MAX_BYTES) return null;
+    const bytes = await readBoundedBody(response);
+    if (!bytes || bytes.byteLength === 0) return null;
 
     const decoded = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
     const text = /html|xml/i.test(type) || decoded.trim().startsWith("<")

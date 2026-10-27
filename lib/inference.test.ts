@@ -74,6 +74,7 @@ describe("completeJson provider fallback", () => {
       model: "meta-llama/Llama-3.3-70B-Instruct",
       provider: "featherless-ai",
     });
+    expect(chatCompletion.mock.calls[0]?.[1]?.signal).toBeInstanceOf(AbortSignal);
   });
 
   it("continues past a pay-as-you-go refusal from the first free provider", async () => {
