@@ -12,7 +12,7 @@ import {
   tavilyCreditsFromUsage,
 } from "@/lib/billing/check-cost";
 import { getRetrievalCache, tavilySearchCacheKey } from "./cache";
-import { normalizeUrl } from "@/lib/filter";
+import { extractWithProviderCache } from "./extract-cache";
 
 const TAVILY_BASE = "https://api.tavily.com";
 
@@ -179,55 +179,14 @@ export async function tavilyExtract(
   urls: string[],
   opts: TavilyExtractOptions = {},
 ): Promise<TavilyExtractResponse> {
-  if (urls.length === 0) {
-    return { results: [] };
-  }
-
   const extractDepth = opts.extractDepth ?? "basic";
-  const cache = getRetrievalCache();
-  if (!cache) {
-    return fetchAndMeterExtract(urls, opts, extractDepth);
-  }
-
-  const uniqueUrls = [...new Set(urls)];
-  const uncached: string[] = [];
-  for (const url of uniqueUrls) {
-    const key = cache.extractKey(url, extractDepth, "tavily");
-    await cache.primeExtract(key);
-    if (!cache.peekExtract(key)) uncached.push(url);
-  }
-
-  if (uncached.length > 0) {
-    const batch = fetchAndMeterExtract(uncached, opts, extractDepth);
-    for (const url of uncached) {
-      const key = cache.extractKey(url, extractDepth, "tavily");
-      cache.loadExtract(key, async () => {
-        const response = await batch;
-        return matchExtractResult(response, url);
-      });
-    }
-  }
-
-  const results: TavilyExtractResult[] = [];
-  for (const url of uniqueUrls) {
-    const hit = await cache.peekExtract(
-      cache.extractKey(url, extractDepth, "tavily"),
-    );
-    if (hit) results.push(hit);
-  }
-  return { results };
-}
-
-function matchExtractResult(
-  response: TavilyExtractResponse,
-  requestedUrl: string,
-): TavilyExtractResult | null {
-  const wanted = normalizeUrl(requestedUrl);
-  return (
-    (response.results ?? []).find(
-      (item) => item.url && normalizeUrl(item.url) === wanted,
-    ) ?? null
-  );
+  return extractWithProviderCache({
+    urls,
+    provider: "tavily",
+    extractDepth,
+    fetchBatch: (uncached) =>
+      fetchAndMeterExtract(uncached, opts, extractDepth),
+  });
 }
 
 async function fetchAndMeterExtract(

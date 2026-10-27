@@ -7,7 +7,7 @@
  * @custom:env MONID_API_KEY
  */
 import { getRetrievalCache, tavilySearchCacheKey } from "./cache";
-import { normalizeUrl } from "@/lib/filter";
+import { extractWithProviderCache } from "./extract-cache";
 import type {
   TavilyExtractOptions,
   TavilyExtractResponse,
@@ -272,55 +272,12 @@ export async function tinyfishExtract(
   urls: string[],
   opts: TavilyExtractOptions = {},
 ): Promise<TavilyExtractResponse> {
-  if (urls.length === 0) {
-    return { results: [] };
-  }
-
-  const extractDepth = opts.extractDepth ?? "basic";
-  const cache = getRetrievalCache();
-  if (!cache) {
-    return fetchExtract(urls, opts);
-  }
-
-  const uniqueUrls = [...new Set(urls)];
-  const uncached: string[] = [];
-  for (const url of uniqueUrls) {
-    const key = cache.extractKey(url, extractDepth, "tinyfish");
-    await cache.primeExtract(key);
-    if (!cache.peekExtract(key)) uncached.push(url);
-  }
-
-  if (uncached.length > 0) {
-    const batch = fetchExtract(uncached, opts);
-    for (const url of uncached) {
-      const key = cache.extractKey(url, extractDepth, "tinyfish");
-      cache.loadExtract(key, async () => {
-        const response = await batch;
-        return matchExtractResult(response, url);
-      });
-    }
-  }
-
-  const results: TavilyExtractResult[] = [];
-  for (const url of uniqueUrls) {
-    const hit = await cache.peekExtract(
-      cache.extractKey(url, extractDepth, "tinyfish"),
-    );
-    if (hit) results.push(hit);
-  }
-  return { results };
-}
-
-function matchExtractResult(
-  response: TavilyExtractResponse,
-  requestedUrl: string,
-): TavilyExtractResult | null {
-  const wanted = normalizeUrl(requestedUrl);
-  return (
-    (response.results ?? []).find(
-      (item) => item.url && normalizeUrl(item.url) === wanted,
-    ) ?? null
-  );
+  return extractWithProviderCache({
+    urls,
+    provider: "tinyfish",
+    extractDepth: opts.extractDepth ?? "basic",
+    fetchBatch: (uncached) => fetchExtract(uncached, opts),
+  });
 }
 
 async function fetchExtract(

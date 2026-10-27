@@ -41,10 +41,11 @@ export class RetrievalCache {
   loadExtract(
     key: string,
     loader: ExtractLoader,
+    primed = false,
   ): Promise<TavilyExtractResult | null> {
     const existing = this.extracts.get(key);
     if (existing) return existing;
-    const pending = this.hydrateExtract(key, loader);
+    const pending = this.hydrateExtract(key, loader, primed);
     this.extracts.set(key, pending);
     return pending;
   }
@@ -97,8 +98,9 @@ export class RetrievalCache {
   private async hydrateExtract(
     key: string,
     loader: ExtractLoader,
+    primed: boolean,
   ): Promise<TavilyExtractResult | null> {
-    if (this.persist) {
+    if (this.persist && !primed) {
       try {
         const hit = await this.persist.getExtract(key);
         if (hit !== undefined) return hit;

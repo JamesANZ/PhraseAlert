@@ -589,16 +589,15 @@ async function persistMemberOutcome(
   let triggered = false;
   if (decision.should_notify && watch.status === "watching" && findings) {
     const user = await getUser(watch.userId);
+    const deliveries: Array<{
+      channel: "email" | "SMS" | "webhook";
+      pending: Promise<void>;
+    }> = [];
     if (user?.email) {
-      try {
-        await sendWatchTriggeredEmail(user.email, findings);
-      } catch (err) {
-        console.error("[notify] failed to send watch email", {
-          watchId: watch.id,
-          userId: watch.userId,
-          err,
-        });
-      }
+      deliveries.push({
+        channel: "email",
+        pending: sendWatchTriggeredEmail(user.email, findings),
+      });
     } else {
       console.warn("[notify] no email for user; skip watch email", {
         watchId: watch.id,
@@ -606,33 +605,36 @@ async function persistMemberOutcome(
       });
     }
 
-    if (user && planAllowsSms(getEffectivePlan(user)) && user.phoneE164) {
-      try {
-        await sendWatchTriggeredSms(user.phoneE164, findings);
-      } catch (err) {
-        console.error("[notify] failed to send watch SMS", {
-          watchId: watch.id,
-          userId: watch.userId,
-          err,
-        });
-      }
+    const plan = user ? getEffectivePlan(user) : "free";
+    if (user && planAllowsSms(plan) && user.phoneE164) {
+      deliveries.push({
+        channel: "SMS",
+        pending: sendWatchTriggeredSms(user.phoneE164, findings),
+      });
     }
 
-    if (user && shouldDeliverWebhook(getEffectivePlan(user), user)) {
-      try {
-        await sendWatchTriggeredWebhook(
+    if (user && shouldDeliverWebhook(plan, user)) {
+      deliveries.push({
+        channel: "webhook",
+        pending: sendWatchTriggeredWebhook(
           user.webhookUrl!,
           user.webhookSecret!,
           findings,
-        );
-      } catch (err) {
-        console.error("[notify] failed to send watch webhook", {
-          watchId: watch.id,
-          userId: watch.userId,
-          err,
-        });
-      }
+        ),
+      });
     }
+
+    const deliveryResults = await Promise.allSettled(
+      deliveries.map((delivery) => delivery.pending),
+    );
+    deliveryResults.forEach((result, index) => {
+      if (result.status === "fulfilled") return;
+      console.error(`[notify] failed to send watch ${deliveries[index]!.channel}`, {
+        watchId: watch.id,
+        userId: watch.userId,
+        err: result.reason,
+      });
+    });
 
     await updateWatchStatus(watch.id, watch.userId, "triggered");
     triggered = true;

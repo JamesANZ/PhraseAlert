@@ -412,6 +412,38 @@ describe("runCheckForWatch", () => {
     );
   });
 
+  it("starts webhook delivery while email is still in flight", async () => {
+    vi.mocked(retrieveCandidates).mockResolvedValueOnce([
+      candidate("https://metservice.com/confirmed"),
+    ]);
+    mockDetect(() => ({
+      verdict: "TRIGGERED",
+      confidence: 0.9,
+      event_date_claimed: "2026-07-25",
+    }));
+    vi.mocked(getUser).mockResolvedValue({
+      email: "user@example.com",
+      webhookUrl: "https://hooks.example.com/pa",
+      webhookSecret: "whsec_abc",
+    } as Awaited<ReturnType<typeof getUser>>);
+    vi.mocked(shouldDeliverWebhook).mockReturnValue(true);
+    let finishEmail!: () => void;
+    vi.mocked(sendWatchTriggeredEmail).mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finishEmail = resolve;
+        }),
+    );
+
+    const running = runCheckForWatch(watchRow());
+    await vi.waitFor(() => {
+      expect(vi.mocked(sendWatchTriggeredEmail)).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(sendWatchTriggeredWebhook)).toHaveBeenCalledTimes(1);
+    });
+    finishEmail();
+    await running;
+  });
+
   it("does not POST a webhook for Plus even when a URL is stored", async () => {
     vi.mocked(retrieveCandidates).mockResolvedValueOnce([
       candidate("https://metservice.com/confirmed"),

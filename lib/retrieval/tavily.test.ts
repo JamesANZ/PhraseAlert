@@ -182,6 +182,37 @@ describe("tavilyExtract", () => {
     );
   });
 
+  it("primes persistent extract entries concurrently", async () => {
+    const pending: Array<(value: undefined) => void> = [];
+    const persist = {
+      getSearch: async () => undefined,
+      setSearch: async () => {},
+      getExtract: vi.fn(
+        () =>
+          new Promise<undefined>((resolve) => {
+            pending.push(resolve);
+          }),
+      ),
+      setExtract: async () => {},
+    };
+    fetchMock.mockResolvedValue(jsonResponse({ results: [], usage: {} }));
+
+    await runWithRetrievalCache(
+      async () => {
+        const running = tavilyExtract([
+          "https://news.example.com/a",
+          "https://news.example.com/b",
+        ]);
+        await vi.waitFor(() => expect(pending).toHaveLength(2));
+        pending.forEach((resolve) => resolve(undefined));
+        await running;
+      },
+      { persist },
+    );
+
+    expect(persist.getExtract).toHaveBeenCalledTimes(2);
+  });
+
   it("pays again when there is no request cache", async () => {
     fetchMock.mockResolvedValue(
       jsonResponse({
