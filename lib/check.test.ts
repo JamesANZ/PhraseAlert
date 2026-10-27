@@ -18,6 +18,7 @@ vi.mock("@/lib/billing/entitlements", () => ({
     webhookSecret: null,
   })),
   getEffectivePlan: vi.fn(() => "free"),
+  getEffectivePlansForUsers: vi.fn(async () => new Map<string, "free">()),
   planAllowsSms: vi.fn(() => false),
   planAllowsWebhook: vi.fn(() => false),
   shouldDeliverWebhook: vi.fn(() => false),
@@ -65,7 +66,11 @@ vi.mock("@/lib/monitoring-plan", async (importOriginal) => {
 });
 
 import { getCostMeter } from "@/lib/billing/check-cost";
-import { getUser, shouldDeliverWebhook } from "@/lib/billing/entitlements";
+import {
+  getEffectivePlansForUsers,
+  getUser,
+  shouldDeliverWebhook,
+} from "@/lib/billing/entitlements";
 import { hashExtractContent } from "@/lib/change-gate";
 import {
   runCheckForSearchGroup,
@@ -730,6 +735,14 @@ describe("runCheckForWatch", () => {
       queries: spec().search_queries,
       mode: "baseline",
     });
+  });
+
+  it("reuses cron's preloaded plans instead of querying users again", async () => {
+    await runCheckForSearchGroup([watchRow()], {
+      plansByUser: new Map([["u_test", "max"]]),
+    });
+
+    expect(vi.mocked(getEffectivePlansForUsers)).not.toHaveBeenCalled();
   });
 
   it("runs one search and stores one check for a search group", async () => {

@@ -11,11 +11,7 @@ import { getBillingStatus } from "@/lib/billing/entitlements";
 import { ensureWatchCategories } from "@/lib/categorize";
 import { initDb } from "@/lib/db";
 import { sharePath } from "@/lib/share";
-import {
-  countActiveWatches,
-  ensureMissingShareTokens,
-  listWatches,
-} from "@/lib/watches";
+import { ensureMissingShareTokens, listWatches } from "@/lib/watches";
 
 export default async function WatchesPage() {
   const session = await auth();
@@ -29,7 +25,7 @@ export default async function WatchesPage() {
     await ensureWatchCategories(await listWatches(userId), userId),
     userId,
   );
-  const activeCount = await countActiveWatches(userId);
+  const activeCount = watches.filter((watch) => watch.status === "watching").length;
   const billing = await getBillingStatus(userId);
   const limit = billing?.watchLimit ?? 3;
 

@@ -11,6 +11,7 @@
  */
 import {
   getEffectivePlan,
+  getEffectivePlansForUsers,
   getUser,
   planAllowsSms,
   shouldDeliverWebhook,
@@ -164,15 +165,21 @@ export async function runCheckForWatch(
  * @dev Leader spec (oldest row) drives search. Event window is spec.created_at
  *      so copies keep the original watch's start time.
  */
+export interface CheckRunOptions {
+  /** Effective plans already loaded by cron, keyed by user id. */
+  plansByUser?: Map<string, Plan>;
+}
+
 export async function runCheckForSearchGroup(
   watches: WatchRow[],
+  options: CheckRunOptions = {},
 ): Promise<CheckRunResult[]> {
   if (watches.length === 0) return [];
 
   return runWithCostMeter(async () => {
     const leader = pickSearchGroupLeader(watches);
     const judged = await judgeWatch(leader);
-    const groupPlan = await planForSearchGroup(watches);
+    const groupPlan = await planForSearchGroup(watches, options.plansByUser);
     const newState = buildSharedPlanState(leader, judged, groupPlan);
     const shared = await persistSharedJudgment(
       leader,
@@ -188,13 +195,16 @@ export async function runCheckForSearchGroup(
   });
 }
 
-async function planForSearchGroup(watches: WatchRow[]): Promise<Plan> {
-  const plans: Plan[] = [];
-  for (const watch of watches) {
-    const user = await getUser(watch.userId);
-    plans.push(user ? getEffectivePlan(user) : "free");
-  }
-  return mostGenerousPlan(plans);
+async function planForSearchGroup(
+  watches: WatchRow[],
+  preloaded?: Map<string, Plan>,
+): Promise<Plan> {
+  const plansByUser =
+    preloaded ??
+    (await getEffectivePlansForUsers(watches.map((watch) => watch.userId)));
+  return mostGenerousPlan(
+    watches.map((watch) => plansByUser.get(watch.userId) ?? "free"),
+  );
 }
 
 async function judgeWatch(watch: WatchRow): Promise<CheckJudgment> {

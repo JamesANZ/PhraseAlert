@@ -79,7 +79,9 @@ async function handle(request: Request) {
           break;
         }
         try {
-          const groupResults = await runCheckForSearchGroup(members);
+          const groupResults = await runCheckForSearchGroup(members, {
+            plansByUser: plans,
+          });
           for (const result of groupResults) {
             if (result.triggered) triggered += 1;
             results.push({

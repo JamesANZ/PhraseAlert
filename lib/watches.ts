@@ -54,20 +54,10 @@ function mapWatch(row: typeof watches.$inferSelect): WatchRow {
  */
 export async function countActiveWatches(userId: string): Promise<number> {
   const rows = await db
-    .select()
+    .select({ value: sql<number>`count(*)::int` })
     .from(watches)
     .where(and(eq(watches.userId, userId), eq(watches.status, "watching")));
-  return rows.length;
-}
-
-/** @notice True when user is under their plan's active watch limit. */
-export async function canCreateWatch(userId: string): Promise<boolean> {
-  return (await countActiveWatches(userId)) < (await getWatchLimit(userId));
-}
-
-/** @notice True when resuming a paused watch would not exceed the limit. */
-export async function canResumeWatch(userId: string): Promise<boolean> {
-  return (await countActiveWatches(userId)) < (await getWatchLimit(userId));
+  return rows[0]?.value ?? 0;
 }
 
 /**
@@ -87,6 +77,22 @@ export async function listWatches(userId: string): Promise<WatchRow[]> {
   return mapped.map((watch) =>
     sanitizeFindingsActivity(watch, triggeredGroups.has(watch.searchGroupId)),
   );
+}
+
+/** @notice Existing category labels without loading watch rows or check history. */
+export async function listWatchCategories(userId: string): Promise<string[]> {
+  const category = sql<string | null>`${watches.spec}->>'category'`;
+  const rows = await db
+    .select({ category })
+    .from(watches)
+    .where(eq(watches.userId, userId));
+  return [
+    ...new Set(
+      rows
+        .map((row) => row.category)
+        .filter((value): value is string => Boolean(value?.trim())),
+    ),
+  ];
 }
 
 /**
@@ -192,32 +198,38 @@ export async function createWatch(
   }
 
   const ownerId = userId;
-  const limit = await getWatchLimit(ownerId);
+  const [limit, activeCount] = await Promise.all([
+    getWatchLimit(ownerId),
+    countActiveWatches(ownerId),
+  ]);
 
-  if (!(await canCreateWatch(ownerId))) {
+  if (activeCount >= limit) {
     throw new Error(
       `Alert limit reached (${limit} active alerts). Upgrade your plan for more.`,
     );
   }
 
-  await db.insert(watches).values({
-    id: spec.id,
-    userId: ownerId,
-    rawInput: spec.raw_input,
-    spec: { ...spec, user_id: ownerId },
-    status: spec.status,
-    createdAt: spec.created_at,
-    triggeredAt: null,
-    lastActivityAt: spec.created_at,
-    lastViewedAt: spec.created_at,
-    shareToken: generateShareToken(),
-    searchGroupId: spec.id,
-    starred: false,
-  });
+  const inserted = await db
+    .insert(watches)
+    .values({
+      id: spec.id,
+      userId: ownerId,
+      rawInput: spec.raw_input,
+      spec: { ...spec, user_id: ownerId },
+      status: spec.status,
+      createdAt: spec.created_at,
+      triggeredAt: null,
+      lastActivityAt: spec.created_at,
+      lastViewedAt: spec.created_at,
+      shareToken: generateShareToken(),
+      searchGroupId: spec.id,
+      starred: false,
+    })
+    .returning();
 
-  const created = await getWatch(spec.id, ownerId);
+  const created = inserted[0];
   if (!created) throw new Error("Failed to create alert");
-  return created;
+  return mapWatch(created);
 }
 
 /**
@@ -314,11 +326,16 @@ export async function copySharedWatch(
   const copyStatus: WatchRow["status"] =
     source.status === "triggered" ? "triggered" : "watching";
 
-  if (copyStatus === "watching" && !(await canCreateWatch(userId))) {
-    const limit = await getWatchLimit(userId);
-    throw new Error(
-      `Alert limit reached (${limit} active alerts). Upgrade your plan for more.`,
-    );
+  if (copyStatus === "watching") {
+    const [limit, activeCount] = await Promise.all([
+      getWatchLimit(userId),
+      countActiveWatches(userId),
+    ]);
+    if (activeCount >= limit) {
+      throw new Error(
+        `Alert limit reached (${limit} active alerts). Upgrade your plan for more.`,
+      );
+    }
   }
 
   const id = `w_${crypto.randomUUID().slice(0, 8)}`;
@@ -368,18 +385,19 @@ export async function updateWatchStatus(
   const existing = await getWatch(id, userId);
   if (!existing) return null;
 
-  if (
-    status === "watching" &&
-    existing.status === "paused" &&
-    !(await canResumeWatch(userId))
-  ) {
-    const limit = await getWatchLimit(userId);
-    throw new Error(
-      `Alert limit reached (${limit} active alerts). Upgrade your plan or pause another alert.`,
-    );
+  if (status === "watching" && existing.status === "paused") {
+    const [limit, activeCount] = await Promise.all([
+      getWatchLimit(userId),
+      countActiveWatches(userId),
+    ]);
+    if (activeCount >= limit) {
+      throw new Error(
+        `Alert limit reached (${limit} active alerts). Upgrade your plan or pause another alert.`,
+      );
+    }
   }
 
-  await db
+  const updated = await db
     .update(watches)
     .set({
       status,
@@ -388,9 +406,10 @@ export async function updateWatchStatus(
           ? new Date().toISOString()
           : existing.triggeredAt,
     })
-    .where(and(eq(watches.id, id), eq(watches.userId, userId)));
+    .where(and(eq(watches.id, id), eq(watches.userId, userId)))
+    .returning();
 
-  return getWatch(id, userId);
+  return updated[0] ? mapWatch(updated[0]) : null;
 }
 
 /**
@@ -402,15 +421,13 @@ export async function setWatchStarred(
   userId: string,
   starred: boolean,
 ): Promise<WatchRow | null> {
-  const existing = await getWatch(id, userId);
-  if (!existing) return null;
-
-  await db
+  const updated = await db
     .update(watches)
     .set({ starred })
-    .where(and(eq(watches.id, id), eq(watches.userId, userId)));
+    .where(and(eq(watches.id, id), eq(watches.userId, userId)))
+    .returning();
 
-  return getWatch(id, userId);
+  return updated[0] ? mapWatch(updated[0]) : null;
 }
 
 /**
@@ -427,12 +444,13 @@ export async function updateWatchPlanState(
   const existing = await getWatch(id, userId);
   if (!existing) return null;
 
-  await db
+  const updated = await db
     .update(watches)
     .set({ spec: { ...existing.spec, plan_state: planState } })
-    .where(and(eq(watches.id, id), eq(watches.userId, userId)));
+    .where(and(eq(watches.id, id), eq(watches.userId, userId)))
+    .returning();
 
-  return getWatch(id, userId);
+  return updated[0] ? mapWatch(updated[0]) : null;
 }
 
 /**
@@ -443,15 +461,13 @@ export async function markWatchActivity(
   userId: string,
   at: string = new Date().toISOString(),
 ): Promise<WatchRow | null> {
-  const existing = await getWatch(id, userId);
-  if (!existing) return null;
-
-  await db
+  const updated = await db
     .update(watches)
     .set({ lastActivityAt: at })
-    .where(and(eq(watches.id, id), eq(watches.userId, userId)));
+    .where(and(eq(watches.id, id), eq(watches.userId, userId)))
+    .returning();
 
-  return getWatch(id, userId);
+  return updated[0] ? mapWatch(updated[0]) : null;
 }
 
 /**
@@ -462,15 +478,13 @@ export async function resetWatchActivity(
   id: string,
   userId: string,
 ): Promise<WatchRow | null> {
-  const existing = await getWatch(id, userId);
-  if (!existing) return null;
-
-  await db
+  const updated = await db
     .update(watches)
-    .set({ lastActivityAt: existing.createdAt })
-    .where(and(eq(watches.id, id), eq(watches.userId, userId)));
+    .set({ lastActivityAt: sql`${watches.createdAt}` })
+    .where(and(eq(watches.id, id), eq(watches.userId, userId)))
+    .returning();
 
-  return getWatch(id, userId);
+  return updated[0] ? mapWatch(updated[0]) : null;
 }
 
 /**
@@ -481,15 +495,13 @@ export async function markWatchViewed(
   userId: string,
   at: string = new Date().toISOString(),
 ): Promise<WatchRow | null> {
-  const existing = await getWatch(id, userId);
-  if (!existing) return null;
-
-  await db
+  const updated = await db
     .update(watches)
     .set({ lastViewedAt: at })
-    .where(and(eq(watches.id, id), eq(watches.userId, userId)));
+    .where(and(eq(watches.id, id), eq(watches.userId, userId)))
+    .returning();
 
-  return getWatch(id, userId);
+  return updated[0] ? mapWatch(updated[0]) : null;
 }
 
 /**
