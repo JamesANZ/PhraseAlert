@@ -101,9 +101,13 @@ ${items
   }
 }
 
+const CATEGORY_RETRY_COOLDOWN_MS = 15 * 60 * 1000;
+const categoryRetryAfter = new Map<string, number>();
+const categoryBackfills = new Map<string, Promise<WatchRow[]>>();
+
 /**
  * @notice Backfill missing categories on a user's watches and persist them.
- * @dev No-op when every spec already has a category. Failed HF calls are not persisted so they can retry.
+ * @dev Coalesces concurrent requests and backs off failed model or database calls.
  */
 export async function ensureWatchCategories(
   watches: WatchRow[],
@@ -112,40 +116,56 @@ export async function ensureWatchCategories(
   const missing = watches.filter((watch) => !watch.spec.category?.trim());
   if (missing.length === 0) return watches;
 
-  const existing = [
-    ...new Set(
-      watches
-        .map((watch) => watch.spec.category)
-        .filter((category): category is string => Boolean(category?.trim()))
-        .map(normalizeCategory),
-    ),
-  ];
+  const running = categoryBackfills.get(userId);
+  if (running) return running;
+  if ((categoryRetryAfter.get(userId) ?? 0) > Date.now()) return watches;
 
-  const assigned = await categorizeWatches(
-    missing.map((watch) => ({
-      id: watch.id,
-      rawInput: watch.rawInput,
-      clarifiedStatement: watch.spec.clarified_statement,
-    })),
-    existing,
-  );
+  const backfill = (async () => {
+    // Set the cooldown before the model call so overlapping requests cannot stampede it.
+    categoryRetryAfter.set(userId, Date.now() + CATEGORY_RETRY_COOLDOWN_MS);
+    const existing = [
+      ...new Set(
+        watches
+          .map((watch) => watch.spec.category)
+          .filter((category): category is string => Boolean(category?.trim()))
+          .map(normalizeCategory),
+      ),
+    ];
 
-  if (assigned.size === 0) return watches;
+    const assigned = await categorizeWatches(
+      missing.map((watch) => ({
+        id: watch.id,
+        rawInput: watch.rawInput,
+        clarifiedStatement: watch.spec.clarified_statement,
+      })),
+      existing,
+    );
 
-  const updates = [...assigned.entries()].map(([id, category]) => ({
-    id,
-    category,
-  }));
+    if (assigned.size === 0) return watches;
 
+    try {
+      await persistWatchCategories(
+        userId,
+        [...assigned.entries()].map(([id, category]) => ({ id, category })),
+      );
+      categoryRetryAfter.delete(userId);
+    } catch (err) {
+      console.warn("[category] failed to persist categories", err);
+    }
+
+    return watches.map((watch) => {
+      const category = assigned.get(watch.id);
+      if (!category) return watch;
+      return { ...watch, spec: { ...watch.spec, category } };
+    });
+  })();
+
+  categoryBackfills.set(userId, backfill);
   try {
-    await persistWatchCategories(userId, updates);
-  } catch (err) {
-    console.warn("[category] failed to persist categories", err);
+    return await backfill;
+  } finally {
+    if (categoryBackfills.get(userId) === backfill) {
+      categoryBackfills.delete(userId);
+    }
   }
-
-  return watches.map((watch) => {
-    const category = assigned.get(watch.id);
-    if (!category) return watch;
-    return { ...watch, spec: { ...watch.spec, category } };
-  });
 }

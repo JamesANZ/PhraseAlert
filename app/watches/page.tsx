@@ -4,6 +4,7 @@
  */
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { SubscriptionPanel } from "@/components/SubscriptionPanel";
 import { WatchList } from "@/components/WatchList";
 import { auth } from "@/lib/auth";
@@ -21,10 +22,11 @@ export default async function WatchesPage() {
 
   await initDb();
   const userId = session.user.id;
-  const watches = await ensureMissingShareTokens(
-    await ensureWatchCategories(await listWatches(userId), userId),
-    userId,
-  );
+  const listedWatches = await listWatches(userId);
+  after(async () => {
+    await ensureWatchCategories(listedWatches, userId);
+  });
+  const watches = await ensureMissingShareTokens(listedWatches, userId);
   const activeCount = watches.filter((watch) => watch.status === "watching").length;
   const billing = await getBillingStatus(userId);
   const limit = billing?.watchLimit ?? 3;
