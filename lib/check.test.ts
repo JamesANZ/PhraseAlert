@@ -25,10 +25,10 @@ vi.mock("@/lib/billing/entitlements", () => ({
 vi.mock("@/lib/checks", () => ({
   createCheck: vi.fn(async () => "chk_test"),
   createEvidence: vi.fn(async () => undefined),
-  listEvidenceUrlsForWatch: vi.fn(async () => new Set<string>()),
+  listEvidenceUrlsForSearchGroup: vi.fn(async () => new Set<string>()),
   updateCheckFindingsSummary: vi.fn(async () => undefined),
   updateCheckCostCents: vi.fn(async () => undefined),
-  watchHasTriggeredCheck: vi.fn(async () => false),
+  searchGroupHasTriggeredCheck: vi.fn(async () => false),
 }));
 vi.mock("@/lib/detector", () => ({
   detectEvent: vi.fn(),
@@ -74,8 +74,8 @@ import {
 } from "@/lib/check";
 import {
   createCheck,
-  listEvidenceUrlsForWatch,
-  watchHasTriggeredCheck,
+  listEvidenceUrlsForSearchGroup,
+  searchGroupHasTriggeredCheck,
 } from "@/lib/checks";
 import { detectEvent, detectEvents } from "@/lib/detector";
 import { decideNextAction } from "@/lib/monitoring-plan";
@@ -229,14 +229,14 @@ function mockDetect(
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(listEvidenceUrlsForWatch).mockResolvedValue(new Set());
+  vi.mocked(listEvidenceUrlsForSearchGroup).mockResolvedValue(new Set());
   vi.mocked(retrieveCandidates).mockResolvedValue([]);
   vi.mocked(retrieveByUrls).mockResolvedValue([]);
   vi.mocked(getUser).mockResolvedValue({
     email: "user@example.com",
   } as Awaited<ReturnType<typeof getUser>>);
   vi.mocked(decideNextAction).mockResolvedValue(nextAction());
-  vi.mocked(watchHasTriggeredCheck).mockResolvedValue(false);
+  vi.mocked(searchGroupHasTriggeredCheck).mockResolvedValue(false);
 });
 
 describe("runCheckForWatch", () => {
@@ -493,7 +493,7 @@ describe("runCheckForWatch", () => {
 
   it("keeps already-seen URLs blocked by default", async () => {
     const seenUrl = "https://news.example.com/seen";
-    vi.mocked(listEvidenceUrlsForWatch).mockResolvedValue(new Set([seenUrl]));
+    vi.mocked(listEvidenceUrlsForSearchGroup).mockResolvedValue(new Set([seenUrl]));
     vi.mocked(retrieveCandidates).mockResolvedValueOnce([
       candidate(seenUrl),
       candidate("https://news.example.com/new"),
@@ -510,7 +510,7 @@ describe("runCheckForWatch", () => {
   });
 
   it("treats a tracking-param URL as the same already-seen article", async () => {
-    vi.mocked(listEvidenceUrlsForWatch).mockResolvedValue(
+    vi.mocked(listEvidenceUrlsForSearchGroup).mockResolvedValue(
       new Set(["https://news.example.com/seen"]),
     );
     vi.mocked(retrieveCandidates).mockResolvedValueOnce([
@@ -532,7 +532,7 @@ describe("runCheckForWatch", () => {
     // A previous run saw the page while it showed no rain; the AI queued a
     // re-check for after the day ends. This run re-fetches it, now updated.
     const extract = "14.2 mm of rain recorded in Auckland on Saturday 25 July";
-    vi.mocked(listEvidenceUrlsForWatch).mockResolvedValue(
+    vi.mocked(listEvidenceUrlsForSearchGroup).mockResolvedValue(
       new Set([REVISIT_URL]),
     );
     vi.mocked(retrieveByUrls).mockResolvedValue([page(REVISIT_URL, extract)]);
@@ -583,7 +583,7 @@ describe("runCheckForWatch", () => {
   it("skips detectEvent when a revisited page fingerprint is unchanged", async () => {
     const extract = "official page still shows no change";
     const hash = hashExtractContent(extract);
-    vi.mocked(listEvidenceUrlsForWatch).mockResolvedValue(
+    vi.mocked(listEvidenceUrlsForSearchGroup).mockResolvedValue(
       new Set([REVISIT_URL]),
     );
     vi.mocked(retrieveByUrls).mockResolvedValue([page(REVISIT_URL, extract)]);
@@ -637,7 +637,7 @@ describe("runCheckForWatch", () => {
       candidate("https://news.example.com/forecast"),
     ]);
     mockDetect(() => ({ verdict: "NOT_TRIGGERED", confidence: 0.85 }));
-    vi.mocked(watchHasTriggeredCheck).mockResolvedValue(false);
+    vi.mocked(searchGroupHasTriggeredCheck).mockResolvedValue(false);
 
     await runCheckForWatch({
       ...watchRow(),
@@ -665,7 +665,7 @@ describe("runCheckForWatch", () => {
   });
 
   it("refuses a queued re-check whose per-URL budget is exhausted", async () => {
-    vi.mocked(listEvidenceUrlsForWatch).mockResolvedValue(
+    vi.mocked(listEvidenceUrlsForSearchGroup).mockResolvedValue(
       new Set([REVISIT_URL]),
     );
     mockDetect(() => ({ verdict: "NOT_TRIGGERED", confidence: 0.8 }));
@@ -732,7 +732,7 @@ describe("runCheckForWatch", () => {
     });
   });
 
-  it("runs one search for every watching copy in a search group", async () => {
+  it("runs one search and stores one check for a search group", async () => {
     vi.mocked(retrieveCandidates).mockResolvedValueOnce([
       candidate("https://cnbc.com/cramer-bitcoin"),
     ]);
@@ -755,7 +755,16 @@ describe("runCheckForWatch", () => {
       "w_copy",
       "w_test",
     ]);
-    expect(vi.mocked(createCheck)).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(createCheck)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(createCheck)).toHaveBeenCalledWith(
+      expect.objectContaining({
+        watchId: "w_test",
+        searchGroupId: "w_test",
+      }),
+    );
+    expect(new Set(results.map((row) => row.checkId))).toEqual(
+      new Set(["chk_test"]),
+    );
     expect(vi.mocked(updateWatchPlanState)).toHaveBeenCalledTimes(2);
     expect(results[0]?.decision.should_notify).toBe(
       results[1]?.decision.should_notify,
@@ -764,12 +773,6 @@ describe("runCheckForWatch", () => {
       results.every((row) => row.decision.top_verdict === "NOT_TRIGGERED"),
     ).toBe(true);
     expect(results.every((row) => row.triggered === false)).toBe(true);
-    expect(
-      vi
-        .mocked(createCheck)
-        .mock.calls.map((call) => call[0]?.watchId)
-        .sort(),
-    ).toEqual(["w_copy", "w_test"]);
   });
 
   it("notifies every watching copy from the shared search-group judgment", async () => {
@@ -797,7 +800,14 @@ describe("runCheckForWatch", () => {
     expect(vi.mocked(detectEvents)).toHaveBeenCalledTimes(1);
     expect(results.every((row) => row.triggered)).toBe(true);
     expect(results.every((row) => row.decision.should_notify)).toBe(true);
+    expect(vi.mocked(createCheck)).toHaveBeenCalledTimes(1);
     expect(vi.mocked(sendWatchTriggeredEmail)).toHaveBeenCalledTimes(2);
+    expect(
+      vi
+        .mocked(sendWatchTriggeredEmail)
+        .mock.calls.map((call) => call[1].watchId)
+        .sort(),
+    ).toEqual(["w_copy", "w_test"]);
     expect(vi.mocked(updateWatchStatus)).toHaveBeenCalledWith(
       "w_copy",
       "u_copy",

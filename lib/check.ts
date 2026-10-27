@@ -3,8 +3,8 @@
  * @notice Runs a retrieval → filter → detect → decide cycle for a watch,
  *         with up to one extra AI-directed round (backup searches and/or page
  *         re-checks) when the first round is inconclusive.
- * @dev Copies of a shared alert share one judgment; each member still gets its
- *      own check row, notifications, and status. Quiet-check change gate:
+ * @dev Copies of a shared alert share one judgment, check row, and evidence set;
+ *      each member still gets its own notifications and status. Change gate:
  *      unchanged revisit extracts skip detectEvent; rounds with zero judged
  *      candidates skip the dig-deeper planner LLM.
  * @custom:pipeline step 5 — check (orchestrates retrieve, filter, detect, decide, plan)
@@ -29,10 +29,10 @@ import {
 import {
   createCheck,
   createEvidence,
-  listEvidenceUrlsForWatch,
+  listEvidenceUrlsForSearchGroup,
+  searchGroupHasTriggeredCheck,
   updateCheckFindingsSummary,
   updateCheckCostCents,
-  watchHasTriggeredCheck,
 } from "@/lib/checks";
 import {
   decideFromEvidence,
@@ -46,7 +46,10 @@ import {
   partitionRetrievalFilters,
   normalizeUrl,
 } from "@/lib/filter";
-import { buildFindingsForNotify } from "@/lib/findings";
+import {
+  buildFindingsForNotify,
+  type WatchFindings,
+} from "@/lib/findings";
 import {
   clampRecheckHours,
   decideNextAction,
@@ -131,6 +134,12 @@ interface CheckJudgment {
   checkTrace: CheckTrace;
 }
 
+interface SharedCheck {
+  checkId: string;
+  decision: DecideResult;
+  findings: WatchFindings | null;
+}
+
 /**
  * @notice Execute a scheduled or manual check for one watch.
  * @dev Round 1 runs baseline queries in cheap "baseline" retrieval mode, or
@@ -151,7 +160,7 @@ export async function runCheckForWatch(
 }
 
 /**
- * @notice One retrieval/judgment pass, then persist + notify every watching copy.
+ * @notice Persist one group judgment, then fan out delivery and member state.
  * @dev Leader spec (oldest row) drives search. Event window is spec.created_at
  *      so copies keep the original watch's start time.
  */
@@ -160,17 +169,20 @@ export async function runCheckForSearchGroup(
 ): Promise<CheckRunResult[]> {
   if (watches.length === 0) return [];
 
-  return runWithCostMeter(async (meter) => {
+  return runWithCostMeter(async () => {
     const leader = pickSearchGroupLeader(watches);
     const judged = await judgeWatch(leader);
     const groupPlan = await planForSearchGroup(watches);
     const newState = buildSharedPlanState(leader, judged, groupPlan);
-    const sharedCost = meter.snapshot();
+    const shared = await persistSharedJudgment(
+      leader,
+      judged,
+      watches.some((watch) => watch.status === "watching"),
+    );
 
     const results: CheckRunResult[] = [];
     for (const watch of watches) {
-      meter.restore(sharedCost);
-      results.push(await persistJudgment(watch, judged, newState));
+      results.push(await persistMemberOutcome(watch, judged, newState, shared));
     }
     return results;
   });
@@ -196,7 +208,7 @@ async function judgeWatch(watch: WatchRow): Promise<CheckJudgment> {
     ? planState.pending_actions
     : null;
 
-  const seenUrls = await listEvidenceUrlsForWatch(watch.id);
+  const seenUrls = await listEvidenceUrlsForSearchGroup(watch.searchGroupId);
   const evaluatedThisRun = new Set<string>();
   const evidenceRecords: EvidenceRecord[] = [];
   const retrievalTrace = emptyRetrievalTrace(getRetrievalProvider());
@@ -482,13 +494,13 @@ function buildSharedPlanState(
   return newState;
 }
 
-async function persistJudgment(
-  watch: WatchRow,
+async function persistSharedJudgment(
+  leader: WatchRow,
   judged: CheckJudgment,
-  newState: PlanRuntimeState,
-): Promise<CheckRunResult> {
-  const spec = watch.spec;
-  let { decision, evidenceRecords, now } = judged;
+  hasWatchingMember: boolean,
+): Promise<SharedCheck> {
+  const { evidenceRecords } = judged;
+  let decision = judged.decision;
   if (decision.should_notify && primaryVetoesNotify(evidenceRecords)) {
     decision = {
       ...decision,
@@ -500,7 +512,8 @@ async function persistJudgment(
   }
 
   const checkId = await createCheck({
-    watchId: watch.id,
+    watchId: leader.id,
+    searchGroupId: leader.searchGroupId,
     sourcesRetrieved: judged.sourcesRetrieved,
     sourcesEvaluated: evidenceRecords.length,
     verdict: decision.top_verdict,
@@ -529,18 +542,42 @@ async function persistJudgment(
     })),
   );
 
-  let triggered = false;
-  if (decision.should_notify && watch.status === "watching") {
-    const findings = await buildFindingsForNotify({
-      watchId: watch.id,
+  let findings: WatchFindings | null = null;
+  if (decision.should_notify && hasWatchingMember) {
+    findings = await buildFindingsForNotify({
+      watchId: leader.id,
       checkId,
-      rawInput: watch.rawInput,
-      clarified: spec.clarified_statement,
+      rawInput: leader.rawInput,
+      clarified: leader.spec.clarified_statement,
       decision,
     });
     await updateCheckFindingsSummary(checkId, findings.summary);
     await updateCheckCostCents(checkId, currentCheckCostCents());
+  }
 
+  return { checkId, decision, findings };
+}
+
+async function persistMemberOutcome(
+  watch: WatchRow,
+  judged: CheckJudgment,
+  newState: PlanRuntimeState,
+  shared: SharedCheck,
+): Promise<CheckRunResult> {
+  const spec = watch.spec;
+  const { checkId, decision } = shared;
+  const { evidenceRecords, now } = judged;
+  const findings = shared.findings
+    ? {
+        ...shared.findings,
+        watchId: watch.id,
+        rawInput: watch.rawInput,
+        clarified: spec.clarified_statement,
+      }
+    : null;
+
+  let triggered = false;
+  if (decision.should_notify && watch.status === "watching" && findings) {
     const user = await getUser(watch.userId);
     if (user?.email) {
       try {
@@ -603,7 +640,7 @@ async function persistJudgment(
     }
   } else if (watchHasFindings(watch)) {
     try {
-      if (!(await watchHasTriggeredCheck(watch.id))) {
+      if (!(await searchGroupHasTriggeredCheck(watch.searchGroupId))) {
         await resetWatchActivity(watch.id, watch.userId);
       }
     } catch (err) {

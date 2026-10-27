@@ -15,6 +15,13 @@
       "when": 1793059177553,
       "tag": "0001_lying_ben_parker",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1793059641774,
+      "tag": "0002_third_magik",
+      "breakpoints": true
     }
   ]
 }

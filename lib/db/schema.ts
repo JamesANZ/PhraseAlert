@@ -188,14 +188,17 @@ export const watches = pgTable(
   }),
 );
 
-/** @dev One scheduled or manual check run against a watch. */
+/** @dev One retrieval and judgment run shared by every copy in a search group. */
 export const checks = pgTable(
   "checks",
   {
     id: text("id").primaryKey(),
-    watchId: text("watch_id")
-      .notNull()
-      .references(() => watches.id, { onDelete: "cascade" }),
+    /** @dev Original writer only; cleared on delete so copies retain group history. */
+    watchId: text("watch_id").references(() => watches.id, {
+      onDelete: "set null",
+    }),
+    /** @dev Stable shared-alert identity used for history and evidence lookups. */
+    searchGroupId: text("search_group_id"),
     ranAt: text("ran_at").notNull(),
     sourcesRetrieved: integer("sources_retrieved").notNull().default(0),
     sourcesEvaluated: integer("sources_evaluated").notNull().default(0),
@@ -213,6 +216,10 @@ export const checks = pgTable(
   },
   (table) => ({
     watchRanIdx: index("checks_watch_ran_idx").on(table.watchId, table.ranAt),
+    searchGroupRanIdx: index("checks_search_group_ran_idx").on(
+      table.searchGroupId,
+      table.ranAt,
+    ),
   }),
 );
 

@@ -4,17 +4,14 @@
  * @dev Phase 2 product layer. Active watch count is `watching` only; triggered and paused do not count toward limits.
  */
 import { getWatchLimit } from "@/lib/billing/entitlements";
-import {
-  copyChecksToWatch,
-  listWatchIdsWithTriggeredChecks,
-} from "@/lib/checks";
+import { listSearchGroupIdsWithTriggeredChecks } from "@/lib/checks";
 import { sanitizeFindingsActivity } from "@/lib/watch-filter";
 import { db } from "@/lib/db";
-import { checks, evidence, watches } from "@/lib/db/schema";
+import { checks, watches } from "@/lib/db/schema";
 import { cloneWatchSpecForCopy, searchGroupIdOf } from "@/lib/search-group";
 import { extractShareToken, generateShareToken } from "@/lib/share";
 import type { PlanRuntimeState, WatchSpec } from "@/types";
-import { and, desc, eq, gt, inArray, isNotNull, isNull, or } from "drizzle-orm";
+import { and, desc, eq, gt, isNotNull, isNull, or, sql } from "drizzle-orm";
 
 /** @dev Application-level watch record with camelCase fields and embedded WatchSpec JSON. */
 export interface WatchRow {
@@ -84,11 +81,11 @@ export async function listWatches(userId: string): Promise<WatchRow[]> {
     .where(eq(watches.userId, userId))
     .orderBy(desc(watches.createdAt));
   const mapped = rows.map(mapWatch);
-  const triggeredIds = await listWatchIdsWithTriggeredChecks(
-    mapped.map((watch) => watch.id),
+  const triggeredGroups = await listSearchGroupIdsWithTriggeredChecks(
+    [...new Set(mapped.map((watch) => watch.searchGroupId))],
   );
   return mapped.map((watch) =>
-    sanitizeFindingsActivity(watch, triggeredIds.has(watch.id)),
+    sanitizeFindingsActivity(watch, triggeredGroups.has(watch.searchGroupId)),
   );
 }
 
@@ -353,16 +350,6 @@ export async function copySharedWatch(
     throw err;
   }
 
-  try {
-    await copyChecksToWatch(source.id, id);
-  } catch (err) {
-    console.error("[watch] failed to copy findings onto shared clone", {
-      sourceId: source.id,
-      copyId: id,
-      err,
-    });
-  }
-
   const created = await getWatch(id, userId);
   if (!created) throw new Error("Failed to copy alert");
   return { watch: created, alreadyHad: false };
@@ -552,7 +539,7 @@ export async function persistWatchCategories(
 
 /**
  * @notice Permanently delete a watch for the owning user.
- * @dev Removes evidence → checks → watch so FK constraints cannot block deletion.
+ * @dev Shared history survives while copies remain; the last member removes it.
  * @return True if a row was deleted.
  */
 export async function deleteWatch(
@@ -560,29 +547,30 @@ export async function deleteWatch(
   userId: string,
 ): Promise<boolean> {
   const owned = await db
-    .select({ id: watches.id })
+    .select({ id: watches.id, searchGroupId: watches.searchGroupId })
     .from(watches)
     .where(and(eq(watches.id, id), eq(watches.userId, userId)))
     .limit(1);
   if (owned.length === 0) return false;
 
-  const checkIds = (
-    await db
-      .select({ id: checks.id })
-      .from(checks)
-      .where(eq(checks.watchId, id))
-  ).map((row) => row.id);
-
-  if (checkIds.length > 0) {
-    await db.delete(evidence).where(inArray(evidence.checkId, checkIds));
-    await db.delete(checks).where(eq(checks.watchId, id));
-  }
-
+  const groupId = owned[0]!.searchGroupId || id;
   const deleted = await db
     .delete(watches)
     .where(and(eq(watches.id, id), eq(watches.userId, userId)))
     .returning({ id: watches.id });
-  return deleted.length > 0;
+  if (deleted.length === 0) return false;
+
+  await db.delete(checks).where(
+    and(
+      eq(checks.searchGroupId, groupId),
+      sql`NOT EXISTS (
+        SELECT 1 FROM watches
+        WHERE search_group_id = ${groupId}
+          OR (id = ${groupId} AND search_group_id IS NULL)
+      )`,
+    ),
+  );
+  return true;
 }
 
 /**
