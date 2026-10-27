@@ -177,53 +177,73 @@ export const watches = pgTable(
       table.userId,
       table.searchGroupId,
     ),
+    userCreatedIdx: index("watches_user_created_idx").on(
+      table.userId,
+      table.createdAt,
+    ),
+    userStatusIdx: index("watches_user_status_idx").on(
+      table.userId,
+      table.status,
+    ),
   }),
 );
 
 /** @dev One scheduled or manual check run against a watch. */
-export const checks = pgTable("checks", {
-  id: text("id").primaryKey(),
-  watchId: text("watch_id")
-    .notNull()
-    .references(() => watches.id, { onDelete: "cascade" }),
-  ranAt: text("ran_at").notNull(),
-  sourcesRetrieved: integer("sources_retrieved").notNull().default(0),
-  sourcesEvaluated: integer("sources_evaluated").notNull().default(0),
-  verdict: text("verdict"),
-  confidence: integer("confidence"),
-  modelUsed: text("model_used"),
-  escalated: boolean("escalated").notNull().default(false),
-  costCents: integer("cost_cents").notNull().default(0),
-  /** @dev Human-readable decide-layer reasoning for this check. */
-  decideReasoning: text("decide_reasoning"),
-  /** @dev Model-written user-facing summary stored when a watch notifies. */
-  findingsSummary: text("findings_summary"),
-  /** @dev Provider, queries, dropped URLs, and why detection was skipped. */
-  checkTrace: jsonb("check_trace").$type<CheckTrace>(),
-});
+export const checks = pgTable(
+  "checks",
+  {
+    id: text("id").primaryKey(),
+    watchId: text("watch_id")
+      .notNull()
+      .references(() => watches.id, { onDelete: "cascade" }),
+    ranAt: text("ran_at").notNull(),
+    sourcesRetrieved: integer("sources_retrieved").notNull().default(0),
+    sourcesEvaluated: integer("sources_evaluated").notNull().default(0),
+    verdict: text("verdict"),
+    confidence: integer("confidence"),
+    modelUsed: text("model_used"),
+    escalated: boolean("escalated").notNull().default(false),
+    costCents: integer("cost_cents").notNull().default(0),
+    /** @dev Human-readable decide-layer reasoning for this check. */
+    decideReasoning: text("decide_reasoning"),
+    /** @dev Model-written user-facing summary stored when a watch notifies. */
+    findingsSummary: text("findings_summary"),
+    /** @dev Provider, queries, dropped URLs, and why detection was skipped. */
+    checkTrace: jsonb("check_trace").$type<CheckTrace>(),
+  },
+  (table) => ({
+    watchRanIdx: index("checks_watch_ran_idx").on(table.watchId, table.ranAt),
+  }),
+);
 
 /** @dev Per-URL judgment stored for a check (audit trail for notifications). */
-export const evidence = pgTable("evidence", {
-  id: text("id").primaryKey(),
-  checkId: text("check_id")
-    .notNull()
-    .references(() => checks.id, { onDelete: "cascade" }),
-  url: text("url").notNull(),
-  domain: text("domain").notNull(),
-  title: text("title"),
-  publishedAt: text("published_at"),
-  snippet: text("snippet"),
-  verdict: text("verdict"),
-  /** @dev Detector confidence stored as 0–100 integer. */
-  confidence: integer("confidence"),
-  reasoning: text("reasoning"),
-  /** @dev Cited passage judged for this source. */
-  quote: text("quote"),
-  /** @dev Figure or outcome named in the quote. */
-  claimedValue: text("claimed_value"),
-  /** @dev Event date the source claims, distinct from published_at. */
-  eventDateClaimed: text("event_date_claimed"),
-});
+export const evidence = pgTable(
+  "evidence",
+  {
+    id: text("id").primaryKey(),
+    checkId: text("check_id")
+      .notNull()
+      .references(() => checks.id, { onDelete: "cascade" }),
+    url: text("url").notNull(),
+    domain: text("domain").notNull(),
+    title: text("title"),
+    publishedAt: text("published_at"),
+    snippet: text("snippet"),
+    verdict: text("verdict"),
+    /** @dev Detector confidence stored as 0–100 integer. */
+    confidence: integer("confidence"),
+    reasoning: text("reasoning"),
+    /** @dev Cited passage judged for this source. */
+    quote: text("quote"),
+    /** @dev Figure or outcome named in the quote. */
+    claimedValue: text("claimed_value"),
+    /** @dev Event date the source claims, distinct from published_at. */
+    eventDateClaimed: text("event_date_claimed"),
+  },
+  (table) => ({
+    checkIdx: index("evidence_check_idx").on(table.checkId),
+  }),
+);
 
 export type DbUser = typeof authUsers.$inferSelect;
 
