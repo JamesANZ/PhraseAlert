@@ -5,6 +5,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
+import { AlertSuggestions } from "@/components/AlertSuggestions";
 import { SubscriptionPanel } from "@/components/SubscriptionPanel";
 import { WatchList } from "@/components/WatchList";
 import { auth } from "@/lib/auth";
@@ -76,6 +77,7 @@ export default async function WatchesPage() {
             periodLabel={periodLabel}
           />
         </header>
+        <AlertSuggestions />
         <WatchList watches={items} />
       </div>
     </main>

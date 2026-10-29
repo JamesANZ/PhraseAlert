@@ -22,6 +22,13 @@
       "when": 1793059641774,
       "tag": "0002_third_magik",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1793314320903,
+      "tag": "0003_suggestion_cache",
+      "breakpoints": true
     }
   ]
 }

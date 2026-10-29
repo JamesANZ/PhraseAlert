@@ -270,3 +270,19 @@ export const retrievalCache = pgTable(
     expiresAtIdx: index("retrieval_cache_expires_at_idx").on(table.expiresAt),
   }),
 );
+
+/**
+ * @title suggestion_cache
+ * @notice Short-TTL alert phrases for My alerts. Separate from retrieval_cache.
+ */
+export const suggestionCache = pgTable(
+  "suggestion_cache",
+  {
+    cacheKey: text("cache_key").primaryKey(),
+    suggestions: jsonb("suggestions").$type<string[]>().notNull(),
+    expiresAt: timestamp("expires_at", { mode: "date" }).notNull(),
+  },
+  (table) => ({
+    expiresAtIdx: index("suggestion_cache_expires_at_idx").on(table.expiresAt),
+  }),
+);
