@@ -1,5 +1,9 @@
 import { and, eq } from "drizzle-orm";
-import { PLUS_MONTHLY_PRICE_CENTS, PREPAID_PERIOD_MS } from "@/lib/constants";
+import {
+  isMasterAccount,
+  PLUS_MONTHLY_PRICE_CENTS,
+  PREPAID_PERIOD_MS,
+} from "@/lib/constants";
 import { db } from "@/lib/db";
 import { billingEvents, subscriptions } from "@/lib/db/schema";
 import {
@@ -164,6 +168,11 @@ export async function downgradeUser(
 ): Promise<{
   paused: Awaited<ReturnType<typeof pauseExcessWatches>>;
 }> {
+  const user = await getUser(userId);
+  if (user && isMasterAccount(user.email)) {
+    return { paused: [] };
+  }
+
   if (toPlan === "free") {
     await revokePaidPlan(userId);
   } else {

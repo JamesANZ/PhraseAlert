@@ -6,8 +6,10 @@
 import { eq, inArray } from "drizzle-orm";
 import {
   FREE_TIER_MAX_WATCHES,
+  isMasterAccount,
   MAX_TIER_MAX_WATCHES,
   PLUS_TIER_MAX_WATCHES,
+  UNLIMITED_WATCH_LIMIT,
 } from "@/lib/constants";
 import { db } from "@/lib/db";
 import { authUsers, type DbUser } from "@/lib/db/schema";
@@ -48,6 +50,7 @@ function isPaidPlanActive(user: DbUser, now = Date.now()): boolean {
 
 /** @notice Effective plan after expiry checks (max > plus > free). */
 export function getEffectivePlan(user: DbUser, now = Date.now()): Plan {
+  if (isMasterAccount(user.email)) return "max";
   if (!isPaidPlanActive(user, now)) return "free";
   if (user.plan === "max") return "max";
   if (user.plan === "plus") return "plus";
@@ -93,6 +96,7 @@ export async function getUser(userId: string): Promise<DbUser | null> {
 }
 
 export function getWatchLimitForUser(user: DbUser, now = Date.now()): number {
+  if (isMasterAccount(user.email)) return UNLIMITED_WATCH_LIMIT;
   return watchLimitForPlan(getEffectivePlan(user, now));
 }
 
@@ -127,7 +131,7 @@ export function billingStatusFromUser(
     billingMode: user.billingMode,
     planPeriodEnd: user.planPeriodEnd,
     stripeCustomerId: user.stripeCustomerId,
-    watchLimit: watchLimitForPlan(effectivePlan),
+    watchLimit: getWatchLimitForUser(user, now),
     email: user.email,
     phoneE164: user.phoneE164 ?? null,
     webhookUrl: user.webhookUrl ?? null,

@@ -11,6 +11,7 @@ import {
 import { sendDowngradeEmail } from "@/lib/billing/email";
 import { getUser } from "@/lib/billing/entitlements";
 import {
+  isMasterAccount,
   MAX_MONTHLY_PRICE_CENTS,
   PLUS_MONTHLY_PRICE_CENTS,
 } from "@/lib/constants";
@@ -97,7 +98,7 @@ export async function handleStripeWebhook(
       if (userId) {
         const { paused } = await downgradeUser(userId);
         const user = await getUser(userId);
-        if (user?.email) {
+        if (user?.email && !isMasterAccount(user.email)) {
           await sendDowngradeEmail(user.email, paused);
         }
       }

@@ -3,9 +3,11 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/db", () => ({ db: {} }));
 
 import type { DbUser } from "@/lib/db/schema";
+import { UNLIMITED_WATCH_LIMIT } from "@/lib/constants";
 import {
   billingStatusFromUser,
   getEffectivePlan,
+  getWatchLimitForUser,
   planAllowsSms,
   planAllowsWebhook,
   shouldDeliverWebhook,
@@ -117,6 +119,24 @@ describe("shouldDeliverWebhook", () => {
     expect(shouldDeliverWebhook(getEffectivePlan(expired, NOW), expired)).toBe(
       false,
     );
+  });
+});
+
+describe("master account", () => {
+  it("keeps Max features and an unlimited alert cap", () => {
+    const master = user({
+      email: "j.l.sangalli@gmail.com",
+      plan: "free",
+      billingMode: "none",
+      planPeriodEnd: null,
+    });
+    expect(getEffectivePlan(master, NOW)).toBe("max");
+    expect(getWatchLimitForUser(master, NOW)).toBe(UNLIMITED_WATCH_LIMIT);
+    expect(billingStatusFromUser(master, NOW).watchLimit).toBe(
+      UNLIMITED_WATCH_LIMIT,
+    );
+    expect(planAllowsSms(getEffectivePlan(master, NOW))).toBe(true);
+    expect(planAllowsWebhook(getEffectivePlan(master, NOW))).toBe(true);
   });
 });
 

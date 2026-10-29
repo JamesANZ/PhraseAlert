@@ -7,6 +7,7 @@ import { auth } from "@/lib/auth";
 import { getBillingStatus } from "@/lib/billing/entitlements";
 import {
   FREE_TIER_MAX_WATCHES,
+  isUnlimitedWatchLimit,
   MAX_MONTHLY_PRICE_CENTS,
   MAX_TIER_MAX_WATCHES,
   PLUS_MONTHLY_PRICE_CENTS,
@@ -101,7 +102,9 @@ export default async function BillingPage({
           <div>
             <p className="billing-label">Active alerts</p>
             <p className="billing-value">
-              {activeWatches} / {status.watchLimit}
+              {isUnlimitedWatchLimit(status.watchLimit)
+                ? `${activeWatches} / unlimited`
+                : `${activeWatches} / ${status.watchLimit}`}
             </p>
           </div>
           {periodLabel && isPaid && (

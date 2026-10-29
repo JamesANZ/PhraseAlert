@@ -13,6 +13,28 @@ export const PLUS_TIER_MAX_WATCHES = 25;
 /** @notice Maximum active watches when Max is active. */
 export const MAX_TIER_MAX_WATCHES = 100;
 
+/**
+ * @notice Active-alert cap for the master account (no practical limit).
+ * @dev Finite so billing JSON stays valid. UI treats this value as unlimited.
+ */
+export const UNLIMITED_WATCH_LIMIT = 1_000_000;
+
+/** @notice Owner accounts that keep Max features and an unlimited alert cap. */
+export const MASTER_ACCOUNT_EMAILS = ["j.l.sangalli@gmail.com"] as const;
+
+/** @notice True when the email is a comped master account. */
+export function isMasterAccount(email: string | null | undefined): boolean {
+  if (!email) return false;
+  return MASTER_ACCOUNT_EMAILS.some(
+    (master) => master.toLowerCase() === email.trim().toLowerCase(),
+  );
+}
+
+/** @notice True when a watch cap should be shown as unlimited. */
+export function isUnlimitedWatchLimit(limit: number): boolean {
+  return limit >= UNLIMITED_WATCH_LIMIT;
+}
+
 /** @notice Plus subscription price in US cents ($9.99/month). */
 export const PLUS_MONTHLY_PRICE_CENTS = 999;
 

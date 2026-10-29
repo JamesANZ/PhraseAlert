@@ -1,4 +1,4 @@
-import { EXPIRY_REMINDER_DAYS } from "@/lib/constants";
+import { EXPIRY_REMINDER_DAYS, isMasterAccount } from "@/lib/constants";
 import {
   listExpiredPaidUsers,
   listUsersNeedingExpiryReminders,
@@ -46,6 +46,7 @@ export async function runBillingMaintenance(now = Date.now()): Promise<{
 
   const expired = await listExpiredPaidUsers(now);
   for (const user of expired) {
+    if (isMasterAccount(user.email)) continue;
     const { paused } = await downgradeUser(user.id);
     if (user.email) {
       await sendDowngradeEmail(user.email, paused);

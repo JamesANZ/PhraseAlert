@@ -7,6 +7,7 @@
 import Link from "next/link";
 import { SmsPhoneForm } from "@/components/SmsPhoneForm";
 import type { BillingMode, Plan } from "@/lib/billing/entitlements";
+import { isUnlimitedWatchLimit } from "@/lib/constants";
 
 interface SubscriptionPanelProps {
   effectivePlan: Plan;
@@ -62,7 +63,9 @@ export function SubscriptionPanel({
             </span>
           </p>
           <p className="subscription-panel-meta">
-            {activeCount} of {watchLimit} active
+            {isUnlimitedWatchLimit(watchLimit)
+              ? `${activeCount} active · unlimited`
+              : `${activeCount} of ${watchLimit} active`}
             {email ? ` · ${email}` : ""}
             {periodLabel
               ? ` · ${billingMode === "prepaid" ? "Expires" : "Renews"} ${periodLabel}`
