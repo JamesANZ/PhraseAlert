@@ -166,4 +166,26 @@ describe("assessVagueness", () => {
     expect(result.classification).toBe("VAGUE");
     expect(result.interpretations).toBeUndefined();
   });
+
+  it("names a pasted page as the subject before judging specificity", async () => {
+    vi.mocked(askJev).mockResolvedValue(
+      jevSpecificity({
+        topic: 0,
+        underspecified: 0.02,
+        specific: 0.98,
+      }) as never,
+    );
+
+    await assessVagueness(
+      "Notify me if this page announces a new AI course https://www.unsw.edu.au/ai/courses/sydney",
+    );
+
+    const sentence = vi.mocked(askJev).mock.calls[0]![0] as {
+      watch_sentence: string;
+    };
+    expect(sentence.watch_sentence).toMatch(
+      /^On the page https:\/\/www\.unsw\.edu\.au\/ai\/courses\/sydney \(unsw\.edu\.au\),/,
+    );
+    expect(completeJson).not.toHaveBeenCalled();
+  });
 });

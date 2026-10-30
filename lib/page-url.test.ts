@@ -1,0 +1,82 @@
+import { describe, expect, it } from "vitest";
+import {
+  addedPageText,
+  extractPublicPageUrls,
+  isSameSiteUrl,
+  meaningfulAddedText,
+  pageUrlFromInputs,
+  registrableSiteDomain,
+  sentenceForSpecificity,
+} from "./page-url";
+
+const BASELINE =
+  "Current courses include data science. No new AI intake is listed on this page.";
+
+describe("registrableSiteDomain", () => {
+  it("keeps the university site, including subdomains", () => {
+    expect(registrableSiteDomain("www.unsw.edu.au")).toBe("unsw.edu.au");
+    expect(registrableSiteDomain("news.unsw.edu.au")).toBe("unsw.edu.au");
+    expect(registrableSiteDomain("example.com")).toBe("example.com");
+    expect(registrableSiteDomain("blog.example.com")).toBe("example.com");
+    expect(registrableSiteDomain("news.bbc.co.uk")).toBe("bbc.co.uk");
+  });
+});
+
+describe("page URLs", () => {
+  it("uses one public URL and ignores a second link", () => {
+    const one =
+      "Notify me if this page announces a course https://www.unsw.edu.au/ai/courses/sydney";
+    expect(extractPublicPageUrls(one)).toEqual([
+      "https://www.unsw.edu.au/ai/courses/sydney",
+    ]);
+    expect(
+      pageUrlFromInputs(
+        `${one} and https://example.com/other`,
+        "Notify me if a new AI course opens",
+      ),
+    ).toBeNull();
+  });
+
+  it("keeps the original URL when a clarification drops it", () => {
+    expect(
+      pageUrlFromInputs(
+        "Notify me https://www.unsw.edu.au/ai",
+        "Notify me if a new AI course opens",
+      ),
+    ).toBe("https://www.unsw.edu.au/ai");
+  });
+
+  it("names the page in the specificity sentence", () => {
+    expect(
+      sentenceForSpecificity(
+        "Notify me if this announces a new AI course https://news.unsw.edu.au/ai",
+      ),
+    ).toBe(
+      "On the page https://news.unsw.edu.au/ai (unsw.edu.au), Notify me if this announces a new AI course",
+    );
+  });
+});
+
+describe("added page text", () => {
+  it("returns only the suffix when the page grows", () => {
+    const added = addedPageText(
+      BASELINE,
+      `${BASELINE} UNSW has opened a new Master of Artificial Intelligence for the 2027 intake in Sydney.`,
+    );
+    expect(added).toContain("Master of Artificial Intelligence");
+    expect(added).not.toContain("data science");
+  });
+
+  it("drops a tiny edit", () => {
+    expect(meaningfulAddedText(BASELINE, `${BASELINE} ok`)).toBeNull();
+  });
+
+  it("rejects another website", () => {
+    expect(isSameSiteUrl("https://www.bbc.com/news/unsw", "unsw.edu.au")).toBe(
+      false,
+    );
+    expect(
+      isSameSiteUrl("https://news.unsw.edu.au/ai-course", "unsw.edu.au"),
+    ).toBe(true);
+  });
+});

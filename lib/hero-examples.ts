@@ -10,6 +10,7 @@ export const DESKTOP_HERO_EXAMPLES = [
   "Tell me if Australian partner visa fees increase…",
   "Notify me when a direct Sydney to Ulaanbaatar flight is announced…",
   "Tell me when Raspberry Pi 6 is officially released…",
+  "Notify me if https://www.unsw.edu.au announces a new AI course…",
 ];
 
 /** @dev Short enough for a stacked mobile input (~320–430px). */
@@ -20,6 +21,7 @@ export const MOBILE_HERO_EXAMPLES = [
   "Tell me if visa fees increase…",
   "Tell me when Pi 6 is released…",
   "Tell me if Bitcoin hits $100k…",
+  "https://unsw.edu.au/ai opens…",
 ];
 
 /**

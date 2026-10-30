@@ -11,6 +11,7 @@ import { normalizeCategory } from "./category";
 import { completeJson } from "./inference";
 import { askJev } from "./jev";
 import { sanitizeMonitoringPlan } from "./monitoring-plan";
+import { sentenceForSpecificity } from "./page-url";
 import {
   MonitoringPlanSchema,
   PLAN_MAX_QUERIES,
@@ -29,9 +30,9 @@ const SPECIFICITY_LABELS = {
   topic:
     "Just a topic or keyword with no outcome to wait for, e.g. 'Bitcoin', 'visas', 'tariffs'",
   underspecified:
-    "Names an outcome, but the subject or scope could mean several distinct real-world things (different countries, lotteries, exchanges, visa categories, product variants, elections), so the monitor would have to guess which one",
+    "Names an outcome, but the subject or scope could mean several distinct real-world things (different countries, lotteries, exchanges, visa categories, product variants, elections), so the monitor would have to guess which one. 'This page' or 'this site' without a URL is not one subject",
   specific:
-    "One identifiable subject and one outcome to wait for; a monitor would know exactly what to search for without guessing. A country's headline rate, price, or index that is commonly reported as one figure counts as one subject",
+    "One identifiable subject and one outcome to wait for; a monitor would know exactly what to search for without guessing. A country's headline rate, price, or index that is commonly reported as one figure counts as one subject. A single web page named by URL, together with one outcome on that page or its site, is one subject",
 };
 
 const SPECIFICITY_QUESTIONS = {
@@ -184,6 +185,7 @@ const CompiledSpecBodySchema = WatchSpecSchema.omit({
   monitoring_plan: true,
   plan_state: true,
   category: true,
+  page_target: true,
 });
 
 /** @dev Common LLM misspellings of well-known domains. */
@@ -219,7 +221,7 @@ export async function assessVagueness(
   rawInput: string,
 ): Promise<VaguenessResult> {
   const { answers } = await askJev(
-    { watch_sentence: rawInput },
+    { watch_sentence: sentenceForSpecificity(rawInput) },
     SPECIFICITY_QUESTIONS,
   );
   const { classification, gaps } = classifySpecificity(

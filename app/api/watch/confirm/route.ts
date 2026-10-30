@@ -11,11 +11,14 @@ import { getEffectivePlan, getUser } from "@/lib/billing/entitlements";
 import { assessVagueness, compileWatchSpec } from "@/lib/compiler";
 import { initDb } from "@/lib/db";
 import { checkFrequencyForPlan } from "@/lib/monitoring-plan";
+import { applyPageTarget, capturePage } from "@/lib/page-watch";
 import { createWatch, listWatchCategories } from "@/lib/watches";
+import type { PageTarget } from "@/types";
 
 const BodySchema = z.object({
   raw_input: z.string().trim().min(3).max(500),
   clarified_statement: z.string().trim().min(3).max(1000).optional(),
+  ignore_page: z.boolean().optional(),
 });
 
 /**
@@ -43,18 +46,48 @@ export async function POST(request: Request) {
       );
     }
 
+    let pageTarget: PageTarget | null = null;
+    if (!body.ignore_page) {
+      const captured = await capturePage(body.raw_input, clarified);
+      if (captured.status === "unreadable") {
+        return NextResponse.json(
+          {
+            error:
+              "We couldn't read that page. You can watch the open web for this phrase instead.",
+            page_unreadable: true,
+            page_preview: captured.preview,
+          },
+          { status: 400 },
+        );
+      }
+      if (captured.status === "already_true") {
+        return NextResponse.json(
+          {
+            error:
+              "This page already says that. Rewrite the alert if you are waiting for a later change.",
+            already_true: true,
+            quote: captured.preview.quote,
+            page_preview: captured.preview,
+          },
+          { status: 400 },
+        );
+      }
+      if (captured.status === "ready") pageTarget = captured.target;
+    }
+
     const user = await getUser(userId);
     const effectivePlan = user ? getEffectivePlan(user) : "free";
 
     const existingCategories = await listWatchCategories(userId);
 
-    const spec = await compileWatchSpec(body.raw_input, {
+    const compiled = await compileWatchSpec(body.raw_input, {
       clarifiedStatement: clarified,
       userId,
       createdAt: new Date().toISOString(),
       checkFrequency: checkFrequencyForPlan(effectivePlan),
       existingCategories,
     });
+    const spec = pageTarget ? applyPageTarget(compiled, pageTarget) : compiled;
 
     const watch = await createWatch(spec, userId);
     return NextResponse.json({ watch });

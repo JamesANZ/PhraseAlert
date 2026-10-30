@@ -69,6 +69,33 @@ export const MonitoringPlanSchema = z.object({
 });
 export type MonitoringPlan = z.infer<typeof MonitoringPlanSchema>;
 
+/**
+ * @notice A page the user pasted, plus the site to search for new URLs.
+ * @dev baseline_excerpt is the page text at save time. Later checks notify only
+ *      when new text on that page, or a new page on site_domain, matches.
+ */
+export const PageTargetSchema = z.object({
+  url: z.string().url(),
+  site_domain: z.string().min(1).max(253),
+  baseline_hash: z.string().min(1).max(128),
+  baseline_excerpt: z.string().max(12_000),
+  captured_at: z.string().datetime({ offset: true }),
+});
+export type PageTarget = z.infer<typeof PageTargetSchema>;
+
+/** @notice Create-flow preview of a pinned page before the watch is saved. */
+export const PagePreviewSchema = z.object({
+  url: z.string().url(),
+  site_domain: z.string(),
+  condition: z.string(),
+  excerpt: z.string().nullable(),
+  scope_line: z.string(),
+  already_true: z.boolean(),
+  quote: z.string().nullable(),
+  unreadable: z.boolean(),
+});
+export type PagePreview = z.infer<typeof PagePreviewSchema>;
+
 /** @dev Follow-up work the AI queued for a future run (executed on the next due hourly tick). */
 export const PendingActionsSchema = z.object({
   use_follow_up_queries: z.boolean().default(false),
@@ -150,6 +177,8 @@ export const WatchSpecSchema = z.object({
   plan_state: PlanRuntimeStateSchema.optional(),
   /** @dev Short grouping keyword from the HF compile/categorize pass. Absent on legacy watches. */
   category: z.string().min(1).max(40).optional(),
+  /** @dev Set when the user pasted one page URL. Absent on web-search watches. */
+  page_target: PageTargetSchema.optional(),
   created_at: z.string().datetime({ offset: true }),
   check_frequency: CheckFrequencySchema.default("daily"),
   status: WatchStatusSchema.default("watching"),
@@ -228,9 +257,7 @@ export const CheckTraceSchema = z.object({
   queries: z.array(z.string()),
   primary_sources: z.array(z.string()),
   extract_fallbacks: z.array(z.string()),
-  dropped: z
-    .array(z.object({ url: z.string(), reason: z.string() }))
-    .max(25),
+  dropped: z.array(z.object({ url: z.string(), reason: z.string() })).max(25),
   change_gate_skipped: z.boolean(),
   quiet_reason: z.string().nullable(),
 });

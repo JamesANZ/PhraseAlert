@@ -60,6 +60,8 @@ Three keyword alerts. One mattered. PhraseAlert sent that one.
 4. **Watch.** A 15-minute cron runs due checks based on the owner's plan. Each round retrieves web content via Tavily, filters out pre-watch and irrelevant results, evaluates candidates, and may dig deeper (follow-up queries / re-fetch known pages) when evidence is thin.
 5. **Notify.** When credible evidence confirms the event occurred _after_ the alert was created, you get email (SMS on Plus/Max if a phone is saved, and a signed webhook on Max if a URL is saved). Checks that find relevant sources still write findings and pin them unread on My alerts, even when the phrase has not come true yet. The same findings appear on the alert detail page.
 
+A sentence with one page address watches that page and new pages on the same site. `https://www.unsw.edu.au/ai/courses/sydney` also covers new pages on `unsw.edu.au`, including subdomains. PhraseAlert saves what the page says at creation and emails you when new text on that page, or a new page on that site, matches the sentence. Other websites do not send that alert. A sentence with no page address still searches the web.
+
 ## This repository
 
 PhraseAlert is a Next.js App Router product with a judgment layer, live retrieval, plan-gated check cadence, email + SMS notifications, Max outbound webhooks, Stripe/Helio billing, and a dashboard.

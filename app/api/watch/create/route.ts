@@ -8,6 +8,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireUserId } from "@/lib/auth/session";
 import { assessVagueness } from "@/lib/compiler";
+import { capturePage } from "@/lib/page-watch";
 
 /** @dev Request body: raw_input 3–500 chars. */
 const BodySchema = z.object({
@@ -23,7 +24,18 @@ export async function POST(request: Request) {
     await requireUserId();
     const body = BodySchema.parse(await request.json());
     const vagueness = await assessVagueness(body.raw_input);
-    return NextResponse.json(vagueness);
+    if (vagueness.classification !== "CLEAR") {
+      return NextResponse.json(vagueness);
+    }
+
+    const captured = await capturePage(body.raw_input);
+    if (captured.status === "not_page") {
+      return NextResponse.json(vagueness);
+    }
+    return NextResponse.json({
+      ...vagueness,
+      page_preview: captured.preview,
+    });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Invalid request";
     if (message === "Unauthorized") {

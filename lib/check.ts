@@ -43,14 +43,13 @@ import {
 } from "@/lib/decide";
 import { detectEvents } from "@/lib/detector";
 import { attachClaims } from "@/lib/claim";
+import { partitionRetrievalFilters, normalizeUrl } from "@/lib/filter";
+import { buildFindingsForNotify, type WatchFindings } from "@/lib/findings";
 import {
-  partitionRetrievalFilters,
-  normalizeUrl,
-} from "@/lib/filter";
-import {
-  buildFindingsForNotify,
-  type WatchFindings,
-} from "@/lib/findings";
+  isSameSiteUrl,
+  meaningfulAddedText,
+  siteSearchSeed,
+} from "@/lib/page-url";
 import {
   clampRecheckHours,
   decideNextAction,
@@ -68,6 +67,7 @@ import { emptyRetrievalTrace } from "@/lib/retrieval/trace";
 import {
   retrieveByUrls,
   retrieveCandidates,
+  retrieveSameSite,
   type RetrievalMode,
 } from "@/lib/retrieval";
 import { mostGenerousPlan, pickSearchGroupLeader } from "@/lib/search-group";
@@ -179,7 +179,9 @@ export class CheckDeadlineError extends Error {
   }
 }
 
-export function isCheckDeadlineError(error: unknown): error is CheckDeadlineError {
+export function isCheckDeadlineError(
+  error: unknown,
+): error is CheckDeadlineError {
   return error instanceof CheckDeadlineError;
 }
 
@@ -228,10 +230,183 @@ async function planForSearchGroup(
   );
 }
 
+/**
+ * @notice Judge a pinned page and new pages on its site. Skips the open web.
+ * @dev An unchanged hash skips the model. Added text on the pinned page uses
+ *      this check's time as the event date. Same-site hits keep the normal date lock.
+ */
+async function judgePinnedPage(
+  watch: WatchRow,
+  deadlineAt?: number,
+): Promise<CheckJudgment> {
+  assertCheckDeadline(deadlineAt);
+  const spec = watch.spec;
+  const target = spec.page_target;
+  if (!target) {
+    throw new Error("judgePinnedPage requires page_target");
+  }
+
+  const now = new Date().toISOString();
+  const watchCreatedAt = spec.created_at || watch.createdAt;
+  let planState = planStateForSpec(spec);
+  const seenUrls = await listEvidenceUrlsForSearchGroup(watch.searchGroupId);
+  const retrievalTrace = emptyRetrievalTrace(getRetrievalProvider());
+  const dropped: CheckTrace["dropped"] = [];
+  const evidenceRecords: EvidenceRecord[] = [];
+  let changeGateSkipped = false;
+  let sourcesRetrieved = 0;
+  let modelUsed: string | null = null;
+
+  const pinnedKey = normalizeUrl(target.url);
+  const toJudge: RetrievalCandidate[] = [];
+
+  const pages = await retrieveByUrls(spec, [target.url], retrievalTrace);
+  assertCheckDeadline(deadlineAt);
+  sourcesRetrieved += pages.length;
+  const pinned = pages[0];
+  if (pinned) {
+    const unchanged =
+      pinned.contentHash === target.baseline_hash ||
+      isUnchangedFingerprint(
+        planState,
+        pinned.candidate.url,
+        pinned.contentHash,
+      );
+    if (unchanged) {
+      planState = recordFingerprint(
+        planState,
+        pinned.candidate.url,
+        pinned.contentHash,
+        now,
+      );
+      changeGateSkipped = true;
+    } else {
+      const currentText = pinned.text || pinned.candidate.snippet;
+      const added = meaningfulAddedText(target.baseline_excerpt, currentText);
+      if (!added) {
+        planState = recordFingerprint(
+          planState,
+          pinned.candidate.url,
+          pinned.contentHash,
+          now,
+        );
+        changeGateSkipped = true;
+      } else {
+        toJudge.push({
+          ...pinned.candidate,
+          snippet: `Text added to the pinned page since the alert was created: ${added}`,
+          published_at: now,
+        });
+      }
+    }
+  }
+
+  const siteCandidates = await retrieveSameSite(
+    spec,
+    target.site_domain,
+    siteSearchSeed(spec),
+    { retrievedAt: now, trace: retrievalTrace },
+  );
+  assertCheckDeadline(deadlineAt);
+  sourcesRetrieved += siteCandidates.length;
+
+  const onSite = siteCandidates.filter((candidate) => {
+    if (normalizeUrl(candidate.url) === pinnedKey) return false;
+    if (isSameSiteUrl(candidate.url, target.site_domain)) return true;
+    if (dropped.length < 25) {
+      dropped.push({ url: candidate.url, reason: "denylist" });
+    }
+    return false;
+  });
+
+  const { kept, dropped: roundDropped } = partitionRetrievalFilters(
+    onSite,
+    watchCreatedAt,
+    seenUrls,
+  );
+  for (const drop of roundDropped) {
+    if (dropped.length < 25) dropped.push(drop);
+  }
+  toJudge.push(...kept.slice(0, 5));
+
+  if (toJudge.length > 0) {
+    assertCheckDeadline(deadlineAt);
+    const detections = await detectEvents(spec, toJudge);
+    assertCheckDeadline(deadlineAt);
+    for (let i = 0; i < toJudge.length; i++) {
+      const candidate = toJudge[i]!;
+      const detection = detections[i];
+      if (!detection) continue;
+      modelUsed = detection.model;
+      const pinnedHit = normalizeUrl(candidate.url) === pinnedKey;
+      if (pinnedHit && pinned) {
+        planState = recordFingerprint(
+          planState,
+          pinned.candidate.url,
+          pinned.contentHash,
+          now,
+        );
+      }
+      evidenceRecords.push({
+        candidate,
+        detection: {
+          verdict: detection.verdict,
+          confidence: detection.confidence,
+          reasoning: detection.reasoning,
+          event_date_claimed:
+            pinnedHit && detection.verdict === "TRIGGERED"
+              ? now
+              : detection.event_date_claimed,
+        },
+      });
+    }
+  }
+
+  const decision = decideFromEvidence(spec, evidenceRecords);
+  const nextAction: NextAction = {
+    action: "done",
+    use_follow_up_queries: false,
+    revisit_urls: [],
+    recheck_after_hours: null,
+    reasoning: decision.should_notify
+      ? "page watch: matched the pinned page or a new page on the site"
+      : evidenceRecords.length === 0
+        ? "change_gate: no new or changed candidates"
+        : "page watch: same-site check finished",
+  };
+
+  return {
+    now,
+    seenUrls,
+    sourcesRetrieved,
+    evidenceRecords,
+    decision,
+    modelUsed,
+    followUpRan: false,
+    nextAction,
+    planState,
+    checkTrace: {
+      provider: retrievalTrace.provider,
+      queries: retrievalTrace.queries.slice(0, 20),
+      primary_sources: retrievalTrace.primarySources.slice(0, 4),
+      extract_fallbacks: retrievalTrace.extractFallbacks.slice(0, 10),
+      dropped,
+      change_gate_skipped: changeGateSkipped,
+      quiet_reason: decision.should_notify
+        ? null
+        : nextAction.reasoning.slice(0, 500),
+    },
+  };
+}
+
 async function judgeWatch(
   watch: WatchRow,
   deadlineAt?: number,
 ): Promise<CheckJudgment> {
+  if (watch.spec.page_target) {
+    return judgePinnedPage(watch, deadlineAt);
+  }
+
   assertCheckDeadline(deadlineAt);
   const spec = watch.spec;
   const now = new Date().toISOString();
@@ -662,11 +837,14 @@ async function persistMemberOutcome(
     );
     deliveryResults.forEach((result, index) => {
       if (result.status === "fulfilled") return;
-      console.error(`[notify] failed to send watch ${deliveries[index]!.channel}`, {
-        watchId: watch.id,
-        userId: watch.userId,
-        err: result.reason,
-      });
+      console.error(
+        `[notify] failed to send watch ${deliveries[index]!.channel}`,
+        {
+          watchId: watch.id,
+          userId: watch.userId,
+          err: result.reason,
+        },
+      );
     });
 
     await updateWatchStatus(watch.id, watch.userId, "triggered");

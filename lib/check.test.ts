@@ -50,9 +50,12 @@ vi.mock("@/lib/notifications/webhook", () => ({
 vi.mock("@/lib/retrieval", () => ({
   retrieveCandidates: vi.fn(async () => []),
   retrieveByUrls: vi.fn(async () => []),
+  retrieveSameSite: vi.fn(async () => []),
 }));
 vi.mock("@/lib/claim", () => ({
-  attachClaims: vi.fn(async (_spec: unknown, candidates: unknown) => candidates),
+  attachClaims: vi.fn(
+    async (_spec: unknown, candidates: unknown) => candidates,
+  ),
 }));
 vi.mock("@/lib/watches", () => ({
   updateWatchStatus: vi.fn(async () => null),
@@ -87,7 +90,11 @@ import { detectEvent, detectEvents } from "@/lib/detector";
 import { decideNextAction } from "@/lib/monitoring-plan";
 import { sendWatchTriggeredEmail } from "@/lib/notifications/email";
 import { sendWatchTriggeredWebhook } from "@/lib/notifications/webhook";
-import { retrieveByUrls, retrieveCandidates } from "@/lib/retrieval";
+import {
+  retrieveByUrls,
+  retrieveCandidates,
+  retrieveSameSite,
+} from "@/lib/retrieval";
 import {
   markWatchActivity,
   resetWatchActivity,
@@ -172,6 +179,7 @@ function page(
   return {
     candidate: candidate(url, { snippet: extractText, ...overrides }),
     contentHash: hashExtractContent(extractText),
+    text: extractText,
   };
 }
 
@@ -238,6 +246,7 @@ beforeEach(() => {
   vi.mocked(listEvidenceUrlsForSearchGroup).mockResolvedValue(new Set());
   vi.mocked(retrieveCandidates).mockResolvedValue([]);
   vi.mocked(retrieveByUrls).mockResolvedValue([]);
+  vi.mocked(retrieveSameSite).mockResolvedValue([]);
   vi.mocked(getUser).mockResolvedValue({
     email: "user@example.com",
   } as Awaited<ReturnType<typeof getUser>>);
@@ -531,7 +540,9 @@ describe("runCheckForWatch", () => {
 
   it("keeps already-seen URLs blocked by default", async () => {
     const seenUrl = "https://news.example.com/seen";
-    vi.mocked(listEvidenceUrlsForSearchGroup).mockResolvedValue(new Set([seenUrl]));
+    vi.mocked(listEvidenceUrlsForSearchGroup).mockResolvedValue(
+      new Set([seenUrl]),
+    );
     vi.mocked(retrieveCandidates).mockResolvedValueOnce([
       candidate(seenUrl),
       candidate("https://news.example.com/new"),
@@ -1000,5 +1011,141 @@ describe("shouldConsultPlanner", () => {
         [ambiguous],
       ),
     ).toBe(true);
+  });
+});
+
+const PAGE_URL = "https://www.unsw.edu.au/ai/courses/sydney";
+const PAGE_BASELINE =
+  "Current courses include data science. No new AI intake is listed on this page.";
+
+function pageWatch() {
+  return watchRow({
+    raw_input: `Notify me if this page announces a new AI course ${PAGE_URL}`,
+    clarified_statement: "UNSW announces that a new AI course is opening",
+    trigger_conditions: ["A new UNSW AI course is announced"],
+    non_triggers: ["Existing courses", "Guides"],
+    entities: ["UNSW"],
+    search_queries: ["site:unsw.edu.au new AI course opening"],
+    authoritative_domains: ["unsw.edu.au"],
+    monitoring_plan: plan({
+      baseline_queries: ["site:unsw.edu.au new AI course opening"],
+      follow_up_queries: [],
+      revisit: {
+        allowed: true,
+        domains: ["unsw.edu.au"],
+        max_revisits_per_url: 3,
+      },
+    }),
+    page_target: {
+      url: PAGE_URL,
+      site_domain: "unsw.edu.au",
+      baseline_hash: hashExtractContent(PAGE_BASELINE),
+      baseline_excerpt: PAGE_BASELINE,
+      captured_at: CREATED_AT,
+    },
+  });
+}
+
+describe("pinned page checks", () => {
+  it("stays quiet when the pinned page hash is unchanged", async () => {
+    vi.mocked(retrieveByUrls).mockResolvedValue([
+      page(PAGE_URL, PAGE_BASELINE),
+    ]);
+
+    const result = await runCheckForWatch(pageWatch());
+
+    expect(result.triggered).toBe(false);
+    expect(vi.mocked(detectEvents)).not.toHaveBeenCalled();
+    expect(vi.mocked(retrieveCandidates)).not.toHaveBeenCalled();
+    expect(vi.mocked(decideNextAction)).not.toHaveBeenCalled();
+  });
+
+  it("notifies when added page text matches, even if the model dates it earlier", async () => {
+    const next = `${PAGE_BASELINE} UNSW has opened a new Master of Artificial Intelligence for the 2027 intake in Sydney.`;
+    vi.mocked(retrieveByUrls).mockResolvedValue([page(PAGE_URL, next)]);
+    mockDetect(() => ({
+      verdict: "TRIGGERED",
+      confidence: 0.86,
+      event_date_claimed: "2020-01-01",
+    }));
+
+    const result = await runCheckForWatch(pageWatch());
+
+    expect(result.triggered).toBe(true);
+    expect(vi.mocked(retrieveCandidates)).not.toHaveBeenCalled();
+    expect(vi.mocked(decideNextAction)).not.toHaveBeenCalled();
+    const judged = vi.mocked(detectEvents).mock.calls[0]![1][0]!;
+    expect(judged.snippet).toContain("Master of Artificial Intelligence");
+    expect(judged.snippet).not.toContain("data science");
+  });
+
+  it("stays quiet when the new text does not match the condition", async () => {
+    const next = `${PAGE_BASELINE} The footer copyright year is now 2027 and the cookie banner text was updated.`;
+    vi.mocked(retrieveByUrls).mockResolvedValue([page(PAGE_URL, next)]);
+    mockDetect(() => ({ verdict: "NOT_TRIGGERED", confidence: 0.9 }));
+
+    const result = await runCheckForWatch(pageWatch());
+
+    expect(result.triggered).toBe(false);
+    expect(vi.mocked(detectEvents)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(updateWatchStatus)).not.toHaveBeenCalled();
+    expect(vi.mocked(retrieveCandidates)).not.toHaveBeenCalled();
+  });
+
+  it("does not judge an edit that only repeats the baseline", async () => {
+    vi.mocked(retrieveByUrls).mockResolvedValue([
+      page(PAGE_URL, `${PAGE_BASELINE} ok`),
+    ]);
+
+    const result = await runCheckForWatch(pageWatch());
+
+    expect(result.triggered).toBe(false);
+    expect(vi.mocked(detectEvents)).not.toHaveBeenCalled();
+  });
+
+  it("notifies from a new page on the same site", async () => {
+    vi.mocked(retrieveByUrls).mockResolvedValue([]);
+    vi.mocked(retrieveSameSite).mockResolvedValue([
+      candidate("https://news.unsw.edu.au/2026/07/25/ai-course", {
+        published_at: "2026-07-25T10:00:00+12:00",
+        snippet: "UNSW opened a new AI course.",
+      }),
+    ]);
+    mockDetect(() => ({
+      verdict: "TRIGGERED",
+      confidence: 0.9,
+      event_date_claimed: "2026-07-25",
+    }));
+
+    const result = await runCheckForWatch(pageWatch());
+
+    expect(result.triggered).toBe(true);
+    expect(vi.mocked(retrieveCandidates)).not.toHaveBeenCalled();
+    expect(vi.mocked(detectEvents).mock.calls[0]![1][0]!.url).toContain(
+      "news.unsw.edu.au",
+    );
+  });
+
+  it("does not notify from a page on another domain", async () => {
+    vi.mocked(retrieveByUrls).mockResolvedValue([
+      page(PAGE_URL, PAGE_BASELINE),
+    ]);
+    vi.mocked(retrieveSameSite).mockResolvedValue([
+      candidate("https://www.bbc.com/news/unsw-ai", {
+        published_at: "2026-07-25T10:00:00+12:00",
+        snippet: "UNSW announced a new AI course today.",
+      }),
+    ]);
+    mockDetect(() => ({
+      verdict: "TRIGGERED",
+      confidence: 0.99,
+      event_date_claimed: "2026-07-25",
+    }));
+
+    const result = await runCheckForWatch(pageWatch());
+
+    expect(result.triggered).toBe(false);
+    expect(vi.mocked(detectEvents)).not.toHaveBeenCalled();
+    expect(vi.mocked(retrieveCandidates)).not.toHaveBeenCalled();
   });
 });

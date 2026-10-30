@@ -9,9 +9,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AlertSuggestions } from "@/components/AlertSuggestions";
-import type { VaguenessResult } from "@/types";
+import type { PagePreview, VaguenessResult } from "@/types";
+import { singlePublicPageUrl } from "@/lib/page-url";
 
-type Step = "input" | "clarify" | "compiling" | "done";
+type Step = "input" | "clarify" | "page" | "compiling" | "done";
 
 const MAX_CLARIFY_TURNS = 5;
 
@@ -29,6 +30,14 @@ export function WatchCreator({ initialInput = "" }: { initialInput?: string }) {
   const [upgradeUrl, setUpgradeUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [started, setStarted] = useState(false);
+  const [pagePreview, setPagePreview] = useState<PagePreview | null>(null);
+
+  function keepPageUrl(next: string, original: string): string {
+    if (singlePublicPageUrl(next)) return next;
+    const url = singlePublicPageUrl(original);
+    if (!url) return next;
+    return `${next.trim()} ${url}`;
+  }
 
   useEffect(() => {
     if (initialInput && !started) {
@@ -94,12 +103,19 @@ export function WatchCreator({ initialInput = "" }: { initialInput?: string }) {
         setClarifyTurns(nextTurns);
         if (trail) setClarifyTrail(trail);
         setVagueness(data);
+        setPagePreview(null);
         setStep("clarify");
         if (nextTurns >= MAX_CLARIFY_TURNS) {
           setError(
             "Still too vague after several rounds. Write a more specific sentence with entity, outcome, and scope.",
           );
         }
+        return;
+      }
+
+      if (data.page_preview) {
+        setPagePreview(data.page_preview as PagePreview);
+        setStep("page");
         return;
       }
 
@@ -112,7 +128,11 @@ export function WatchCreator({ initialInput = "" }: { initialInput?: string }) {
     }
   }
 
-  async function confirmWatch(originalInput: string, clarified: string) {
+  async function confirmWatch(
+    originalInput: string,
+    clarified: string,
+    options: { ignorePage?: boolean } = {},
+  ) {
     setLoading(true);
     setError("");
     setUpgradeUrl(null);
@@ -124,6 +144,7 @@ export function WatchCreator({ initialInput = "" }: { initialInput?: string }) {
         body: JSON.stringify({
           raw_input: originalInput,
           clarified_statement: clarified,
+          ignore_page: options.ignorePage === true,
         }),
       });
       const data = await res.json();
@@ -135,6 +156,13 @@ export function WatchCreator({ initialInput = "" }: { initialInput?: string }) {
           return;
         }
         if (data.upgradeUrl) setUpgradeUrl(data.upgradeUrl);
+
+        if (data.page_preview) {
+          setPagePreview(data.page_preview as PagePreview);
+          setError(data.error ?? "That page can't be saved as an alert yet.");
+          setStep("page");
+          return;
+        }
 
         if (data.classification === "VAGUE") {
           setCurrentStatement(clarified);
@@ -163,7 +191,7 @@ export function WatchCreator({ initialInput = "" }: { initialInput?: string }) {
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong");
-      setStep(vagueness ? "clarify" : "input");
+      setStep(pagePreview ? "page" : vagueness ? "clarify" : "input");
     } finally {
       setLoading(false);
     }
@@ -183,7 +211,7 @@ export function WatchCreator({ initialInput = "" }: { initialInput?: string }) {
     }
     const nextTrail = [...clarifyTrail, currentStatement];
     setClarifyTrail(nextTrail);
-    void assessInput(clarified, {
+    void assessInput(keepPageUrl(clarified, rawInput), {
       trail: nextTrail,
       turns: clarifyTurns + 1,
       originalInput: rawInput,
@@ -281,6 +309,89 @@ export function WatchCreator({ initialInput = "" }: { initialInput?: string }) {
               type="button"
               onClick={() => {
                 setStep("input");
+                resetClarifyState();
+                setError("");
+              }}
+            >
+              Start over
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (step === "page" && pagePreview) {
+    return (
+      <div className="clarify-panel">
+        <div className="page-header">
+          <h1>Watch this page</h1>
+          <p>{pagePreview.scope_line}</p>
+        </div>
+        {error && (
+          <div className="error-banner">
+            {error}
+            {upgradeUrl && (
+              <>
+                {" "}
+                <Link href={upgradeUrl}>Upgrade your plan</Link>
+              </>
+            )}
+          </div>
+        )}
+        <p className="clarify-current mono">{pagePreview.url}</p>
+        {pagePreview.already_true && !error && (
+          <div className="error-banner">
+            This page already says that. Rewrite the alert if you are waiting
+            for a later change.
+          </div>
+        )}
+        {pagePreview.unreadable && !error && (
+          <div className="error-banner">
+            We couldn&apos;t read that page. You can watch the open web for this
+            phrase instead.
+          </div>
+        )}
+        {pagePreview.excerpt && (
+          <blockquote className="page-excerpt">
+            {pagePreview.excerpt}
+          </blockquote>
+        )}
+        {pagePreview.already_true && pagePreview.quote && (
+          <blockquote className="page-excerpt">{pagePreview.quote}</blockquote>
+        )}
+        <div className="form-actions">
+          <div className="btn-group">
+            {pagePreview.unreadable && (
+              <button
+                className="btn btn-primary"
+                type="button"
+                disabled={loading}
+                onClick={() =>
+                  void confirmWatch(rawInput, currentStatement, {
+                    ignorePage: true,
+                  })
+                }
+              >
+                Watch the web instead
+              </button>
+            )}
+            {!pagePreview.unreadable && !pagePreview.already_true && (
+              <button
+                className="btn btn-primary"
+                type="button"
+                disabled={loading}
+                onClick={() => void confirmWatch(rawInput, currentStatement)}
+              >
+                Create alert
+              </button>
+            )}
+            <button
+              className="btn btn-ghost"
+              type="button"
+              onClick={() => {
+                setStep("input");
+                setPagePreview(null);
                 resetClarifyState();
                 setError("");
               }}

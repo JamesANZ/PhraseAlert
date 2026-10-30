@@ -238,7 +238,10 @@ function normalizeAuthDomains(spec: WatchSpec): string[] {
 }
 
 /** @dev Hostname matches an authoritative domain or one of its subdomains. */
-export function isAuthoritativeUrl(url: string, authDomains: string[]): boolean {
+export function isAuthoritativeUrl(
+  url: string,
+  authDomains: string[],
+): boolean {
   try {
     const host = new URL(url).hostname.toLowerCase().replace(/^www\./, "");
     return authDomains.some((a) => host === a || host.endsWith(`.${a}`));
@@ -312,7 +315,8 @@ export function selectExtractUrls(
       auth.push(result.url);
       continue;
     }
-    const rich = (result.content?.trim().length ?? 0) >= MIN_SNIPPET_SKIP_EXTRACT;
+    const rich =
+      (result.content?.trim().length ?? 0) >= MIN_SNIPPET_SKIP_EXTRACT;
     if (!options.skipExtractWhenRich || !rich) rest.push(result.url);
   }
 
@@ -386,10 +390,7 @@ export async function retrieveCandidates(
 
   const [primaryCandidates, openBatches] = await Promise.all([
     queryPrimarySources(spec, retrievedAt, options.trace),
-    mapPool(
-    openJobs,
-    SEARCH_CONCURRENCY,
-    async ({ query, topic }) => {
+    mapPool(openJobs, SEARCH_CONCURRENCY, async ({ query, topic }) => {
       const response = await searchWeb(query, {
         maxResults: MAX_RESULTS_PER_QUERY,
         searchDepth: policy.searchDepth,
@@ -559,6 +560,8 @@ async function fillMissingExtracts(
 export interface RetrievedPage {
   candidate: RetrievalCandidate;
   contentHash: string;
+  /** @dev Normalized extract, capped, for pinned-page diffs. */
+  text: string;
 }
 
 /**
@@ -602,6 +605,7 @@ export async function retrieveByUrls(
   for (const url of urls) {
     const raw = extractedByUrl.get(normalizeUrl(url));
     if (!raw) continue;
+    const text = raw.replace(/\s+/g, " ").trim().slice(0, 12_000);
     pages.push({
       candidate: {
         url,
@@ -612,7 +616,71 @@ export async function retrieveByUrls(
         retrieval_source: getRetrievalProvider(),
       },
       contentHash: hashExtractContent(raw),
+      text,
     });
   }
   return pages;
+}
+
+/**
+ * @notice Search one registrable site for new pages. No open-web query.
+ * @dev Failures return no candidates so a pinned-page diff can still notify.
+ *      Results off the site, and the pinned URL itself, are dropped.
+ */
+export async function retrieveSameSite(
+  spec: WatchSpec,
+  siteDomain: string,
+  seed: string,
+  options: {
+    retrievedAt?: string;
+    trace?: RetrievalTrace;
+  } = {},
+): Promise<RetrievalCandidate[]> {
+  const domain = siteDomain.toLowerCase().replace(/^www\./, "");
+  const query = `site:${domain} ${seed}`
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 300);
+  options.trace?.queries.push(query);
+
+  let results: TavilySearchResult[] = [];
+  try {
+    const response = await searchWeb(query, {
+      maxResults: MAX_RESULTS_PER_QUERY,
+      searchDepth: "basic",
+      topic: "general",
+      purpose: spec.clarified_statement,
+    });
+    results = response.results ?? [];
+  } catch (err) {
+    console.warn("[retrieval] same-site search failed", err);
+    return [];
+  }
+
+  const pinned = spec.page_target?.url
+    ? normalizeUrl(spec.page_target.url)
+    : null;
+  const retrievedAt = options.retrievedAt ?? new Date().toISOString();
+  const candidates: RetrievalCandidate[] = [];
+  for (const result of results) {
+    if (!result?.url) continue;
+    if (!isAuthoritativeUrl(result.url, [domain])) continue;
+    if (pinned && normalizeUrl(result.url) === pinned) continue;
+    if (urlLooksHistorical(result.url, spec.created_at)) continue;
+    const publishedAt =
+      toIsoDate(result.published_date) ||
+      publishedDateFromUrl(result.url) ||
+      toIsoDate(null, retrievedAt);
+    if (!publishedAt) continue;
+    candidates.push({
+      url: result.url,
+      domain: domainFromUrl(result.url),
+      title: result.title || result.url,
+      snippet: truncateSnippet(result.content || result.title || ""),
+      published_at: publishedAt,
+      retrieval_source: getRetrievalProvider(),
+    });
+    if (candidates.length >= MAX_RESULTS_PER_QUERY) break;
+  }
+  return candidates;
 }
