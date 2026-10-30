@@ -23,18 +23,26 @@ const EXAMPLE_GROUPS = [
       {
         sentence: "Notify me when mortgage rates drop below 5%.",
         tag: "Money & rates",
+        image: "/examples/rates.jpg",
+        imageAlt: "House keys beside a small model home",
       },
       {
         sentence: "Tell me if this product goes on sale.",
         tag: "Shopping",
+        image: "/examples/shopping.jpg",
+        imageAlt: "Clothing and bags on display in a shop",
       },
       {
         sentence: "Let me know when my favorite artist announces a tour.",
         tag: "Entertainment",
+        image: "/examples/entertainment.jpg",
+        imageAlt: "A crowd facing a concert stage",
       },
       {
         sentence: "Tell me when a company I follow gets acquired.",
         tag: "Business",
+        image: "/examples/business.jpg",
+        imageAlt: "Glass office towers seen from below",
       },
     ],
   },
@@ -46,24 +54,34 @@ const EXAMPLE_GROUPS = [
       {
         sentence: "Tell me if Australian partner visa fees increase.",
         tag: "Immigration & visas",
+        image: "/examples/visa.jpg",
+        imageAlt: "A passport lying on a world map",
       },
       {
         sentence:
           "Notify me when a direct Sydney to Ulaanbaatar flight is announced.",
         tag: "Travel & routes",
+        image: "/examples/travel.jpg",
+        imageAlt: "A passenger jet parked at an airport gate",
       },
       {
         sentence:
           "Let me know when FDA approves donanemab for early Alzheimer’s.",
         tag: "Science & medicine",
+        image: "/examples/medicine.jpg",
+        imageAlt: "A doctor in a white coat",
       },
       {
         sentence: "Tell me when Raspberry Pi 6 is officially released.",
         tag: "Technology",
+        image: "/examples/technology.jpg",
+        imageAlt: "A close view of a computer circuit board",
       },
       {
         sentence: "Notify me if this page announces a new AI course.",
         tag: "A page you keep refreshing",
+        image: "/examples/page.jpg",
+        imageAlt: "A laptop open on a desk",
       },
     ],
   },
@@ -118,8 +136,17 @@ export default function HomePage() {
                       key={item.sentence}
                       className={`example-item example-item-${group.tone}`}
                     >
-                      <p className="example-sentence">{item.sentence}</p>
-                      <p className="example-tag">{item.tag}</p>
+                      <img
+                        className="example-photo"
+                        src={item.image}
+                        alt={item.imageAlt}
+                        width={960}
+                        height={600}
+                      />
+                      <div className="example-copy">
+                        <p className="example-tag">{item.tag}</p>
+                        <p className="example-sentence">{item.sentence}</p>
+                      </div>
                     </article>
                   ))}
                 </div>
