@@ -61,6 +61,10 @@ const EXAMPLE_GROUPS = [
         sentence: "Tell me when Raspberry Pi 6 is officially released.",
         tag: "Technology",
       },
+      {
+        sentence: "Notify me if this page announces a new AI course.",
+        tag: "A page you keep refreshing",
+      },
     ],
   },
 ];
@@ -69,11 +73,11 @@ export default function HomePage() {
   return (
     <main id="top">
       <section className="hero">
-        <p className="hero-brand">Anything. The moment it happens.</p>
-        <h1>Get alerted on anything.</h1>
+        <p className="hero-brand">You keep checking.</p>
+        <h1>We&apos;ll email you when the thing you&apos;re waiting for happens.</h1>
         <p className="hero-sub">
-          Tell us what you want to know. We&apos;ll notify you if and when it
-          happens.
+          Write it in a sentence. A visa fee, a course opening, a price, a
+          flight. Paste the page if that&apos;s what you keep refreshing.
         </p>
         <HeroWatchBox />
         <div className="hero-signal" aria-hidden="true">
@@ -96,9 +100,10 @@ export default function HomePage() {
       <RevealOnScroll>
         <section className="section" id="examples">
           <p className="eyebrow">Examples</p>
-          <h2>What you can get alerted on</h2>
+          <h2>Things people are waiting on</h2>
           <p className="section-sub">
-            One sentence is the whole setup. No keywords or filters.
+            One sentence each. Paste a page address if the update will show up
+            there.
           </p>
           <div className="example-groups">
             {EXAMPLE_GROUPS.map((group) => (
@@ -124,47 +129,45 @@ export default function HomePage() {
         </section>
 
         <section className="section" id="difference">
-          <p className="eyebrow">Your alert</p>
-          <h2>Get alerted when any future event happens.</h2>
+          <p className="eyebrow">Why use it</p>
+          <h2>So you don&apos;t have to keep checking.</h2>
           <p className="section-sub">
-            Set an alert for something you care about. We&apos;ll let you know
-            when it happens.
+            You are waiting on one thing. Going back to the page, or searching
+            again, is the chore. Write it once. We check. You get an email when
+            it happens.
           </p>
         </section>
 
         <section className="section" id="how">
           <p className="eyebrow">How it works</p>
-          <h2>Three steps</h2>
+          <h2>How it works</h2>
           <div className="steps">
             <div className="step reveal">
               <p className="step-num" aria-hidden="true">
                 01
               </p>
-              <p className="step-label">Write your alert</p>
+              <p className="step-label">Write what you&apos;re waiting for</p>
               <p className="step-body">
-                Describe what you want to know in plain English. One sentence is
-                enough.
+                One sentence. Paste the page if you already know where it will
+                show up.
               </p>
             </div>
             <div className="step reveal">
               <p className="step-num" aria-hidden="true">
                 02
               </p>
-              <p className="step-label">We check the web</p>
+              <p className="step-label">We check for you</p>
               <p className="step-body">
-                PhraseAlert looks for credible evidence that the event has
-                occurred.
+                You can close the tab. We keep looking until it happens.
               </p>
             </div>
             <div className="step reveal">
               <p className="step-num" aria-hidden="true">
                 03
               </p>
-              <p className="step-label">You get notified</p>
+              <p className="step-label">We email you when it happens</p>
               <p className="step-body">
-                When it happens, we email or text you, or send a webhook on Max.
-                New findings are highlighted on My alerts even if it hasn&apos;t
-                triggered yet.
+                Email on every plan. A text on Plus and Max. A webhook on Max.
               </p>
             </div>
           </div>
@@ -228,7 +231,9 @@ export default function HomePage() {
 
         <section className="section final-cta">
           <p className="hero-brand reveal">PhraseAlert</p>
-          <h2 className="reveal">Get alerted on anything.</h2>
+          <h2 className="reveal">
+            We&apos;ll email you when the thing you&apos;re waiting for happens.
+          </h2>
           <Link
             className="btn btn-primary btn-large reveal"
             href="/watches/new"

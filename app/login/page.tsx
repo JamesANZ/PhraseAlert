@@ -45,8 +45,8 @@ export default async function LoginPage({
           <div className="page-header">
             <h1>Sign in to PhraseAlert</h1>
             <p>
-              Use Google to save your phrases and get notified when they come
-              true.
+              Sign in to save what you&apos;re waiting for. We&apos;ll email
+              you when it happens.
             </p>
           </div>
 

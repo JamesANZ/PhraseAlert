@@ -3,7 +3,9 @@ export function Footer() {
     <footer className="footer">
       <div className="footer-inner">
         <span className="footer-brand">PhraseAlert</span>
-        <span className="footer-muted">Get alerted on anything.</span>
+        <span className="footer-muted">
+          We&apos;ll email you when it happens.
+        </span>
       </div>
     </footer>
   );

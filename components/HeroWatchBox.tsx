@@ -179,7 +179,7 @@ export function HeroWatchBox({ initialInput = "" }: { initialInput?: string }) {
       </div>
       <div className="watch-input-row">
         <label className="visually-hidden" htmlFor="watch-input">
-          Write what you want to get alerted on
+          Write what you&apos;re waiting for
         </label>
         <div className="watch-input-wrap" ref={wrapRef}>
           <input
@@ -200,7 +200,7 @@ export function HeroWatchBox({ initialInput = "" }: { initialInput?: string }) {
             onKeyDown={(e) => {
               if (e.key === "Enter") handleSubmit();
             }}
-            aria-label="Write what you want to get alerted on"
+            aria-label="Write what you're waiting for"
           />
           <span
             className={`type-ghost${ghostHidden || value ? " hidden" : ""}`}

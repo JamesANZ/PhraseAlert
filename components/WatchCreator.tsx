@@ -409,8 +409,9 @@ export function WatchCreator({ initialInput = "" }: { initialInput?: string }) {
       <div className="page-header">
         <h1>Create an alert</h1>
         <p>
-          Write what you want to get alerted on in plain English. We&apos;ll ask
-          if it&apos;s unclear.
+          Write the thing you&apos;re waiting for. One sentence. Paste a page
+          if that&apos;s where it will show up. We&apos;ll ask if it&apos;s
+          unclear.
         </p>
       </div>
       {error && (
