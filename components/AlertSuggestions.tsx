@@ -2,8 +2,8 @@
 
 /**
  * @title AlertSuggestions
- * @notice Suggested watch phrases on My alerts. Loads after the list paints.
- * @dev Each phrase opens the existing composer. An empty response hides the strip.
+ * @notice Suggested watch phrases. Loads after the surrounding page paints.
+ * @dev On My alerts, each phrase opens the composer. On the composer, `onSelect` starts that phrase in place. An empty response hides the strip.
  */
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -12,7 +12,11 @@ interface SuggestionsResponse {
   suggestions?: unknown;
 }
 
-export function AlertSuggestions() {
+export function AlertSuggestions({
+  onSelect,
+}: {
+  onSelect?: (phrase: string) => void;
+} = {}) {
   const [loading, setLoading] = useState(true);
   const [suggestions, setSuggestions] = useState<string[]>([]);
 
@@ -59,9 +63,15 @@ export function AlertSuggestions() {
         <ul className="alert-suggestions-list">
           {suggestions.map((phrase) => (
             <li key={phrase}>
-              <Link href={`/watches/new?input=${encodeURIComponent(phrase)}`}>
-                {phrase}
-              </Link>
+              {onSelect ? (
+                <button type="button" onClick={() => onSelect(phrase)}>
+                  {phrase}
+                </button>
+              ) : (
+                <Link href={`/watches/new?input=${encodeURIComponent(phrase)}`}>
+                  {phrase}
+                </Link>
+              )}
             </li>
           ))}
         </ul>
@@ -73,6 +83,7 @@ export function AlertSuggestions() {
 function phrasesFrom(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   return value.filter(
-    (item): item is string => typeof item === "string" && item.trim().length > 0,
+    (item): item is string =>
+      typeof item === "string" && item.trim().length > 0,
   );
 }

@@ -8,6 +8,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { AlertSuggestions } from "@/components/AlertSuggestions";
 import type { VaguenessResult } from "@/types";
 
 type Step = "input" | "clarify" | "compiling" | "done";
@@ -337,6 +338,11 @@ export function WatchCreator({ initialInput = "" }: { initialInput?: string }) {
           </button>
         </div>
       </div>
+      <AlertSuggestions
+        onSelect={(phrase) => {
+          void assessInput(phrase, { isOriginal: true });
+        }}
+      />
       <p className="hero-note" style={{ marginTop: 16 }}>
         <Link href="/watches">Back to my alerts</Link>
       </p>

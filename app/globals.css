@@ -1239,7 +1239,8 @@ textarea:focus-visible {
   list-style: none;
 }
 
-.alert-suggestions-list a {
+.alert-suggestions-list a,
+.alert-suggestions-list button {
   display: inline-block;
   max-width: 100%;
   padding: 8px 12px;
@@ -1247,14 +1248,23 @@ textarea:focus-visible {
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.025);
   color: var(--text);
+  font-family: inherit;
   font-size: 0.9rem;
   line-height: 1.35;
+  text-align: left;
   text-decoration: none;
+  cursor: pointer;
 }
 
-.alert-suggestions-list a:hover {
+.alert-suggestions-list a:hover,
+.alert-suggestions-list button:hover {
   border-color: rgba(213, 224, 255, 0.25);
   background: rgba(255, 255, 255, 0.05);
+}
+
+.clarify-panel .alert-suggestions {
+  margin-top: 28px;
+  margin-bottom: 0;
 }
 
 .alert-suggestions-skeleton {
