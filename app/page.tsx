@@ -94,8 +94,9 @@ export default function HomePage() {
         <p className="hero-brand">You keep checking.</p>
         <h1>We&apos;ll email you when the thing you&apos;re waiting for happens.</h1>
         <p className="hero-sub">
-          Write it in a sentence. A visa fee, a course opening, a price, a
-          flight. Paste the page if that&apos;s what you keep refreshing.
+          A fee, a course, a price, a flight. You search again, or you refresh
+          the same page. Write it once. Paste the website if that&apos;s the
+          one you keep opening.
         </p>
         <HeroWatchBox />
         <div className="hero-signal" aria-hidden="true">
@@ -116,12 +117,142 @@ export default function HomePage() {
       </section>
 
       <RevealOnScroll>
+        <section className="section" id="difference">
+          <p className="eyebrow">Why use it</p>
+          <h2>Keyword alerts still leave you checking.</h2>
+          <p className="section-sub">
+            A guide, a forum post, and the real announcement all mention the
+            same words. PhraseAlert waits for evidence the event happened after
+            you started watching, then emails you that one.
+          </p>
+          <div className="compare">
+            <p className="compare-watch">
+              &quot;Tell me if Australian partner visa fees increase.&quot;
+            </p>
+            <div className="compare-cols">
+              <div className="compare-col">
+                <p className="compare-title">Keyword alert</p>
+                <ul className="feed">
+                  <li className="feed-item fired-noise">
+                    <span className="feed-headline">
+                      Complete guide to partner visa fees in 2026
+                    </span>
+                    <span className="feed-verdict">Alert sent</span>
+                  </li>
+                  <li className="feed-item fired-noise">
+                    <span className="feed-headline">
+                      Forum: how much did your partner visa cost?
+                    </span>
+                    <span className="feed-verdict">Alert sent</span>
+                  </li>
+                  <li className="feed-item fired-noise">
+                    <span className="feed-headline">
+                      Home Affairs confirms the fee increase from 1 July
+                    </span>
+                    <span className="feed-verdict">Buried in the noise</span>
+                  </li>
+                </ul>
+                <p className="compare-tally">Three emails. You still check.</p>
+              </div>
+              <div className="compare-col compare-col-watch">
+                <p className="compare-title">PhraseAlert</p>
+                <ul className="feed">
+                  <li className="feed-item skipped">
+                    <span className="feed-headline">
+                      Complete guide to partner visa fees in 2026
+                    </span>
+                    <span className="feed-verdict">No change</span>
+                  </li>
+                  <li className="feed-item skipped">
+                    <span className="feed-headline">
+                      Forum: how much did your partner visa cost?
+                    </span>
+                    <span className="feed-verdict">No change</span>
+                  </li>
+                  <li className="feed-item fired-signal">
+                    <span className="feed-headline">
+                      Home Affairs confirms the fee increase from 1 July
+                    </span>
+                    <span className="feed-verdict">Email sent</span>
+                  </li>
+                </ul>
+                <p className="compare-tally compare-tally-signal">
+                  One email, when the fee changes.
+                </p>
+              </div>
+            </div>
+            <p className="compare-footnote">
+              Only evidence dated after you create the alert can trigger it. An
+              old article stays quiet.
+            </p>
+          </div>
+        </section>
+
+        <section className="section" id="features">
+          <p className="eyebrow">What you get</p>
+          <h2>Write it, or paste the website.</h2>
+          <p className="section-sub">
+            One alert can watch the open web, or a site you already know. You
+            get the findings either way, and a way to hear about them.
+          </p>
+          <div className="feature-grid">
+            <article className="feature-card">
+              <h3 className="feature-title">Watch a website</h3>
+              <p className="feature-body">
+                Paste a page address. We save what it says today, then watch
+                that page and new pages on the same site, including subdomains.
+                A course page on unsw.edu.au stays quiet when some other site
+                mentions the course.
+              </p>
+            </article>
+            <article className="feature-card">
+              <h3 className="feature-title">Watch the open web</h3>
+              <p className="feature-body">
+                Leave the address out and we search the web for the event. A
+                vague sentence gets a clearer suggestion before it is saved, so
+                the alert is one specific thing.
+              </p>
+            </article>
+            <article className="feature-card">
+              <h3 className="feature-title">Findings while you wait</h3>
+              <p className="feature-body">
+                A check can turn up relevant sources before the event is true.
+                They show on My alerts, unread, with the same detail as the
+                email you will get later.
+              </p>
+            </article>
+            <article className="feature-card">
+              <h3 className="feature-title">Email, text, and webhook</h3>
+              <p className="feature-body">
+                Every plan sends email. Plus and Max can text your phone. Max
+                can also POST a signed webhook to a URL you save, so your own
+                system hears it too.
+              </p>
+            </article>
+            <article className="feature-card">
+              <h3 className="feature-title">Share a link</h3>
+              <p className="feature-body">
+                Anyone with the link can read the findings and see whether it
+                has triggered. They get email or SMS after they copy the alert
+                onto their own account.
+              </p>
+            </article>
+            <article className="feature-card">
+              <h3 className="feature-title">Yours to manage</h3>
+              <p className="feature-body">
+                Sign in with Google. Star an alert, pause it, resume it, or
+                delete it. Pay monthly by card, or one month by card or crypto.
+              </p>
+            </article>
+          </div>
+        </section>
+
         <section className="section" id="examples">
           <p className="eyebrow">Examples</p>
           <h2>Things people are waiting on</h2>
           <p className="section-sub">
-            One sentence each. Paste a page address if the update will show up
-            there.
+            One sentence each. Paste a page address when the update will show
+            up on a site you already have open.
           </p>
           <div className="example-groups">
             {EXAMPLE_GROUPS.map((group) => (
@@ -155,16 +286,6 @@ export default function HomePage() {
           </div>
         </section>
 
-        <section className="section" id="difference">
-          <p className="eyebrow">Why use it</p>
-          <h2>So you don&apos;t have to keep checking.</h2>
-          <p className="section-sub">
-            You are waiting on one thing. Going back to the page, or searching
-            again, is the chore. Write it once. We check. You get an email when
-            it happens.
-          </p>
-        </section>
-
         <section className="section" id="how">
           <p className="eyebrow">How it works</p>
           <h2>How it works</h2>
@@ -175,26 +296,28 @@ export default function HomePage() {
               </p>
               <p className="step-label">Write what you&apos;re waiting for</p>
               <p className="step-body">
-                One sentence. Paste the page if you already know where it will
-                show up.
+                One sentence. Paste the page if the update will show up there.
+                A vague sentence gets a clearer one before it is saved.
               </p>
             </div>
             <div className="step reveal">
               <p className="step-num" aria-hidden="true">
                 02
               </p>
-              <p className="step-label">We check for you</p>
+              <p className="step-label">We keep watch</p>
               <p className="step-body">
-                You can close the tab. We keep looking until it happens.
+                A pasted page is checked, and so are new pages on that site.
+                With no page, we search the web. You can close the tab.
               </p>
             </div>
             <div className="step reveal">
               <p className="step-num" aria-hidden="true">
                 03
               </p>
-              <p className="step-label">We email you when it happens</p>
+              <p className="step-label">We tell you when it happens</p>
               <p className="step-body">
                 Email on every plan. A text on Plus and Max. A webhook on Max.
+                Findings stay on the alert before it triggers.
               </p>
             </div>
           </div>
@@ -203,6 +326,10 @@ export default function HomePage() {
         <section className="section" id="pricing">
           <p className="eyebrow">Pricing</p>
           <h2>Free to start. Plus and Max when you need more.</h2>
+          <p className="section-sub">
+            Website watch, web search, findings, and share links are on every
+            plan. Faster checks, texts, and webhooks are what you pay for.
+          </p>
           <div className="pricing-grid">
             <div className="plan reveal">
               <h3 className="plan-name">Free</h3>
@@ -259,7 +386,7 @@ export default function HomePage() {
         <section className="section final-cta">
           <p className="hero-brand reveal">PhraseAlert</p>
           <h2 className="reveal">
-            We&apos;ll email you when the thing you&apos;re waiting for happens.
+            Write it once, or paste the page you keep refreshing.
           </h2>
           <Link
             className="btn btn-primary btn-large reveal"

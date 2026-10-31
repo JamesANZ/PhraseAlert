@@ -26,7 +26,7 @@ const ibmPlexMono = IBM_Plex_Mono({
 export const metadata: Metadata = {
   title: "PhraseAlert | Email when what you're waiting for happens",
   description:
-    "Write the thing you're waiting for. A visa fee, a course, a price, a flight. PhraseAlert checks for you and emails you when it happens.",
+    "You keep checking a page or searching again. Write the event once, or paste the website. PhraseAlert emails you when it actually happens.",
 };
 
 export default function RootLayout({

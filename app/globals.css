@@ -890,6 +890,37 @@ textarea:focus-visible {
   color: var(--brass);
 }
 
+.feature-grid {
+  margin-top: 36px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.feature-card {
+  min-width: 0;
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: 22px 22px 20px;
+  box-shadow: var(--shadow-card);
+}
+
+.feature-title {
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--brass);
+  line-height: 1.3;
+}
+
+.feature-body {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 0.95rem;
+  line-height: 1.65;
+}
+
 .compare-footnote {
   margin-top: 18px;
   font-size: 0.88rem;
@@ -2625,7 +2656,8 @@ textarea:focus-visible {
     display: none;
   }
 
-  .compare-cols {
+  .compare-cols,
+  .feature-grid {
     grid-template-columns: 1fr;
   }
 

@@ -4,7 +4,7 @@ export function Footer() {
       <div className="footer-inner">
         <span className="footer-brand">PhraseAlert</span>
         <span className="footer-muted">
-          We&apos;ll email you when it happens.
+          Write it once. We&apos;ll email you when it happens.
         </span>
       </div>
     </footer>
