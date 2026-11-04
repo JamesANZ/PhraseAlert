@@ -28,6 +28,8 @@ function user(overrides: Partial<DbUser> = {}): DbUser {
     phoneVerifiedAt: null,
     webhookUrl: null,
     webhookSecret: null,
+    weeklyDigestEnabled: true,
+    weeklyDigestLastSentAt: null,
     ...overrides,
   };
 }

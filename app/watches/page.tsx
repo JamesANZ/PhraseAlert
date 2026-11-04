@@ -79,6 +79,7 @@ export default async function WatchesPage() {
             email={session.user.email ?? billing?.email ?? null}
             phoneE164={billing?.phoneE164 ?? null}
             periodLabel={periodLabel}
+            weeklyDigestEnabled={billing?.weeklyDigestEnabled ?? true}
           />
         </header>
         <AlertSuggestions />

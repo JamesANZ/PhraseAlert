@@ -43,6 +43,12 @@ export const authUsers = pgTable("user", {
   webhookUrl: text("webhook_url"),
   /** @dev HMAC secret shown once on save/rotate (`whsec_…`). */
   webhookSecret: text("webhook_secret"),
+  /** @dev Opt-out flag for the weekly personal + collective digest email. */
+  weeklyDigestEnabled: boolean("weekly_digest_enabled").notNull().default(true),
+  /** @dev Timestamp of the last sent weekly digest (prevents duplicate sends). */
+  weeklyDigestLastSentAt: timestamp("weekly_digest_last_sent_at", {
+    mode: "date",
+  }),
 });
 
 /** @dev Stripe or Helio subscription/prepaid records linked to user. */

@@ -29,6 +29,7 @@ export interface BillingStatus {
   email: string | null;
   phoneE164: string | null;
   webhookUrl: string | null;
+  weeklyDigestEnabled: boolean;
 }
 
 const PAID_PLANS: PaidPlan[] = ["plus", "max"];
@@ -135,6 +136,7 @@ export function billingStatusFromUser(
     email: user.email,
     phoneE164: user.phoneE164 ?? null,
     webhookUrl: user.webhookUrl ?? null,
+    weeklyDigestEnabled: user.weeklyDigestEnabled ?? true,
   };
 }
 
@@ -170,6 +172,17 @@ export async function setUserWebhook(
   await db
     .update(authUsers)
     .set({ webhookUrl, webhookSecret })
+    .where(eq(authUsers.id, userId));
+}
+
+/** @notice Enable or disable the weekly personal + collective digest email. */
+export async function setUserWeeklyDigest(
+  userId: string,
+  enabled: boolean,
+): Promise<void> {
+  await db
+    .update(authUsers)
+    .set({ weeklyDigestEnabled: enabled })
     .where(eq(authUsers.id, userId));
 }
 

@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { BillingActions } from "@/components/BillingActions";
 import { SmsPhoneForm } from "@/components/SmsPhoneForm";
 import { WebhookUrlForm } from "@/components/WebhookUrlForm";
+import { WeeklyDigestToggle } from "@/components/WeeklyDigestToggle";
 import { auth } from "@/lib/auth";
 import { getBillingStatus } from "@/lib/billing/entitlements";
 import {
@@ -131,7 +132,17 @@ export default async function BillingPage({
                 : "Max only"}
             </p>
           </div>
+          <div>
+            <p className="billing-label">Weekly digest</p>
+            <p className="billing-value">
+              {status.weeklyDigestEnabled ? "Enabled" : "Paused"}
+            </p>
+          </div>
         </section>
+
+        <div className="billing-sms-block">
+          <WeeklyDigestToggle initialEnabled={status.weeklyDigestEnabled} />
+        </div>
 
         {isPaid && (
           <div className="billing-sms-block">

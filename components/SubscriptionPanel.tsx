@@ -18,6 +18,7 @@ interface SubscriptionPanelProps {
   email: string | null;
   phoneE164: string | null;
   periodLabel: string | null;
+  weeklyDigestEnabled?: boolean;
 }
 
 function planTitle(plan: Plan): string {
@@ -42,6 +43,7 @@ export function SubscriptionPanel({
   email,
   phoneE164,
   periodLabel,
+  weeklyDigestEnabled = true,
 }: SubscriptionPanelProps) {
   const smsAllowed = effectivePlan === "plus" || effectivePlan === "max";
   const smsNeeded = smsAllowed && !phoneE164;
@@ -75,6 +77,7 @@ export function SubscriptionPanel({
             </strong>
             {email ? ` · ${email}` : ""}
             {smsAllowed && phoneE164 ? ` · SMS ${phoneE164}` : ""}
+            {` · Weekly digest ${weeklyDigestEnabled ? "on" : "off"}`}
             {periodLabel
               ? ` · ${billingMode === "prepaid" ? "Expires" : "Renews"} ${periodLabel}`
               : ""}

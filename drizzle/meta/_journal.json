@@ -29,6 +29,13 @@
       "when": 1793314320903,
       "tag": "0003_suggestion_cache",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1793753083475,
+      "tag": "0004_weekly_digest_fields",
+      "breakpoints": true
     }
   ]
 }
