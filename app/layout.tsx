@@ -6,7 +6,7 @@ import "./globals.css";
 
 const dmSans = DM_Sans({
   subsets: ["latin"],
-  weight: ["400", "500", "600"],
+  weight: ["400", "500", "600", "700", "800"],
   variable: "--font-dm-sans",
 });
 
@@ -24,9 +24,9 @@ const ibmPlexMono = IBM_Plex_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "PhraseAlert | Email when what you're waiting for happens",
+  title: "PhraseAlert | Get alerted for anything",
   description:
-    "Write the thing you're waiting for. A visa fee, a course, a price, a flight. PhraseAlert checks for you and emails you when it happens.",
+    "Tell us what you're waiting for in plain English: a price drop, visa update, course opening, or product launch. We check for you and email you when it happens.",
 };
 
 export default function RootLayout({

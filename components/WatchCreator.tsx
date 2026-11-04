@@ -223,13 +223,34 @@ export function WatchCreator({ initialInput = "" }: { initialInput?: string }) {
     step === "done" ||
     (loading && step !== "clarify")
   ) {
+    const isSaving = step === "compiling" || step === "done";
     return (
       <div className="clarify-panel">
-        <p className="loading mono">
-          {step === "compiling" || step === "done"
-            ? "Creating your alert…"
-            : "Checking specificity…"}
-        </p>
+        <div className="creator-progress-card" role="status" aria-live="polite">
+          <div className="creator-spinner" aria-hidden="true" />
+          <h2 className="creator-progress-title">
+            {isSaving ? "Setting up your alert…" : "Checking your phrase…"}
+          </h2>
+          {currentStatement ? (
+            <p className="creator-progress-quote">
+              &quot;{currentStatement}&quot;
+            </p>
+          ) : null}
+          <ol className="creator-steps-list">
+            <li className={isSaving ? "is-done" : "is-current"}>
+              <span className="creator-step-dot" aria-hidden="true" />
+              Checking phrase specificity &amp; target scope
+            </li>
+            <li className={isSaving ? "is-current" : ""}>
+              <span className="creator-step-dot" aria-hidden="true" />
+              Compiling search queries &amp; verification rules
+            </li>
+            <li className={step === "done" ? "is-current" : ""}>
+              <span className="creator-step-dot" aria-hidden="true" />
+              Saving to your active alerts
+            </li>
+          </ol>
+        </div>
       </div>
     );
   }
@@ -409,9 +430,8 @@ export function WatchCreator({ initialInput = "" }: { initialInput?: string }) {
       <div className="page-header">
         <h1>Create an alert</h1>
         <p>
-          Write the thing you&apos;re waiting for. One sentence. Paste a page
-          if that&apos;s where it will show up. We&apos;ll ask if it&apos;s
-          unclear.
+          Describe what you want to be alerted about in plain English, or
+          include a link to a page you want us to check.
         </p>
       </div>
       {error && (

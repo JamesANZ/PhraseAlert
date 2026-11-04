@@ -10,12 +10,7 @@ import { useRouter } from "next/navigation";
 
 function StarIcon({ filled }: { filled: boolean }) {
   return (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 16 16"
-      aria-hidden="true"
-    >
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
       <path
         d="M8 1.6 9.7 5.9l4.6.4-3.5 3 .1 4.6L8 11.6 4.1 13.9l.1-4.6-3.5-3 4.6-.4L8 1.6Z"
         fill={filled ? "currentColor" : "none"}
@@ -84,10 +79,9 @@ export function StarAlertControl({
         throw new Error(data.error ?? "Could not update star");
       }
       router.refresh();
-    } catch (err) {
+    } catch {
       setOptimistic(null);
       onStarredChange?.(!next);
-      alert(err instanceof Error ? err.message : "Could not update star");
     } finally {
       setPending(false);
     }

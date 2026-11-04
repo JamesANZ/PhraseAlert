@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { auth, signOut } from "@/lib/auth";
 import { MobileNav } from "@/components/MobileNav";
+import { NavLinks } from "@/components/NavLinks";
 
 export async function Nav() {
   const session = await auth();
@@ -19,13 +20,7 @@ export async function Nav() {
           PhraseAlert
         </Link>
         <div className="nav-end">
-          <nav className="nav-links" aria-label="Main">
-            <a href="/#examples">Examples</a>
-            <a href="/#how">How it works</a>
-            <a href="/#pricing">Pricing</a>
-            {signedIn && <Link href="/watches">My alerts</Link>}
-            {signedIn && <Link href="/billing">Subscription</Link>}
-          </nav>
+          <NavLinks signedIn={signedIn} />
           {signedIn ? (
             <div className="nav-actions">
               <Link className="btn btn-small btn-primary" href="/watches/new">

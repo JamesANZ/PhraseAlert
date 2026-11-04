@@ -73,7 +73,7 @@ export function SharedAlertCta({
       </p>
       <p>
         {triggered
-          ? "You can read the findings here. Add the alert to your account to keep it on My alerts — you will not get a new notification for this past event."
+          ? "You can read the findings here. Add the alert to your account to keep it on My alerts. You will not get a new notification for this past event."
           : "Copy this alert to your account to get email and SMS. PhraseAlert runs one search for everyone watching this phrase; a watching copy counts toward your active alert limit."}
       </p>
       <div className="share-cta-actions">

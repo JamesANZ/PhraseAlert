@@ -5,6 +5,7 @@
  * @notice Dashboard card for plan, usage, manage/upgrade, and SMS phone.
  */
 import Link from "next/link";
+import { useState } from "react";
 import { SmsPhoneForm } from "@/components/SmsPhoneForm";
 import type { BillingMode, Plan } from "@/lib/billing/entitlements";
 import { isUnlimitedWatchLimit } from "@/lib/constants";
@@ -27,7 +28,7 @@ function planTitle(plan: Plan): string {
 
 function modeLabel(plan: Plan, mode: BillingMode): string {
   const isPaid = plan === "plus" || plan === "max";
-  if (!isPaid) return "Free";
+  if (!isPaid) return "Free tier";
   if (mode === "subscription") return "Monthly subscription";
   if (mode === "prepaid") return "Prepaid month";
   return planTitle(plan);
@@ -44,6 +45,12 @@ export function SubscriptionPanel({
 }: SubscriptionPanelProps) {
   const smsAllowed = effectivePlan === "plus" || effectivePlan === "max";
   const smsNeeded = smsAllowed && !phoneE164;
+  const [showSmsForm, setShowSmsForm] = useState(smsNeeded);
+  const unlimited = isUnlimitedWatchLimit(watchLimit);
+  const usagePct = unlimited
+    ? 0
+    : Math.min(100, Math.round((activeCount / Math.max(1, watchLimit)) * 100));
+  const atLimit = !unlimited && activeCount >= watchLimit;
 
   return (
     <section
@@ -51,50 +58,76 @@ export function SubscriptionPanel({
       aria-labelledby="subscription-heading"
     >
       <div className="subscription-panel-top">
-        <div>
-          <p className="billing-label" id="subscription-heading">
-            Your subscription
-          </p>
-          <p className="billing-value">
-            {planTitle(effectivePlan)}
-            <span className="billing-meta">
-              {" "}
-              · {modeLabel(effectivePlan, billingMode)}
+        <div className="subscription-panel-info">
+          <div className="subscription-plan-badge-row">
+            <span className="subscription-plan-pill" id="subscription-heading">
+              {planTitle(effectivePlan)} Plan
             </span>
-          </p>
+            <span className="subscription-plan-sub">
+              {modeLabel(effectivePlan, billingMode)}
+            </span>
+          </div>
           <p className="subscription-panel-meta">
-            {isUnlimitedWatchLimit(watchLimit)
-              ? `${activeCount} active · unlimited`
-              : `${activeCount} of ${watchLimit} active`}
+            <strong>
+              {unlimited
+                ? `${activeCount} active`
+                : `${activeCount} of ${watchLimit} active`}
+            </strong>
             {email ? ` · ${email}` : ""}
+            {smsAllowed && phoneE164 ? ` · SMS ${phoneE164}` : ""}
             {periodLabel
               ? ` · ${billingMode === "prepaid" ? "Expires" : "Renews"} ${periodLabel}`
               : ""}
           </p>
+          {!unlimited && (
+            <div
+              className="subscription-usage-track"
+              role="progressbar"
+              aria-valuenow={activeCount}
+              aria-valuemin={0}
+              aria-valuemax={watchLimit}
+              aria-label="Active alert usage"
+            >
+              <div
+                className={`subscription-usage-fill${atLimit ? " is-full" : ""}`}
+                style={{ width: `${usagePct}%` }}
+              />
+            </div>
+          )}
         </div>
         <div className="subscription-panel-actions">
-          <Link className="btn btn-primary btn-small" href="/billing">
-            Manage subscription
+          {smsAllowed && !smsNeeded && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-small"
+              onClick={() => setShowSmsForm((v) => !v)}
+            >
+              {showSmsForm ? "Hide SMS" : "Edit SMS"}
+            </button>
+          )}
+          <Link className="btn btn-ghost btn-small" href="/billing">
+            Manage billing
           </Link>
           {effectivePlan !== "max" && (
-            <Link className="btn btn-ghost btn-small" href="/billing">
+            <Link className="btn btn-primary btn-small" href="/billing">
               {effectivePlan === "plus" ? "Upgrade to Max" : "Upgrade"}
             </Link>
           )}
         </div>
       </div>
-      {smsAllowed ? (
+      {smsAllowed && (showSmsForm || smsNeeded) ? (
         <SmsPhoneForm phoneE164={phoneE164} compact />
-      ) : (
+      ) : !smsAllowed ? (
         <p className="subscription-panel-sms-hint">
-          Free includes email only. <Link href="/billing">Upgrade to Plus</Link>{" "}
-          to add SMS alerts.
+          Free includes email notifications.{" "}
+          <Link href="/billing">Upgrade to Plus</Link> for faster checks and SMS
+          alerts.
         </p>
-      )}
+      ) : null}
       {effectivePlan === "max" && (
         <p className="subscription-panel-sms-hint">
           Max includes signed outbound webhooks.{" "}
-          <Link href="/billing#webhook">Save a URL on billing</Link>.
+          <Link href="/billing#webhook">Configure webhook on billing →</Link>
         </p>
       )}
     </section>

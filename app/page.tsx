@@ -16,8 +16,8 @@ function dollars(cents: number): string {
 
 const EXAMPLE_GROUPS = [
   {
-    label: "Everyday alerts",
-    description: "Rates, sales, tours, company news.",
+    label: "Everyday updates",
+    description: "Prices, interest rates, tour dates, and company news.",
     tone: "generic" as const,
     examples: [
       {
@@ -47,8 +47,9 @@ const EXAMPLE_GROUPS = [
     ],
   },
   {
-    label: "Specific events",
-    description: "Visa fees, drug approvals, product launches.",
+    label: "Specific announcements",
+    description:
+      "Policy changes, new flight routes, approvals, and product launches.",
     tone: "specific" as const,
     examples: [
       {
@@ -79,7 +80,7 @@ const EXAMPLE_GROUPS = [
       },
       {
         sentence: "Notify me if this page announces a new AI course.",
-        tag: "A page you keep refreshing",
+        tag: "Education & courses",
         image: "/examples/page.jpg",
         imageAlt: "A laptop open on a desk",
       },
@@ -91,37 +92,27 @@ export default function HomePage() {
   return (
     <main id="top">
       <section className="hero">
-        <p className="hero-brand">You keep checking.</p>
-        <h1>We&apos;ll email you when the thing you&apos;re waiting for happens.</h1>
+        <p className="hero-brand">Get alerted for anything</p>
+        <h1>
+          Tell us what you&apos;re waiting for. We&apos;ll email you when it
+          happens.
+        </h1>
         <p className="hero-sub">
-          Write it in a sentence. A visa fee, a course opening, a price, a
-          flight. Paste the page if that&apos;s what you keep refreshing.
+          Describe any update, release, or price change in a single sentence, or
+          paste a link to a specific page. We check for you and notify you as
+          soon as it happens.
         </p>
         <HeroWatchBox />
-        <div className="hero-signal" aria-hidden="true">
-          <svg viewBox="0 0 416 208" fill="none">
-            <path
-              d="M0 150.5C28 150.5 33.5 132.5 54 132.5C78 132.5 81 165 107 165C132.5 165 141.5 96 173 96C205 96 206.5 120 234 120C261 120 260 57 291 57C316.5 57 326.5 83.5 347.5 83.5C373 83.5 377 37 416 37"
-              className="hero-signal-line"
-            />
-            <path
-              d="M0 150.5C28 150.5 33.5 132.5 54 132.5C78 132.5 81 165 107 165C132.5 165 141.5 96 173 96C205 96 206.5 120 234 120C261 120 260 57 291 57C316.5 57 326.5 83.5 347.5 83.5C373 83.5 377 37 416 37V208H0V150.5Z"
-              className="hero-signal-fill"
-            />
-            <circle cx="291" cy="57" r="5" className="hero-signal-node" />
-            <circle cx="416" cy="37" r="5" className="hero-signal-node" />
-          </svg>
-        </div>
-        <p className="hero-note">3 free alerts · No credit card</p>
+        <p className="hero-note">3 free alerts · No credit card required</p>
       </section>
 
       <RevealOnScroll>
         <section className="section" id="examples">
           <p className="eyebrow">Examples</p>
-          <h2>Things people are waiting on</h2>
+          <h2>What you can track</h2>
           <p className="section-sub">
-            One sentence each. Paste a page address if the update will show up
-            there.
+            Click any example below to try it, or write your own alert from
+            scratch.
           </p>
           <div className="example-groups">
             {EXAMPLE_GROUPS.map((group) => (
@@ -132,22 +123,34 @@ export default function HomePage() {
                 </div>
                 <div className="example-grid">
                   {group.examples.map((item) => (
-                    <article
+                    <Link
                       key={item.sentence}
+                      href={`/watches/new?input=${encodeURIComponent(item.sentence)}`}
                       className={`example-item example-item-${group.tone}`}
                     >
-                      <img
-                        className="example-photo"
-                        src={item.image}
-                        alt={item.imageAlt}
-                        width={960}
-                        height={600}
-                      />
+                      <div className="example-photo-wrap">
+                        <img
+                          className="example-photo"
+                          src={item.image}
+                          alt={item.imageAlt}
+                          width={960}
+                          height={600}
+                          loading="lazy"
+                        />
+                      </div>
                       <div className="example-copy">
-                        <p className="example-tag">{item.tag}</p>
+                        <div className="example-copy-top">
+                          <p className="example-tag">{item.tag}</p>
+                          <span
+                            className="example-try-badge"
+                            aria-hidden="true"
+                          >
+                            Try alert →
+                          </span>
+                        </div>
                         <p className="example-sentence">{item.sentence}</p>
                       </div>
-                    </article>
+                    </Link>
                   ))}
                 </div>
               </div>
@@ -156,27 +159,82 @@ export default function HomePage() {
         </section>
 
         <section className="section" id="difference">
-          <p className="eyebrow">Why use it</p>
-          <h2>So you don&apos;t have to keep checking.</h2>
+          <p className="eyebrow">Why PhraseAlert</p>
+          <h2>Stop refreshing pages and checking Google every week.</h2>
           <p className="section-sub">
-            You are waiting on one thing. Going back to the page, or searching
-            again, is the chore. Write it once. We check. You get an email when
-            it happens.
+            Traditional keyword alerts spam you every time a blog or forum
+            mentions a topic. PhraseAlert waits until the event actually
+            happens, then sends you one clear email with the source.
           </p>
+          <div className="inbox-preview reveal">
+            <div className="inbox-preview-prompt">
+              <span className="inbox-preview-step">Your alert</span>
+              <p className="inbox-preview-phrase">
+                &quot;Tell me if Australian partner visa fees increase.&quot;
+              </p>
+              <div className="inbox-preview-status">
+                <span className="watch-status watching">Watching</span>
+                <span className="inbox-preview-status-note">
+                  Checked automatically in the background
+                </span>
+              </div>
+            </div>
+
+            <div className="inbox-preview-arrow" aria-hidden="true">
+              →
+            </div>
+
+            <div className="inbox-preview-email">
+              <div className="inbox-preview-email-head">
+                <span className="inbox-preview-step">
+                  The email you receive
+                </span>
+                <div className="inbox-preview-headers">
+                  <div>
+                    <span className="inbox-header-label">From</span>
+                    <span>PhraseAlert</span>
+                  </div>
+                  <div>
+                    <span className="inbox-header-label">Subject</span>
+                    <strong>
+                      Alert triggered: Australian partner visa fees increase
+                    </strong>
+                  </div>
+                </div>
+              </div>
+              <div className="inbox-preview-email-body">
+                <p className="inbox-email-summary">
+                  Home Affairs increased the Subclass 820/801 Partner visa
+                  application fee from <strong>$8,850 to $9,095</strong> for the
+                  new financial year.
+                </p>
+                <blockquote className="inbox-email-quote">
+                  &ldquo;From 1 July, the base application charge for Partner
+                  (Subclass 820/801) visas is AUD 9,095.&rdquo;
+                </blockquote>
+                <div className="inbox-email-source">
+                  <span className="inbox-source-badge">Verified source</span>
+                  <span className="inbox-source-domain mono">
+                    immi.homeaffairs.gov.au
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
         </section>
 
         <section className="section" id="how">
           <p className="eyebrow">How it works</p>
-          <h2>How it works</h2>
+          <h2>Set an alert in three simple steps</h2>
           <div className="steps">
             <div className="step reveal">
               <p className="step-num" aria-hidden="true">
                 01
               </p>
-              <p className="step-label">Write what you&apos;re waiting for</p>
+              <p className="step-label">Describe what you&apos;re waiting for</p>
               <p className="step-body">
-                One sentence. Paste the page if you already know where it will
-                show up.
+                Write a plain-English sentence, or paste a link to a page you
+                want us to check.
               </p>
             </div>
             <div className="step reveal">
@@ -185,16 +243,18 @@ export default function HomePage() {
               </p>
               <p className="step-label">We check for you</p>
               <p className="step-body">
-                You can close the tab. We keep looking until it happens.
+                PhraseAlert checks official pages and news sources on a regular
+                schedule and filters out false alarms.
               </p>
             </div>
             <div className="step reveal">
               <p className="step-num" aria-hidden="true">
                 03
               </p>
-              <p className="step-label">We email you when it happens</p>
+              <p className="step-label">Get notified when it happens</p>
               <p className="step-body">
-                Email on every plan. A text on Plus and Max. A webhook on Max.
+                Receive an email with a clear summary and source link, plus SMS
+                text messages or webhooks on paid plans.
               </p>
             </div>
           </div>
@@ -202,7 +262,7 @@ export default function HomePage() {
 
         <section className="section" id="pricing">
           <p className="eyebrow">Pricing</p>
-          <h2>Free to start. Plus and Max when you need more.</h2>
+          <h2>Start for free. Upgrade when you need faster checks.</h2>
           <div className="pricing-grid">
             <div className="plan reveal">
               <h3 className="plan-name">Free</h3>
@@ -228,7 +288,7 @@ export default function HomePage() {
               </p>
               <ul className="plan-features">
                 <li>25 active alerts</li>
-                <li>Checks every 6 hours, up to hourly</li>
+                <li>Checks every 6 hours (up to hourly)</li>
                 <li>Email and SMS notifications</li>
               </ul>
               <Link className="btn btn-primary" href="/billing">
@@ -245,7 +305,7 @@ export default function HomePage() {
               </p>
               <ul className="plan-features">
                 <li>100 active alerts</li>
-                <li>Hourly checks, up to every 15 minutes</li>
+                <li>Hourly checks (up to every 15 minutes)</li>
                 <li>Email and SMS notifications</li>
                 <li>Outbound webhooks</li>
               </ul>
@@ -259,15 +319,16 @@ export default function HomePage() {
         <section className="section final-cta">
           <p className="hero-brand reveal">PhraseAlert</p>
           <h2 className="reveal">
-            We&apos;ll email you when the thing you&apos;re waiting for happens.
+            Tell us what you&apos;re waiting for. We&apos;ll email you when it
+            happens.
           </h2>
           <Link
             className="btn btn-primary btn-large reveal"
             href="/watches/new"
           >
-            Create an alert
+            Create your first alert
           </Link>
-          <p className="hero-note">3 free alerts · No credit card</p>
+          <p className="hero-note">3 free alerts · No credit card required</p>
         </section>
       </RevealOnScroll>
     </main>

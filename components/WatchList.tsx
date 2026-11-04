@@ -106,6 +106,12 @@ export function WatchList({ watches }: { watches: WatchListItem[] }) {
   const [keyword, setKeyword] = useState<string | null>(null);
   const [markingRead, setMarkingRead] = useState(false);
   const [starredById, setStarredById] = useState<Record<string, boolean>>({});
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [pendingActionId, setPendingActionId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<{
+    message: string;
+    upgradeUrl?: string;
+  } | null>(null);
 
   const listedWatches = useMemo(
     () =>
@@ -205,38 +211,45 @@ export function WatchList({ watches }: { watches: WatchListItem[] }) {
     id: string,
     action: "pause" | "resume" | "delete",
   ) {
-    if (action === "delete" && !confirm("Delete this alert?")) return;
+    setPendingActionId(id);
+    setActionError(null);
+    try {
+      const res = await fetch(`/api/watch/${id}`, {
+        method: action === "delete" ? "DELETE" : "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: action === "delete" ? undefined : JSON.stringify({ action }),
+      });
 
-    const res = await fetch(`/api/watch/${id}`, {
-      method: action === "delete" ? "DELETE" : "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: action === "delete" ? undefined : JSON.stringify({ action }),
-    });
-
-    if (!res.ok) {
-      const data = await res.json();
-      const msg = data.error ?? "Action failed";
-      if (data.upgradeUrl) {
-        if (confirm(`${msg}\n\nOpen billing to upgrade?`)) {
-          router.push(data.upgradeUrl);
-        }
+      if (!res.ok) {
+        const data = (await res.json()) as {
+          error?: string;
+          upgradeUrl?: string;
+        };
+        setActionError({
+          message: data.error ?? "Action failed",
+          upgradeUrl: data.upgradeUrl,
+        });
         return;
       }
-      alert(msg);
-      return;
-    }
 
-    router.refresh();
+      setConfirmDeleteId(null);
+      router.refresh();
+    } finally {
+      setPendingActionId(null);
+    }
   }
 
   async function markAllRead() {
     if (markingRead || unreadTotal === 0) return;
     setMarkingRead(true);
+    setActionError(null);
     try {
       const res = await fetch("/api/watch/read-all", { method: "POST" });
       if (!res.ok) {
         const data = (await res.json()) as { error?: string };
-        alert(data.error ?? "Could not mark alerts as read");
+        setActionError({
+          message: data.error ?? "Could not mark alerts as read",
+        });
         return;
       }
       router.refresh();
@@ -262,6 +275,27 @@ export function WatchList({ watches }: { watches: WatchListItem[] }) {
 
   return (
     <div className="watch-list-wrap">
+      {actionError && (
+        <div className="error-banner" role="alert">
+          <span>
+            {actionError.message}
+            {actionError.upgradeUrl ? (
+              <>
+                {" "}
+                <Link href={actionError.upgradeUrl}>Upgrade your plan →</Link>
+              </>
+            ) : null}
+          </span>
+          <button
+            type="button"
+            className="error-banner-dismiss"
+            onClick={() => setActionError(null)}
+            aria-label="Dismiss error"
+          >
+            ✕
+          </button>
+        </div>
+      )}
       <div className="watch-list-toolbar">
         <div className="watch-filter" role="tablist" aria-label="Filter alerts">
           <button
@@ -531,21 +565,27 @@ export function WatchList({ watches }: { watches: WatchListItem[] }) {
                             <button
                               className="btn btn-ghost btn-small"
                               type="button"
+                              disabled={pendingActionId === watch.id}
                               onClick={() =>
                                 void updateStatus(watch.id, "resume")
                               }
                             >
-                              Resume
+                              {pendingActionId === watch.id
+                                ? "Resuming…"
+                                : "Resume"}
                             </button>
                           ) : watch.status === "watching" ? (
                             <button
                               className="btn btn-ghost btn-small"
                               type="button"
+                              disabled={pendingActionId === watch.id}
                               onClick={() =>
                                 void updateStatus(watch.id, "pause")
                               }
                             >
-                              Pause
+                              {pendingActionId === watch.id
+                                ? "Pausing…"
+                                : "Pause"}
                             </button>
                           ) : (
                             <Link
@@ -564,15 +604,38 @@ export function WatchList({ watches }: { watches: WatchListItem[] }) {
                               Findings
                             </Link>
                           ) : null}
-                          <button
-                            className="btn btn-danger btn-small"
-                            type="button"
-                            onClick={() =>
-                              void updateStatus(watch.id, "delete")
-                            }
-                          >
-                            Delete
-                          </button>
+                          {confirmDeleteId === watch.id ? (
+                            <span className="inline-confirm-delete">
+                              <button
+                                className="btn btn-danger btn-small"
+                                type="button"
+                                disabled={pendingActionId === watch.id}
+                                onClick={() =>
+                                  void updateStatus(watch.id, "delete")
+                                }
+                              >
+                                {pendingActionId === watch.id
+                                  ? "Deleting…"
+                                  : "Confirm"}
+                              </button>
+                              <button
+                                className="btn btn-ghost btn-small"
+                                type="button"
+                                disabled={pendingActionId === watch.id}
+                                onClick={() => setConfirmDeleteId(null)}
+                              >
+                                Cancel
+                              </button>
+                            </span>
+                          ) : (
+                            <button
+                              className="btn btn-danger btn-small"
+                              type="button"
+                              onClick={() => setConfirmDeleteId(watch.id)}
+                            >
+                              Delete
+                            </button>
+                          )}
                         </div>
                       </div>
                     </article>

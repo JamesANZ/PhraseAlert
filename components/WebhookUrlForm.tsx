@@ -45,7 +45,7 @@ export function WebhookUrlForm({ webhookUrl }: WebhookUrlFormProps) {
         setMsg("Saved and sent a test POST.");
       } else if (opts.rotateSecret || data.generatedSecret) {
         setMsg(
-          "Saved. Copy the signing secret now — it is shown in full once.",
+          "Saved. Copy the signing secret now, as it is shown in full once.",
         );
       } else {
         setMsg("Webhook URL saved for Max alerts.");

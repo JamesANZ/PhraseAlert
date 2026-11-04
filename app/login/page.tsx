@@ -39,31 +39,38 @@ export default async function LoginPage({
   const errorMessage = params.error ? errorMessages[params.error] : undefined;
 
   return (
-    <main className="page-shell page-shell-app">
-      <div className="app-page">
-        <div className="clarify-panel">
-          <div className="page-header">
-            <h1>Sign in to PhraseAlert</h1>
-            <p>
-              Sign in to save what you&apos;re waiting for. We&apos;ll email
-              you when it happens.
-            </p>
-          </div>
-
-          {errorMessage && <div className="error-banner">{errorMessage}</div>}
-
-          <form action={googleSignInAction} className="watch-box">
-            <input type="hidden" name="callbackUrl" value={callbackUrl} />
-            <button className="btn btn-google" type="submit">
-              <GoogleIcon />
-              Continue with Google
-            </button>
-          </form>
-
-          <p className="hero-note" style={{ marginTop: 16 }}>
-            <Link href="/">Back to home</Link>
+    <main className="page-shell page-shell-app login-shell">
+      <div className="login-card">
+        <div className="login-card-badge">PhraseAlert</div>
+        <div className="page-header">
+          <h1>Sign in to your account</h1>
+          <p>
+            Save what you&apos;re waiting for. We&apos;ll check for you and
+            email you the moment it happens.
           </p>
         </div>
+
+        {errorMessage && <div className="error-banner">{errorMessage}</div>}
+
+        <form action={googleSignInAction} className="login-form">
+          <input type="hidden" name="callbackUrl" value={callbackUrl} />
+          <button className="btn btn-google" type="submit">
+            <GoogleIcon />
+            Continue with Google
+          </button>
+        </form>
+
+        <div className="login-perks">
+          <span>3 free alerts</span>
+          <span aria-hidden="true">·</span>
+          <span>No credit card</span>
+          <span aria-hidden="true">·</span>
+          <span>Cancel anytime</span>
+        </div>
+
+        <p className="login-back">
+          <Link href="/">← Back to home</Link>
+        </p>
       </div>
     </main>
   );

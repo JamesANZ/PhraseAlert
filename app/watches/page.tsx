@@ -28,7 +28,9 @@ export default async function WatchesPage() {
     await ensureWatchCategories(listedWatches, userId);
   });
   const watches = await ensureMissingShareTokens(listedWatches, userId);
-  const activeCount = watches.filter((watch) => watch.status === "watching").length;
+  const activeCount = watches.filter(
+    (watch) => watch.status === "watching",
+  ).length;
   const billing = await getBillingStatus(userId);
   const limit = billing?.watchLimit ?? 3;
 
@@ -58,13 +60,15 @@ export default async function WatchesPage() {
     <main className="page-shell page-shell-app">
       <div className="app-page app-page-wide">
         <header className="app-page-head">
-          <h1>My alerts</h1>
-          <p className="app-page-lede">
-            Phrases we&apos;re watching across the web.
-          </p>
-          <div className="app-page-actions">
-            <Link className="btn btn-primary btn-small" href="/watches/new">
-              New alert
+          <div className="app-page-head-row">
+            <div>
+              <h1>My alerts</h1>
+              <p className="app-page-lede">
+                Manage the alerts we&apos;re checking for you.
+              </p>
+            </div>
+            <Link className="btn btn-primary" href="/watches/new">
+              + New alert
             </Link>
           </div>
           <SubscriptionPanel

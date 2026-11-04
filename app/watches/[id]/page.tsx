@@ -4,6 +4,7 @@
  */
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { CheckNowButton } from "@/components/CheckNowButton";
 import { ShareAlertButton } from "@/components/ShareAlertButton";
 import { StarAlertControl } from "@/components/StarAlertButton";
 import { WatchFindingsView } from "@/components/WatchFindingsView";
@@ -14,6 +15,21 @@ import { normalizeCategory } from "@/lib/category";
 import { watchStatusLabel } from "@/lib/watch-filter";
 import { getWatch, markWatchViewed, ensureShareToken } from "@/lib/watches";
 import { sharePath } from "@/lib/share";
+
+function formatMetaDate(iso: string | null): string | null {
+  if (!iso) return null;
+  try {
+    return new Date(iso).toLocaleString(undefined, {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  } catch {
+    return null;
+  }
+}
 
 export default async function WatchDetailPage({
   params,
@@ -36,6 +52,11 @@ export default async function WatchDetailPage({
   const findings = await getWatchFindings(watch);
   await markWatchViewed(watch.id, session.user.id);
 
+  const createdLabel = formatMetaDate(watch.createdAt);
+  const lastActivityLabel = formatMetaDate(
+    findings?.checkedAt ?? watch.lastActivityAt,
+  );
+
   return (
     <main className="page-shell page-shell-app">
       <div className="app-page app-page-wide">
@@ -57,17 +78,40 @@ export default async function WatchDetailPage({
           {watch.spec.clarified_statement ? (
             <p className="app-page-lede">{watch.spec.clarified_statement}</p>
           ) : null}
-          {watch.spec.category ? (
-            <p className="app-page-stat findings-category">
-              {normalizeCategory(watch.spec.category)}
-            </p>
-          ) : null}
+          <div className="app-page-stats">
+            {watch.spec.category ? (
+              <>
+                <span className="app-page-stat findings-category">
+                  {normalizeCategory(watch.spec.category)}
+                </span>
+                <span className="app-page-stat-sep" aria-hidden="true">
+                  ·
+                </span>
+              </>
+            ) : null}
+            {createdLabel ? (
+              <span className="app-page-stat">Created {createdLabel}</span>
+            ) : null}
+            {lastActivityLabel ? (
+              <>
+                <span className="app-page-stat-sep" aria-hidden="true">
+                  ·
+                </span>
+                <span className="app-page-stat">
+                  Last checked {lastActivityLabel}
+                </span>
+              </>
+            ) : null}
+          </div>
           <div className="app-page-actions">
             <StarAlertControl watchId={watch.id} starred={watch.starred} />
             <ShareAlertButton
               sharePath={sharePath(token)}
               rawInput={watch.rawInput}
             />
+            {watch.status === "watching" && (
+              <CheckNowButton watchId={watch.id} />
+            )}
           </div>
         </header>
 
@@ -76,10 +120,17 @@ export default async function WatchDetailPage({
           <WatchFindingsView findings={findings} />
         ) : (
           <div className="findings-empty">
-            <p className="findings-empty-title">No findings yet</p>
+            <div className="findings-empty-icon" aria-hidden="true">
+              <span className="findings-radar-dot" />
+            </div>
+            <p className="findings-empty-title">
+              {watch.status === "watching"
+                ? "Checking for updates"
+                : "No findings yet"}
+            </p>
             <p>
               {watch.status === "watching"
-                ? "We're still watching the web for this phrase. New findings show up here and on My alerts. If it triggers, we'll email or text you too."
+                ? "We're watching the web for this phrase. New findings show up here and on My alerts. As soon as it happens, we'll email or text you."
                 : watch.status === "paused"
                   ? "This alert is paused. Resume it from My alerts to keep checking."
                   : "This alert is marked triggered, but no check evidence was stored."}
