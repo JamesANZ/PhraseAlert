@@ -73,7 +73,9 @@ function formatPersonalDigestItemText(
   if (item.topSource) {
     const meta = [
       item.topSource.domain,
-      item.topSource.claimedValue ? `Claimed: ${item.topSource.claimedValue}` : "",
+      item.topSource.claimedValue
+        ? `Claimed: ${item.topSource.claimedValue}`
+        : "",
       item.topSource.eventDate ? `Event date: ${item.topSource.eventDate}` : "",
     ]
       .filter(Boolean)
@@ -128,9 +130,7 @@ export function formatWeeklyDigestEmailText(
   unsubscribeUrl: string,
   appUrl: string = getPublicAppUrl(),
 ): string {
-  const sections: string[] = [
-    "Here is your weekly PhraseAlert update.",
-  ];
+  const sections: string[] = ["Here is your weekly PhraseAlert update."];
 
   const personalItems = [
     ...digest.personal.triggered,

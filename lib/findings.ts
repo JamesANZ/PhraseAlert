@@ -125,7 +125,8 @@ export function sourcesFromEvidence(
       claimedValue: e.candidate.claimed_value
         ? cleanDisplayText(e.candidate.claimed_value)
         : null,
-      eventDate: e.detection.event_date_claimed ?? e.candidate.claimed_event_date,
+      eventDate:
+        e.detection.event_date_claimed ?? e.candidate.claimed_event_date,
     }));
 }
 
@@ -236,7 +237,8 @@ function citationLines(source: FindingsSource): string[] {
   const passage = citedPassage(source);
   if (isUsefulSnippet(passage)) lines.push(softTruncate(passage, 400));
   if (source.claimedValue) lines.push(`Claimed: ${source.claimedValue}`);
-  if (source.eventDate) lines.push(`Event date: ${source.eventDate.slice(0, 10)}`);
+  if (source.eventDate)
+    lines.push(`Event date: ${source.eventDate.slice(0, 10)}`);
   return lines;
 }
 

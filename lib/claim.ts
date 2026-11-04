@@ -37,7 +37,11 @@ export function normalizeClaimDate(
  */
 export function applyClaim(
   candidate: RetrievalCandidate,
-  claim: { quote: string; event_date: string | null; claimed_value: string | null },
+  claim: {
+    quote: string;
+    event_date: string | null;
+    claimed_value: string | null;
+  },
 ): RetrievalCandidate {
   const quote = claim.quote.replace(/\s+/g, " ").trim().slice(0, 500);
   const eventDate = normalizeClaimDate(claim.event_date);

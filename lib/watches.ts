@@ -71,9 +71,9 @@ export async function listWatches(userId: string): Promise<WatchRow[]> {
     .where(eq(watches.userId, userId))
     .orderBy(desc(watches.createdAt));
   const mapped = rows.map(mapWatch);
-  const triggeredGroups = await listSearchGroupIdsWithTriggeredChecks(
-    [...new Set(mapped.map((watch) => watch.searchGroupId))],
-  );
+  const triggeredGroups = await listSearchGroupIdsWithTriggeredChecks([
+    ...new Set(mapped.map((watch) => watch.searchGroupId)),
+  ]);
   return mapped.map((watch) =>
     sanitizeFindingsActivity(watch, triggeredGroups.has(watch.searchGroupId)),
   );

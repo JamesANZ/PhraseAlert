@@ -73,10 +73,9 @@ describe("conversationalProvidersFromMapping", () => {
 describe("orderProviderAttempts", () => {
   it("tries free-access providers before Together", () => {
     expect(
-      orderProviderAttempts(
-        conversationalProvidersFromMapping(LLAMA_MAPPING),
-        { knownProviders: KNOWN },
-      ),
+      orderProviderAttempts(conversationalProvidersFromMapping(LLAMA_MAPPING), {
+        knownProviders: KNOWN,
+      }),
     ).toEqual(["featherless-ai", "scaleway", "ovhcloud", "together"]);
   });
 
@@ -101,12 +100,12 @@ describe("orderProviderAttempts", () => {
 
 describe("splitModelRoute", () => {
   it("leaves a plain model id unchanged", () => {
-    expect(
-      splitModelRoute("meta-llama/Llama-3.3-70B-Instruct", KNOWN),
-    ).toEqual({
-      modelId: "meta-llama/Llama-3.3-70B-Instruct",
-      pinnedProvider: null,
-    });
+    expect(splitModelRoute("meta-llama/Llama-3.3-70B-Instruct", KNOWN)).toEqual(
+      {
+        modelId: "meta-llama/Llama-3.3-70B-Instruct",
+        pinnedProvider: null,
+      },
+    );
   });
 
   it("pins a provider suffix and ignores router policies", () => {
@@ -128,9 +127,7 @@ describe("splitModelRoute", () => {
 describe("pay-as-you-go errors", () => {
   it("recognizes the quoted InferenceClient error body", () => {
     const error = new Error(
-      JSON.stringify(
-        "Pay-as-you-go is not enabled for provider together yet.",
-      ),
+      JSON.stringify("Pay-as-you-go is not enabled for provider together yet."),
     );
     expect(inferenceErrorMessage(error)).toBe(
       "Pay-as-you-go is not enabled for provider together yet.",
@@ -140,9 +137,9 @@ describe("pay-as-you-go errors", () => {
   });
 
   it("skips a down provider and does not skip auth failures", () => {
-    expect(
-      isSkippableProviderFailure(new Error("Internal Server Error")),
-    ).toBe(true);
+    expect(isSkippableProviderFailure(new Error("Internal Server Error"))).toBe(
+      true,
+    );
     expect(isSkippableProviderFailure(new Error("Invalid token"))).toBe(false);
     expect(isSkippableProviderFailure(new Error("Unauthorized"))).toBe(false);
   });

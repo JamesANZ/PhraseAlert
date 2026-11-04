@@ -9,7 +9,8 @@ import {
 } from "./suggestions";
 
 function source(
-  partial: Partial<SuggestionSource> & Pick<SuggestionSource, "id" | "rawInput">,
+  partial: Partial<SuggestionSource> &
+    Pick<SuggestionSource, "id" | "rawInput">,
 ): SuggestionSource {
   return {
     clarifiedStatement: partial.clarifiedStatement ?? partial.rawInput,
@@ -96,7 +97,9 @@ describe("suggestAlerts", () => {
       expect.objectContaining({ topic: "news" }),
     );
     const userPrompt = completeJson.mock.calls[0]?.[1] as string;
-    expect(userPrompt).toContain("Tell me if Australian partner visa fees increase");
+    expect(userPrompt).toContain(
+      "Tell me if Australian partner visa fees increase",
+    );
     expect(userPrompt).toContain(
       "Home Affairs raises the partner visa application charge",
     );
@@ -180,7 +183,9 @@ describe("suggestAlerts", () => {
 
     expect(phrases).toEqual([]);
     expect(completeJson).toHaveBeenCalledTimes(1);
-    expect(completeJson.mock.calls[0]?.[1]).toContain("Recent headlines:\n(none)");
+    expect(completeJson.mock.calls[0]?.[1]).toContain(
+      "Recent headlines:\n(none)",
+    );
   });
 
   it("uses hero phrases when an empty account cannot read the news", async () => {

@@ -16,7 +16,9 @@ describe("htmlToText", () => {
         <footer>Privacy</footer>
       </body></html>
     `);
-    expect(text).toContain("From 1 July 2026 the partner visa charge increases.");
+    expect(text).toContain(
+      "From 1 July 2026 the partner visa charge increases.",
+    );
     expect(text).not.toContain("alert");
     expect(text).not.toContain("Privacy");
     expect(text).not.toContain("Home Fees");
@@ -34,10 +36,11 @@ describe("isPublicHttpUrl", () => {
 
 describe("fetchPageText", () => {
   it("reads a bounded response stream", async () => {
-    const fetchMock = vi.fn<typeof fetch>(async () =>
-      new Response("  A   public update  ", {
-        headers: { "content-type": "text/plain" },
-      }),
+    const fetchMock = vi.fn<typeof fetch>(
+      async () =>
+        new Response("  A   public update  ", {
+          headers: { "content-type": "text/plain" },
+        }),
     );
     vi.stubGlobal("fetch", fetchMock);
 
@@ -59,14 +62,19 @@ describe("fetchPageText", () => {
     });
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => ({
-        ok: true,
-        headers: new Headers({ "content-type": "text/plain" }),
-        body,
-      }) as Response),
+      vi.fn(
+        async () =>
+          ({
+            ok: true,
+            headers: new Headers({ "content-type": "text/plain" }),
+            body,
+          }) as Response,
+      ),
     );
 
-    await expect(fetchPageText("https://example.com/large")).resolves.toBeNull();
+    await expect(
+      fetchPageText("https://example.com/large"),
+    ).resolves.toBeNull();
     expect(cancelled).toHaveBeenCalledTimes(1);
   });
 });

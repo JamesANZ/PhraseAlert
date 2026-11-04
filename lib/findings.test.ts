@@ -92,7 +92,8 @@ describe("fallbackFindingsSummary", () => {
             url: "https://immi.homeaffairs.gov.au/fees",
             domain: "homeaffairs.gov.au",
             title: "Visa pricing",
-            snippet: "Navigation and a much longer page body that should not replace the quote.",
+            snippet:
+              "Navigation and a much longer page body that should not replace the quote.",
             quote:
               "From 1 July 2026 the partner visa application charge increases for new applications.",
             claimedValue: "partner visa application charge increases",
@@ -105,8 +106,12 @@ describe("fallbackFindingsSummary", () => {
       },
       "https://phrasealert.com/watches/w",
     );
-    expect(text).toContain("From 1 July 2026 the partner visa application charge increases");
-    expect(text).toContain("Claimed: partner visa application charge increases");
+    expect(text).toContain(
+      "From 1 July 2026 the partner visa application charge increases",
+    );
+    expect(text).toContain(
+      "Claimed: partner visa application charge increases",
+    );
     expect(text).toContain("Event date: 2026-07-01");
   });
 });

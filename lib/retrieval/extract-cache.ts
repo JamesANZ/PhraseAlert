@@ -4,10 +4,7 @@
  */
 import { normalizeUrl } from "@/lib/filter";
 import { getRetrievalCache } from "./cache";
-import type {
-  TavilyExtractResponse,
-  TavilyExtractResult,
-} from "./tavily";
+import type { TavilyExtractResponse, TavilyExtractResult } from "./tavily";
 
 interface ExtractWithProviderCacheOptions {
   urls: string[];
@@ -39,7 +36,9 @@ export async function extractWithProviderCache({
   await Promise.all(
     uniqueUrls.map((url) => cache.primeExtract(keys.get(url)!)),
   );
-  const uncached = uniqueUrls.filter((url) => !cache.peekExtract(keys.get(url)!));
+  const uncached = uniqueUrls.filter(
+    (url) => !cache.peekExtract(keys.get(url)!),
+  );
 
   if (uncached.length > 0) {
     const batch = fetchBatch(uncached);

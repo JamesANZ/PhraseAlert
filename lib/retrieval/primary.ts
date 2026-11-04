@@ -49,7 +49,9 @@ interface CryptoWatch {
 /** @notice Which structured sources this watch should query, most specific first. */
 export function classifyPrimarySources(spec: WatchSpec): PrimaryKind[] {
   const text = watchText(spec);
-  const domains = spec.authoritative_domains.map((d) => d.toLowerCase()).join(" ");
+  const domains = spec.authoritative_domains
+    .map((d) => d.toLowerCase())
+    .join(" ");
   const kinds: PrimaryKind[] = [];
 
   if (parseCryptoThreshold(text)) kinds.push("crypto_price");
@@ -57,7 +59,10 @@ export function classifyPrimarySources(spec: WatchSpec): PrimaryKind[] {
   if (/clinical trial|clinicaltrials|phase [1-4]|\bnct\d+/i.test(text)) {
     kinds.push("clinical_trial");
   }
-  if (/\bfda\b|drug approval|new drug application/i.test(text) || domains.includes("fda.gov")) {
+  if (
+    /\bfda\b|drug approval|new drug application/i.test(text) ||
+    domains.includes("fda.gov")
+  ) {
     kinds.push("openfda");
   }
   if (
@@ -184,7 +189,9 @@ export function congressCandidates(
     const action = objectAt(bill, "latestAction");
     const actionText = action ? stringAt(action, "text") : null;
     const actionDate = action ? isoDay(stringAt(action, "actionDate")) : null;
-    const snippet = actionText ? `${title}. Latest action: ${actionText}.` : title;
+    const snippet = actionText
+      ? `${title}. Latest action: ${actionText}.`
+      : title;
     const becameLaw = /became public law/i.test(actionText ?? "");
     out.push(
       candidate({
@@ -226,7 +233,9 @@ export function clinicalTrialCandidates(
     const nctId = idModule ? stringAt(idModule, "nctId") : null;
     const title = idModule ? stringAt(idModule, "briefTitle") : null;
     if (!nctId || !title) continue;
-    const status = statusModule ? stringAt(statusModule, "overallStatus") : null;
+    const status = statusModule
+      ? stringAt(statusModule, "overallStatus")
+      : null;
     const updated = statusModule
       ? isoDay(stringAt(statusModule, "lastUpdateSubmitDate"))
       : null;
@@ -271,7 +280,9 @@ export function openFdaCandidates(
     const approvedOn = approval
       ? isoDay(stringAt(approval, "submission_status_date"))
       : null;
-    const title = brand ? `${brand} FDA application` : sponsor ?? "FDA drug record";
+    const title = brand
+      ? `${brand} FDA application`
+      : (sponsor ?? "FDA drug record");
     const snippet = [
       title,
       application,
@@ -427,7 +438,8 @@ async function fetchKind(
   try {
     if (kind === "crypto_price") return fetchCrypto(spec, retrievedAt);
     if (kind === "sports_result") return fetchF1(spec, retrievedAt);
-    if (kind === "federal_register") return fetchFederalRegister(spec, retrievedAt);
+    if (kind === "federal_register")
+      return fetchFederalRegister(spec, retrievedAt);
     if (kind === "clinical_trial") return fetchTrials(spec, retrievedAt);
     if (kind === "openfda") return fetchOpenFda(spec, retrievedAt);
     return fetchCongress(spec, retrievedAt);

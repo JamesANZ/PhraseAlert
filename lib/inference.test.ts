@@ -3,7 +3,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const chatCompletion = vi.fn();
 
 vi.mock("@huggingface/inference", () => ({
-  InferenceClient: vi.fn(function (this: { chatCompletion: typeof chatCompletion }) {
+  InferenceClient: vi.fn(function (this: {
+    chatCompletion: typeof chatCompletion;
+  }) {
     this.chatCompletion = chatCompletion;
   }),
   INFERENCE_PROVIDERS: [
@@ -17,13 +19,21 @@ vi.mock("@huggingface/inference", () => ({
 }));
 
 const MAPPING = {
-  together: { status: "live", task: "conversational", providerId: "together-id" },
+  together: {
+    status: "live",
+    task: "conversational",
+    providerId: "together-id",
+  },
   "featherless-ai": {
     status: "live",
     task: "conversational",
     providerId: "featherless-id",
   },
-  scaleway: { status: "live", task: "conversational", providerId: "scaleway-id" },
+  scaleway: {
+    status: "live",
+    task: "conversational",
+    providerId: "scaleway-id",
+  },
   groq: { status: "error", task: "conversational", providerId: "groq-id" },
 };
 
@@ -52,18 +62,16 @@ describe("completeJson provider fallback", () => {
   });
 
   it("skips Together when pay-as-you-go is off and uses the next live provider", async () => {
-    chatCompletion.mockImplementation(
-      async (args: { provider?: string }) => {
-        if (args.provider === "together") {
-          throw new Error(
-            JSON.stringify(
-              "Pay-as-you-go is not enabled for provider together yet.",
-            ),
-          );
-        }
-        return completion('{"ok":true}');
-      },
-    );
+    chatCompletion.mockImplementation(async (args: { provider?: string }) => {
+      if (args.provider === "together") {
+        throw new Error(
+          JSON.stringify(
+            "Pay-as-you-go is not enabled for provider together yet.",
+          ),
+        );
+      }
+      return completion('{"ok":true}');
+    });
 
     const { completeJson } = await import("./inference");
     const result = await completeJson("system", "user");
@@ -74,20 +82,20 @@ describe("completeJson provider fallback", () => {
       model: "meta-llama/Llama-3.3-70B-Instruct",
       provider: "featherless-ai",
     });
-    expect(chatCompletion.mock.calls[0]?.[1]?.signal).toBeInstanceOf(AbortSignal);
+    expect(chatCompletion.mock.calls[0]?.[1]?.signal).toBeInstanceOf(
+      AbortSignal,
+    );
   });
 
   it("continues past a pay-as-you-go refusal from the first free provider", async () => {
-    chatCompletion.mockImplementation(
-      async (args: { provider?: string }) => {
-        if (args.provider === "featherless-ai") {
-          throw new Error(
-            "Pay-as-you-go is not enabled for provider featherless-ai yet.",
-          );
-        }
-        return completion('{"ok":true}');
-      },
-    );
+    chatCompletion.mockImplementation(async (args: { provider?: string }) => {
+      if (args.provider === "featherless-ai") {
+        throw new Error(
+          "Pay-as-you-go is not enabled for provider featherless-ai yet.",
+        );
+      }
+      return completion('{"ok":true}');
+    });
 
     const { completeJson } = await import("./inference");
     await completeJson("system", "user");

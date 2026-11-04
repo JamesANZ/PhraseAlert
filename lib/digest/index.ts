@@ -162,7 +162,9 @@ export function isUserDueForWeeklyDigest(
 ): boolean {
   if (user.weeklyDigestEnabled === false) return false;
   if (!user.weeklyDigestLastSentAt) return true;
-  return nowMs - user.weeklyDigestLastSentAt.getTime() >= DIGEST_MIN_RESEND_GAP_MS;
+  return (
+    nowMs - user.weeklyDigestLastSentAt.getTime() >= DIGEST_MIN_RESEND_GAP_MS
+  );
 }
 
 /**
@@ -252,8 +254,8 @@ export function buildUserWeeklyActivitySummary(input: {
     // Active watching alert: check if it had findings this week without firing.
     const hasRecentCheckFinding = Boolean(
       groupCheck &&
-        groupCheck.ranAt >= windowStartIso &&
-        groupCheck.sources.length > 0,
+      groupCheck.ranAt >= windowStartIso &&
+      groupCheck.sources.length > 0,
     );
     const hasRecentActivityStamp =
       isFindingsWatch(watch) &&
@@ -501,7 +503,7 @@ export function matchCollectiveFindingsForUser(input: {
 
     const sameCategory = Boolean(
       candidate.category &&
-        userCategories.has(candidate.category.toLowerCase()),
+      userCategories.has(candidate.category.toLowerCase()),
     );
     if (sameCategory) {
       score += 2;

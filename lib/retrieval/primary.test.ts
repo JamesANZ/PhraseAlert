@@ -30,13 +30,17 @@ function spec(raw: string, overrides: Partial<WatchSpec> = {}): WatchSpec {
 
 describe("parseCryptoThreshold", () => {
   it("reads a coin, a direction, and a shortened amount", () => {
-    expect(parseCryptoThreshold("Notify me when Bitcoin passes $100k")).toEqual({
-      coinId: "bitcoin",
-      coinName: "Bitcoin",
-      direction: "above",
-      amount: 100_000,
-    });
-    expect(parseCryptoThreshold("Tell me if ETH drops below $2,000")).toMatchObject({
+    expect(parseCryptoThreshold("Notify me when Bitcoin passes $100k")).toEqual(
+      {
+        coinId: "bitcoin",
+        coinName: "Bitcoin",
+        direction: "above",
+        amount: 100_000,
+      },
+    );
+    expect(
+      parseCryptoThreshold("Tell me if ETH drops below $2,000"),
+    ).toMatchObject({
       coinId: "ethereum",
       direction: "below",
       amount: 2000,
@@ -76,9 +80,15 @@ describe("cryptoCandidate", () => {
 describe("classifyPrimarySources", () => {
   it("routes a fee rule to the Federal Register and ignores unrelated text", () => {
     expect(
-      classifyPrimarySources(spec("Tell me when the Federal Register publishes a final rule on visa fees")),
+      classifyPrimarySources(
+        spec(
+          "Tell me when the Federal Register publishes a final rule on visa fees",
+        ),
+      ),
     ).toContain("federal_register");
-    expect(classifyPrimarySources(spec("Auckland records rain on Saturday"))).toEqual([]);
+    expect(
+      classifyPrimarySources(spec("Auckland records rain on Saturday")),
+    ).toEqual([]);
   });
 });
 
@@ -89,7 +99,8 @@ describe("federalRegisterCandidates", () => {
         results: [
           {
             title: "Visa Fee Schedule",
-            html_url: "https://www.federalregister.gov/documents/2026/07/01/2026-1/visa-fees",
+            html_url:
+              "https://www.federalregister.gov/documents/2026/07/01/2026-1/visa-fees",
             publication_date: "2026-07-01",
             abstract: "This rule increases the partner visa fee.",
           },
@@ -124,7 +135,9 @@ describe("f1CandidateForWatch", () => {
   it("confirms only the race the watch names", () => {
     const match = f1CandidateForWatch(
       events,
-      spec("Tell me when the winner of the 2026 Singapore Grand Prix is official."),
+      spec(
+        "Tell me when the winner of the 2026 Singapore Grand Prix is official.",
+      ),
       "2026-10-05T00:00:00.000Z",
     );
     expect(match?.claimed_value).toBe("Oscar Piastri");

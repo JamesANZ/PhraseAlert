@@ -47,7 +47,9 @@ function mapWatchRow(row: typeof watches.$inferSelect): WatchRow {
   };
 }
 
-function mapEvidenceToSource(row: typeof evidence.$inferSelect): FindingsSource {
+function mapEvidenceToSource(
+  row: typeof evidence.$inferSelect,
+): FindingsSource {
   return {
     url: row.url,
     domain: row.domain,
@@ -71,7 +73,9 @@ async function loadRecentTriggeredChecksByGroup(
   const checkRows = await db
     .select()
     .from(checks)
-    .where(and(eq(checks.verdict, "TRIGGERED"), gte(checks.ranAt, windowStartIso)))
+    .where(
+      and(eq(checks.verdict, "TRIGGERED"), gte(checks.ranAt, windowStartIso)),
+    )
     .orderBy(desc(checks.ranAt));
 
   if (checkRows.length === 0) return new Map();
@@ -136,20 +140,19 @@ async function loadRecentTriggeredChecksByGroup(
 /**
  * @notice Run the weekly digest batch across all subscribed users within a wall-clock deadline.
  */
-export async function runWeeklyDigests(options: {
-  now?: Date;
-  deadlineAt?: number;
-} = {}): Promise<DigestRunSummary> {
+export async function runWeeklyDigests(
+  options: {
+    now?: Date;
+    deadlineAt?: number;
+  } = {},
+): Promise<DigestRunSummary> {
   const now = options.now ?? new Date();
   const nowMs = now.getTime();
   const windowEndIso = now.toISOString();
   const windowStartIso = new Date(nowMs - DIGEST_WINDOW_MS).toISOString();
 
   const [users, allWatchRows, checksByGroup] = await Promise.all([
-    db
-      .select()
-      .from(authUsers)
-      .where(eq(authUsers.weeklyDigestEnabled, true)),
+    db.select().from(authUsers).where(eq(authUsers.weeklyDigestEnabled, true)),
     db.select().from(watches),
     loadRecentTriggeredChecksByGroup(windowStartIso),
   ]);
@@ -176,7 +179,9 @@ export async function runWeeklyDigests(options: {
     if (!groupMembers || groupMembers.length === 0) continue;
 
     // Only include confirmed triggered events (either not escalated/pending corroboration, or watch is triggered).
-    const anyTriggeredWatch = groupMembers.some((w) => w.status === "triggered");
+    const anyTriggeredWatch = groupMembers.some(
+      (w) => w.status === "triggered",
+    );
     if (groupCheck.escalated && !anyTriggeredWatch) continue;
 
     const leader = pickSearchGroupLeader(groupMembers);

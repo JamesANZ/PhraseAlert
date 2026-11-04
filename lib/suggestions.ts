@@ -10,7 +10,10 @@ import { z } from "zod";
 import { DESKTOP_HERO_EXAMPLES } from "@/lib/hero-examples";
 import { completeJson } from "@/lib/inference";
 import { searchWeb } from "@/lib/retrieval/provider";
-import type { TavilySearchOptions, TavilySearchResponse } from "@/lib/retrieval/tavily";
+import type {
+  TavilySearchOptions,
+  TavilySearchResponse,
+} from "@/lib/retrieval/tavily";
 
 /** @notice How many phrases to show. */
 export const SUGGESTION_LIMIT = 4;
@@ -129,7 +132,9 @@ export function watchesForSuggestions(
 /**
  * @notice News query from entities and categories, else a few raw phrases.
  */
-export function buildPersonalizedNewsQuery(watches: SuggestionSource[]): string {
+export function buildPersonalizedNewsQuery(
+  watches: SuggestionSource[],
+): string {
   const terms: string[] = [];
   const add = (value: string | undefined | null) => {
     const trimmed = value?.trim();
@@ -158,7 +163,9 @@ export function dropDuplicateSuggestions(
   existingRawInputs: string[],
 ): string[] {
   const taken = new Set(
-    existingRawInputs.map(normalizePhrase).filter((phrase) => phrase.length > 0),
+    existingRawInputs
+      .map(normalizePhrase)
+      .filter((phrase) => phrase.length > 0),
   );
   const kept: string[] = [];
   for (const suggestion of suggestions) {
@@ -275,7 +282,10 @@ async function loadHeadlines(
       .slice(0, HEADLINE_LIMIT)
       .map((result) => ({
         title: result.title?.trim() ?? "",
-        snippet: (result.content ?? "").replace(/\s+/g, " ").trim().slice(0, 180),
+        snippet: (result.content ?? "")
+          .replace(/\s+/g, " ")
+          .trim()
+          .slice(0, 180),
       }))
       .filter((headline) => headline.title.length > 0);
   } catch (err) {

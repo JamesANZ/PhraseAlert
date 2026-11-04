@@ -121,9 +121,9 @@ describe("normalizeEntityKey and extractEntityTokens", () => {
   });
 
   it("extracts meaningful tokens and strips stopwords", () => {
-    expect(extractEntityTokens("Australian Interest Rate Official Report")).toEqual(
-      ["australian", "interest"],
-    );
+    expect(
+      extractEntityTokens("Australian Interest Rate Official Report"),
+    ).toEqual(["australian", "interest"]);
   });
 });
 
@@ -224,7 +224,8 @@ describe("buildCollectiveCandidate privacy guardrails", () => {
     const sensitiveWatch = makeWatch({
       id: "w_other",
       userId: "u2",
-      rawInput: "Tell me when my personal subclass 820 visa for John Doe changes",
+      rawInput:
+        "Tell me when my personal subclass 820 visa for John Doe changes",
       specOverrides: {
         clarified_statement: "Private clarified statement for John Doe",
         entities: ["Australia", "Department of Home Affairs"],
@@ -508,7 +509,8 @@ describe("weekly digest email formatting", () => {
       windowEndIso: WINDOW_END,
     });
 
-    const unsubUrl = "https://phrasealert.com/api/digest/unsubscribe?uid=u1&sig=abc";
+    const unsubUrl =
+      "https://phrasealert.com/api/digest/unsubscribe?uid=u1&sig=abc";
     const text = formatWeeklyDigestEmailText(
       digest,
       unsubUrl,
@@ -521,9 +523,7 @@ describe("weekly digest email formatting", () => {
     );
     const subject = buildWeeklyDigestSubject(digest);
 
-    expect(subject).toBe(
-      "Weekly digest: 1 triggered alert + 1 related update",
-    );
+    expect(subject).toBe("Weekly digest: 1 triggered alert + 1 related update");
     expect(text).toContain("YOUR ALERTS THIS WEEK");
     expect(text).toContain("RELATED FINDINGS ACROSS PHRASEALERT");
     expect(text).toContain(
@@ -537,4 +537,3 @@ describe("weekly digest email formatting", () => {
     expect(html).not.toContain("Private user 2 prompt");
   });
 });
-

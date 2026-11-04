@@ -7,11 +7,7 @@
 
 export type WatchStatus = "watching" | "triggered" | "paused";
 export type WatchFilter =
-  | "active"
-  | "inactive"
-  | "findings"
-  | "triggered"
-  | "starred";
+  "active" | "inactive" | "findings" | "triggered" | "starred";
 
 /** @dev Fields used to tell whether a check wrote findings after create. */
 export interface WatchFindingsFilterFields {

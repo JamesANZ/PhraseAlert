@@ -284,7 +284,9 @@ export default function HomePage() {
               <p className="step-num" aria-hidden="true">
                 01
               </p>
-              <p className="step-label">Describe what you&apos;re waiting for</p>
+              <p className="step-label">
+                Describe what you&apos;re waiting for
+              </p>
               <p className="step-body">
                 Write a plain-English sentence, or paste a link to a page you
                 want us to check.

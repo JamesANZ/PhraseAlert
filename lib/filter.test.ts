@@ -209,8 +209,6 @@ describe("applyRetrievalFilters", () => {
       WATCH_CREATED_AT,
     );
     expect(kept).toHaveLength(1);
-    expect(dropped).toEqual([
-      { url: preWatch.url, reason: "pre_watch" },
-    ]);
+    expect(dropped).toEqual([{ url: preWatch.url, reason: "pre_watch" }]);
   });
 });

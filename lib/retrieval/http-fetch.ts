@@ -125,9 +125,10 @@ export async function fetchPageText(rawUrl: string): Promise<string | null> {
     if (!bytes || bytes.byteLength === 0) return null;
 
     const decoded = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
-    const text = /html|xml/i.test(type) || decoded.trim().startsWith("<")
-      ? htmlToText(decoded)
-      : decoded.replace(/\s+/g, " ").trim();
+    const text =
+      /html|xml/i.test(type) || decoded.trim().startsWith("<")
+        ? htmlToText(decoded)
+        : decoded.replace(/\s+/g, " ").trim();
     if (!text) return null;
     return text.slice(0, MAX_TEXT);
   } catch {

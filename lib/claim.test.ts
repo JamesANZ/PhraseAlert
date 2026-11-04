@@ -12,7 +12,9 @@ import { attachClaims } from "@/lib/claim";
 import type { RetrievalCandidate, WatchSpec } from "@/types";
 
 const cases = (
-  JSON.parse(readFileSync(new URL("../evals/claims.json", import.meta.url), "utf-8")) as {
+  JSON.parse(
+    readFileSync(new URL("../evals/claims.json", import.meta.url), "utf-8"),
+  ) as {
     cases: ClaimScoreCase[];
   }
 ).cases;
