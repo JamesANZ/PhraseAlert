@@ -63,6 +63,13 @@ body {
   overflow-x: clip;
 }
 
+body > header,
+body > main,
+body > footer {
+  min-width: 0;
+  max-width: 100%;
+}
+
 body > main {
   flex: 1 0 auto;
   width: 100%;
@@ -101,6 +108,16 @@ a:hover {
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
+}
+
+h1,
+h2,
+h3,
+p,
+li,
+blockquote,
+figcaption {
+  overflow-wrap: anywhere;
 }
 
 h1,
@@ -183,6 +200,7 @@ h2 em,
 .brand {
   display: flex;
   align-items: center;
+  flex-shrink: 0;
   gap: 10px;
   color: var(--brass);
   text-decoration: none;
@@ -190,6 +208,7 @@ h2 em,
   letter-spacing: -0.03em;
   font-size: 1.4rem;
   line-height: 1;
+  white-space: nowrap;
   border-bottom: 3px solid var(--gold);
   padding-bottom: 3px;
 }
@@ -909,6 +928,37 @@ textarea:focus-visible {
   color: var(--text);
 }
 
+.feature-grid {
+  margin-top: 36px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.feature-card {
+  min-width: 0;
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: 22px 22px 20px;
+  box-shadow: var(--shadow-card);
+}
+
+.feature-title {
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--brass);
+  line-height: 1.3;
+}
+
+.feature-body {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 0.95rem;
+  line-height: 1.65;
+}
+
 .inbox-email-quote {
   padding: 10px 14px;
   border-left: 3px solid var(--gold);
@@ -1223,20 +1273,24 @@ textarea:focus-visible {
   max-width: var(--content);
   margin: 0 auto;
   padding: 40px 28px 64px;
+  min-width: 0;
 }
 
 .page-shell-app {
   max-width: var(--content);
   margin: 0 auto;
   padding: 52px 28px 76px;
+  min-width: 0;
 }
 
 .app-page {
   max-width: 560px;
+  min-width: 0;
 }
 
 .app-page-wide {
   max-width: 960px;
+  min-width: 0;
 }
 
 .app-page-head {
@@ -1497,6 +1551,7 @@ textarea:focus-visible {
   color: var(--text);
   min-width: 0;
   letter-spacing: -0.008em;
+  overflow-wrap: anywhere;
   transition: color 0.15s ease;
 }
 
@@ -1676,9 +1731,11 @@ textarea:focus-visible {
 .watch-group-head {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 8px;
   padding: 0 2px;
+  min-width: 0;
 }
 
 .watch-group-mark-read {
@@ -1861,14 +1918,20 @@ textarea:focus-visible {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 12px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .findings-watch-title {
+  flex: 1 1 0;
+  min-width: 0;
   font-size: 1.3rem !important;
   font-weight: 600;
   letter-spacing: -0.025em;
   line-height: 1.35 !important;
+  overflow-wrap: anywhere;
 }
 
 .findings-category {
@@ -1943,12 +2006,14 @@ textarea:focus-visible {
 }
 
 .findings-source-title {
-  display: inline-block;
+  display: inline;
+  max-width: 100%;
   font-size: 0.94rem;
   font-weight: 500;
   color: var(--text);
   text-decoration: none;
   line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
 .findings-source-title:hover {
@@ -1970,6 +2035,7 @@ textarea:focus-visible {
   font-size: 0.86rem;
   color: var(--text);
   line-height: 1.55;
+  overflow-wrap: anywhere;
 }
 
 .findings-source-snippet {
@@ -2839,45 +2905,8 @@ textarea:focus-visible {
   }
 }
 
-@media (max-width: 760px) {
-  .hero {
-    padding-left: 20px;
-    padding-right: 20px;
-    text-align: left;
-  }
-
-  .hero h1,
-  .hero-sub {
-    margin-left: 0;
-    margin-right: 0;
-  }
-
-  .nav-inner {
-    padding-left: 20px;
-    padding-right: 20px;
-  }
-
-  .hero-signal {
-    display: none;
-  }
-
-  .watch-box {
-    margin-left: auto;
-    margin-right: auto;
-  }
-
-  .watch-box-top {
-    justify-content: flex-start;
-  }
-
-  .section::before {
-    left: 20px;
-  }
-
-  .nav-links {
-    display: none;
-  }
-
+@media (max-width: 960px) {
+  .nav-links,
   .nav-end > .nav-actions,
   .nav-end > .btn {
     display: none;
@@ -2932,9 +2961,9 @@ textarea:focus-visible {
   }
 
   .mobile-nav-panel {
-    position: fixed;
+    position: absolute;
     z-index: 60;
-    top: 72px;
+    top: calc(100% + 8px);
     left: 16px;
     right: 16px;
     padding: 12px;
@@ -2980,6 +3009,43 @@ textarea:focus-visible {
 
   .mobile-nav-actions .btn {
     width: 100%;
+    white-space: normal;
+  }
+}
+
+@media (max-width: 760px) {
+  .hero {
+    padding-left: 20px;
+    padding-right: 20px;
+    text-align: left;
+  }
+
+  .hero h1,
+  .hero-sub {
+    margin-left: 0;
+    margin-right: 0;
+  }
+
+  .nav-inner {
+    padding-left: 20px;
+    padding-right: 20px;
+  }
+
+  .hero-signal {
+    display: none;
+  }
+
+  .watch-box {
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  .watch-box-top {
+    justify-content: flex-start;
+  }
+
+  .section::before {
+    left: 20px;
   }
 
   .watch-input-row {
@@ -3002,7 +3068,8 @@ textarea:focus-visible {
     display: none;
   }
 
-  .inbox-preview {
+  .inbox-preview,
+  .feature-grid {
     grid-template-columns: 1fr;
     gap: 12px;
   }
@@ -3065,12 +3132,14 @@ textarea:focus-visible {
 
   .alert-row-actions {
     width: 100%;
+    flex-wrap: wrap;
   }
 
   .alert-row-actions .btn,
   .alert-row-actions a.btn {
-    flex: 1;
+    flex: 0 1 auto;
     text-align: center;
+    white-space: nowrap;
   }
 
   .sms-phone-input {
@@ -3079,7 +3148,80 @@ textarea:focus-visible {
   }
 
   .subscription-panel-actions .btn {
-    flex: 1;
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 100%;
     text-align: center;
+    white-space: normal;
+  }
+
+  .page-shell,
+  .page-shell-app {
+    padding: 28px 16px 56px;
+  }
+
+  .findings-head-top {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .findings-watch-title {
+    width: 100%;
+  }
+
+  .alert-row-top {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .hero h1 {
+    font-size: clamp(1.85rem, 9vw, 2.4rem);
+  }
+
+  .app-page-head h1,
+  .findings-watch-title {
+    font-size: 1.2rem !important;
+  }
+
+  .findings-section,
+  .findings-empty,
+  .share-cta,
+  .alert-row {
+    overflow-wrap: anywhere;
+  }
+
+  .alert-row-top,
+  .alert-row-badges,
+  .alert-row-actions,
+  .app-page-actions,
+  .share-cta-actions,
+  .billing-btn-row,
+  .btn-group {
+    max-width: 100%;
+  }
+
+  .share-cta-actions .btn,
+  .app-page-actions .btn,
+  .billing-btn-row .btn,
+  .billing-action-group .btn,
+  .form-actions .btn {
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
+  }
+
+  .billing-action-group .btn {
+    width: 100%;
+  }
+
+  .watch-group-mark-read {
+    margin-left: 0;
+  }
+
+  .nav-inner,
+  .footer-inner,
+  .watch-list-toolbar,
+  .subscription-panel-top {
+    min-width: 0;
   }
 }

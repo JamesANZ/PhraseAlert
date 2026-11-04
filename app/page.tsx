@@ -223,6 +223,59 @@ export default function HomePage() {
           </div>
         </section>
 
+        <section className="section" id="features">
+          <p className="eyebrow">What you get</p>
+          <h2>Everything you need to stay updated</h2>
+          <p className="section-sub">
+            Whether you are watching a specific web page or waiting on breaking
+            news across the internet, PhraseAlert handles the checking for you.
+          </p>
+          <div className="feature-grid">
+            <article className="feature-card">
+              <h3 className="feature-title">Check a specific website</h3>
+              <p className="feature-body">
+                Paste a link to any web page. We save what it says today and
+                check that page and new pages on the same site for your update.
+              </p>
+            </article>
+            <article className="feature-card">
+              <h3 className="feature-title">Search across the web</h3>
+              <p className="feature-body">
+                Don&apos;t have a link? Just write a sentence and we&apos;ll
+                search official announcements and news sources for you.
+              </p>
+            </article>
+            <article className="feature-card">
+              <h3 className="feature-title">Verified sources &amp; quotes</h3>
+              <p className="feature-body">
+                Every alert includes the exact passage and link that confirmed
+                the update, so you can verify it immediately.
+              </p>
+            </article>
+            <article className="feature-card">
+              <h3 className="feature-title">Email, SMS, and webhooks</h3>
+              <p className="feature-body">
+                Get email alerts on every plan, SMS text messages on Plus and
+                Max, and signed outbound webhooks on Max.
+              </p>
+            </article>
+            <article className="feature-card">
+              <h3 className="feature-title">Shareable alert links</h3>
+              <p className="feature-body">
+                Share any alert link so others can see the status and findings,
+                or copy the alert to their own account in one click.
+              </p>
+            </article>
+            <article className="feature-card">
+              <h3 className="feature-title">Simple control</h3>
+              <p className="feature-body">
+                Star important alerts, pause or resume checks anytime, and pay
+                monthly by card or one month at a time with card or crypto.
+              </p>
+            </article>
+          </div>
+        </section>
+
         <section className="section" id="how">
           <p className="eyebrow">How it works</p>
           <h2>Set an alert in three simple steps</h2>
