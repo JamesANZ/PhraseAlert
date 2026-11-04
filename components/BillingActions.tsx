@@ -7,7 +7,7 @@ import {
   PLUS_MONTHLY_PRICE_CENTS,
 } from "@/lib/constants";
 
-type Method = "stripe_sub" | "stripe_prepaid" | "helio";
+type Method = "stripe_sub" | "stripe_prepaid";
 type PaidPlan = "plus" | "max";
 
 interface BillingActionsProps {
@@ -109,8 +109,8 @@ export function BillingActions({
           <div className="billing-action-group">
             <h3>{isPrepaid ? "Extend another month" : "Pay one month"}</h3>
             <p>
-              One-time payment by card or crypto. Top up before it expires. We
-              email reminders at 7, 3, and 1 days out.
+              One-time card payment. Top up before it expires. We email
+              reminders at 7, 3, and 1 days out.
             </p>
             <div className="billing-btn-row">
               <button
@@ -121,17 +121,7 @@ export function BillingActions({
               >
                 {loading === "stripe_prepaid:plus"
                   ? "Redirecting…"
-                  : `Plus card ($${dollars(PLUS_MONTHLY_PRICE_CENTS)})`}
-              </button>
-              <button
-                className="btn btn-ghost"
-                type="button"
-                disabled={loading !== null}
-                onClick={() => void startCheckout("helio", "plus")}
-              >
-                {loading === "helio:plus"
-                  ? "Redirecting…"
-                  : `Plus crypto ($${dollars(PLUS_MONTHLY_PRICE_CENTS)})`}
+                  : `Plus ($${dollars(PLUS_MONTHLY_PRICE_CENTS)})`}
               </button>
               <button
                 className="btn btn-primary"
@@ -141,17 +131,7 @@ export function BillingActions({
               >
                 {loading === "stripe_prepaid:max"
                   ? "Redirecting…"
-                  : `Max card ($${dollars(MAX_MONTHLY_PRICE_CENTS)})`}
-              </button>
-              <button
-                className="btn btn-ghost"
-                type="button"
-                disabled={loading !== null}
-                onClick={() => void startCheckout("helio", "max")}
-              >
-                {loading === "helio:max"
-                  ? "Redirecting…"
-                  : `Max crypto ($${dollars(MAX_MONTHLY_PRICE_CENTS)})`}
+                  : `Max ($${dollars(MAX_MONTHLY_PRICE_CENTS)})`}
               </button>
             </div>
           </div>
@@ -170,17 +150,7 @@ export function BillingActions({
             >
               {loading === "stripe_prepaid:max"
                 ? "Redirecting…"
-                : `Max card ($${dollars(MAX_MONTHLY_PRICE_CENTS)})`}
-            </button>
-            <button
-              className="btn btn-ghost"
-              type="button"
-              disabled={loading !== null}
-              onClick={() => void startCheckout("helio", "max")}
-            >
-              {loading === "helio:max"
-                ? "Redirecting…"
-                : `Max crypto ($${dollars(MAX_MONTHLY_PRICE_CENTS)})`}
+                : `Max ($${dollars(MAX_MONTHLY_PRICE_CENTS)})`}
             </button>
           </div>
         </div>

@@ -270,7 +270,7 @@ export default function HomePage() {
               <h3 className="feature-title">Simple control</h3>
               <p className="feature-body">
                 Star important alerts, pause or resume checks anytime, and pay
-                monthly by card or one month at a time with card or crypto.
+                monthly or one month at a time by card.
               </p>
             </article>
           </div>

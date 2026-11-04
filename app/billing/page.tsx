@@ -76,7 +76,7 @@ export default async function BillingPage({
               ? status.effectivePlan === "max"
                 ? "Update your plan, add a phone for SMS, save a webhook URL, or change how you pay."
                 : "Update your plan, add a phone for SMS alerts, or change how you pay."
-              : "Choose a plan, then subscribe or pay one month by card or crypto."}
+              : "Choose a plan, then subscribe monthly or pay one month at a time by card."}
           </p>
         </div>
 
