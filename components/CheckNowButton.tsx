@@ -6,6 +6,7 @@
  */
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { BellIcon } from "@/components/BellIcons";
 
 export function CheckNowButton({ watchId }: { watchId: string }) {
   const router = useRouter();
@@ -56,6 +57,7 @@ export function CheckNowButton({ watchId }: { watchId: string }) {
         disabled={checking}
         onClick={() => void runCheck()}
       >
+        <BellIcon size={14} ringing={checking} />
         {checking ? "Checking web…" : "Check now"}
       </button>
       {statusMsg && (

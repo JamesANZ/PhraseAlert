@@ -6,6 +6,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { AlertSuggestions } from "@/components/AlertSuggestions";
+import { BellIcon } from "@/components/BellIcons";
 import { SubscriptionPanel } from "@/components/SubscriptionPanel";
 import { WatchList } from "@/components/WatchList";
 import { auth } from "@/lib/auth";
@@ -62,13 +63,17 @@ export default async function WatchesPage() {
         <header className="app-page-head">
           <div className="app-page-head-row">
             <div>
-              <h1>My alerts</h1>
+              <h1>
+                <BellIcon size={24} ringing />
+                My alerts
+              </h1>
               <p className="app-page-lede">
                 Manage the alerts we&apos;re checking for you.
               </p>
             </div>
             <Link className="btn btn-primary" href="/watches/new">
-              + New alert
+              <BellIcon size={16} ringing />
+              New alert
             </Link>
           </div>
           <SubscriptionPanel

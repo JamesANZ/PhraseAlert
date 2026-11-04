@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BrandBellMark } from "@/components/BellIcons";
 
 export function Footer() {
   return (
@@ -6,10 +7,11 @@ export function Footer() {
       <div className="footer-inner">
         <div className="footer-brand-group">
           <Link href="/" className="footer-brand">
-            PhraseAlert
+            <BrandBellMark className="brand-mark-sm" />
+            <span>PhraseAlert</span>
           </Link>
           <span className="footer-muted">
-            Get notified when what you&apos;re waiting for happens.
+            Ring the bell when what you&apos;re waiting for happens.
           </span>
         </div>
         <nav className="footer-links" aria-label="Footer">

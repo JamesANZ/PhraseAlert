@@ -6,6 +6,7 @@
  */
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { BellIcon } from "@/components/BellIcons";
 import {
   DESKTOP_HERO_EXAMPLES,
   MOBILE_HERO_EXAMPLES,
@@ -178,6 +179,9 @@ export function HeroWatchBox({ initialInput = "" }: { initialInput?: string }) {
         <span className="watch-box-stamp">{stamp}</span>
       </div>
       <div className="watch-input-row">
+        <span className="watch-input-bell" aria-hidden="true">
+          <BellIcon size={19} ringing={focused || Boolean(value.trim())} />
+        </span>
         <label className="visually-hidden" htmlFor="watch-input">
           Write what you&apos;re waiting for
         </label>
@@ -216,6 +220,7 @@ export function HeroWatchBox({ initialInput = "" }: { initialInput?: string }) {
           disabled={submitting}
           onClick={handleSubmit}
         >
+          <BellIcon size={17} ringing />
           {submitting ? "Starting…" : "Create an alert"}
         </button>
       </div>

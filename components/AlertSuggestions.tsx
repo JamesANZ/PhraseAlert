@@ -7,6 +7,7 @@
  */
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { BellIcon } from "@/components/BellIcons";
 
 interface SuggestionsResponse {
   suggestions?: unknown;
@@ -51,6 +52,7 @@ export function AlertSuggestions({
       aria-busy={loading}
     >
       <h2 id="suggested-alerts" className="alert-suggestions-title">
+        <BellIcon size={13} ringing />
         Suggested alerts
       </h2>
       {loading ? (
@@ -65,11 +67,13 @@ export function AlertSuggestions({
             <li key={phrase}>
               {onSelect ? (
                 <button type="button" onClick={() => onSelect(phrase)}>
-                  {phrase}
+                  <BellIcon size={13} />
+                  <span>{phrase}</span>
                 </button>
               ) : (
                 <Link href={`/watches/new?input=${encodeURIComponent(phrase)}`}>
-                  {phrase}
+                  <BellIcon size={13} />
+                  <span>{phrase}</span>
                 </Link>
               )}
             </li>

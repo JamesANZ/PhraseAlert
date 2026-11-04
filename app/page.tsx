@@ -3,6 +3,7 @@
  * @notice Marketing home with hero alert box, example alerts, and how-it-works sections.
  */
 import Link from "next/link";
+import { BellIcon, HeroBellBackdrop } from "@/components/BellIcons";
 import { HeroWatchBox } from "@/components/HeroWatchBox";
 import { RevealOnScroll } from "@/components/RevealOnScroll";
 import {
@@ -92,7 +93,11 @@ export default function HomePage() {
   return (
     <main id="top">
       <section className="hero">
-        <p className="hero-brand">Get alerted for anything</p>
+        <HeroBellBackdrop />
+        <p className="hero-brand">
+          <BellIcon size={16} ringing />
+          <span>Get alerted for anything</span>
+        </p>
         <h1>
           Tell us what you&apos;re waiting for. We&apos;ll email you when it
           happens.
@@ -103,7 +108,15 @@ export default function HomePage() {
           soon as it happens.
         </p>
         <HeroWatchBox />
-        <p className="hero-note">3 free alerts · No credit card required</p>
+        <p className="hero-note">
+          <span className="hero-note-pill">
+            <BellIcon size={13} /> 3 free alerts
+          </span>
+          <span aria-hidden="true">·</span>
+          <span>No credit card required</span>
+          <span aria-hidden="true">·</span>
+          <span>Instant email &amp; SMS</span>
+        </p>
       </section>
 
       <RevealOnScroll>
@@ -137,6 +150,9 @@ export default function HomePage() {
                           height={600}
                           loading="lazy"
                         />
+                        <span className="example-bell-corner" aria-hidden="true">
+                          <BellIcon size={14} ringing />
+                        </span>
                       </div>
                       <div className="example-copy">
                         <div className="example-copy-top">
@@ -145,7 +161,8 @@ export default function HomePage() {
                             className="example-try-badge"
                             aria-hidden="true"
                           >
-                            Try alert →
+                            <BellIcon size={13} ringing />
+                            Set alert →
                           </span>
                         </div>
                         <p className="example-sentence">{item.sentence}</p>
@@ -168,10 +185,14 @@ export default function HomePage() {
           </p>
           <div className="inbox-preview reveal">
             <div className="inbox-preview-prompt">
-              <span className="inbox-preview-step">Your alert</span>
-              <p className="inbox-preview-phrase">
-                &quot;Tell me if Australian partner visa fees increase.&quot;
-              </p>
+              <div>
+                <span className="inbox-preview-step">
+                  <BellIcon size={14} /> Your alert
+                </span>
+                <p className="inbox-preview-phrase">
+                  &quot;Tell me if Australian partner visa fees increase.&quot;
+                </p>
+              </div>
               <div className="inbox-preview-status">
                 <span className="watch-status watching">Watching</span>
                 <span className="inbox-preview-status-note">
@@ -181,14 +202,19 @@ export default function HomePage() {
             </div>
 
             <div className="inbox-preview-arrow" aria-hidden="true">
-              →
+              <span className="inbox-preview-bell-trigger">
+                <BellIcon size={20} ringing />
+              </span>
             </div>
 
             <div className="inbox-preview-email">
               <div className="inbox-preview-email-head">
-                <span className="inbox-preview-step">
-                  The email you receive
-                </span>
+                <div className="inbox-preview-email-toprow">
+                  <span className="inbox-preview-step">
+                    <BellIcon size={14} ringing /> The email you receive
+                  </span>
+                  <span className="watch-status triggered">Triggered</span>
+                </div>
                 <div className="inbox-preview-headers">
                   <div>
                     <span className="inbox-header-label">From</span>
@@ -232,42 +258,72 @@ export default function HomePage() {
           </p>
           <div className="feature-grid">
             <article className="feature-card">
-              <h3 className="feature-title">Check a specific website</h3>
+              <div className="feature-card-top">
+                <span className="feature-icon-badge" aria-hidden="true">
+                  <BellIcon size={17} />
+                </span>
+                <h3 className="feature-title">Check a specific website</h3>
+              </div>
               <p className="feature-body">
                 Paste a link to any web page. We save what it says today and
                 check that page and new pages on the same site for your update.
               </p>
             </article>
             <article className="feature-card">
-              <h3 className="feature-title">Search across the web</h3>
+              <div className="feature-card-top">
+                <span className="feature-icon-badge" aria-hidden="true">
+                  <BellIcon size={17} ringing />
+                </span>
+                <h3 className="feature-title">Search across the web</h3>
+              </div>
               <p className="feature-body">
                 Don&apos;t have a link? Just write a sentence and we&apos;ll
                 search official announcements and news sources for you.
               </p>
             </article>
             <article className="feature-card">
-              <h3 className="feature-title">Verified sources &amp; quotes</h3>
+              <div className="feature-card-top">
+                <span className="feature-icon-badge" aria-hidden="true">
+                  <BellIcon size={17} />
+                </span>
+                <h3 className="feature-title">Verified sources &amp; quotes</h3>
+              </div>
               <p className="feature-body">
                 Every alert includes the exact passage and link that confirmed
                 the update, so you can verify it immediately.
               </p>
             </article>
             <article className="feature-card">
-              <h3 className="feature-title">Email, SMS, and webhooks</h3>
+              <div className="feature-card-top">
+                <span className="feature-icon-badge" aria-hidden="true">
+                  <BellIcon size={17} ringing />
+                </span>
+                <h3 className="feature-title">Email, SMS, and webhooks</h3>
+              </div>
               <p className="feature-body">
                 Get email alerts on every plan, SMS text messages on Plus and
                 Max, and signed outbound webhooks on Max.
               </p>
             </article>
             <article className="feature-card">
-              <h3 className="feature-title">Shareable alert links</h3>
+              <div className="feature-card-top">
+                <span className="feature-icon-badge" aria-hidden="true">
+                  <BellIcon size={17} />
+                </span>
+                <h3 className="feature-title">Shareable alert links</h3>
+              </div>
               <p className="feature-body">
                 Share any alert link so others can see the status and findings,
                 or copy the alert to their own account in one click.
               </p>
             </article>
             <article className="feature-card">
-              <h3 className="feature-title">Simple control</h3>
+              <div className="feature-card-top">
+                <span className="feature-icon-badge" aria-hidden="true">
+                  <BellIcon size={17} ringing />
+                </span>
+                <h3 className="feature-title">Simple control</h3>
+              </div>
               <p className="feature-body">
                 Star important alerts, pause or resume checks anytime, and pay
                 monthly or one month at a time by card.
@@ -281,9 +337,14 @@ export default function HomePage() {
           <h2>Set an alert in three simple steps</h2>
           <div className="steps">
             <div className="step reveal">
-              <p className="step-num" aria-hidden="true">
-                01
-              </p>
+              <div className="step-head">
+                <p className="step-num" aria-hidden="true">
+                  01
+                </p>
+                <span className="step-bell-badge" aria-hidden="true">
+                  <BellIcon size={16} />
+                </span>
+              </div>
               <p className="step-label">
                 Describe what you&apos;re waiting for
               </p>
@@ -293,9 +354,14 @@ export default function HomePage() {
               </p>
             </div>
             <div className="step reveal">
-              <p className="step-num" aria-hidden="true">
-                02
-              </p>
+              <div className="step-head">
+                <p className="step-num" aria-hidden="true">
+                  02
+                </p>
+                <span className="step-bell-badge" aria-hidden="true">
+                  <BellIcon size={16} />
+                </span>
+              </div>
               <p className="step-label">We check for you</p>
               <p className="step-body">
                 PhraseAlert checks official pages and news sources on a regular
@@ -303,9 +369,14 @@ export default function HomePage() {
               </p>
             </div>
             <div className="step reveal">
-              <p className="step-num" aria-hidden="true">
-                03
-              </p>
+              <div className="step-head">
+                <p className="step-num" aria-hidden="true">
+                  03
+                </p>
+                <span className="step-bell-badge step-bell-badge-ring" aria-hidden="true">
+                  <BellIcon size={16} ringing />
+                </span>
+              </div>
               <p className="step-label">Get notified when it happens</p>
               <p className="step-body">
                 Receive an email with a clear summary and source link, plus SMS
@@ -330,6 +401,7 @@ export default function HomePage() {
                 <li>Email notifications</li>
               </ul>
               <Link className="btn btn-ghost" href="/watches/new">
+                <BellIcon size={15} />
                 Create an alert
               </Link>
             </div>
@@ -347,6 +419,7 @@ export default function HomePage() {
                 <li>Email and SMS notifications</li>
               </ul>
               <Link className="btn btn-primary" href="/billing">
+                <BellIcon size={15} ringing />
                 Upgrade to Plus
               </Link>
             </div>
@@ -365,6 +438,7 @@ export default function HomePage() {
                 <li>Outbound webhooks</li>
               </ul>
               <Link className="btn btn-primary" href="/billing">
+                <BellIcon size={15} ringing />
                 Upgrade to Max
               </Link>
             </div>
@@ -372,6 +446,9 @@ export default function HomePage() {
         </section>
 
         <section className="section final-cta">
+          <div className="final-cta-bell reveal" aria-hidden="true">
+            <BellIcon size={28} ringing />
+          </div>
           <p className="hero-brand reveal">PhraseAlert</p>
           <h2 className="reveal">
             Tell us what you&apos;re waiting for. We&apos;ll email you when it
@@ -381,6 +458,7 @@ export default function HomePage() {
             className="btn btn-primary btn-large reveal"
             href="/watches/new"
           >
+            <BellIcon size={18} ringing />
             Create your first alert
           </Link>
           <p className="hero-note">3 free alerts · No credit card required</p>

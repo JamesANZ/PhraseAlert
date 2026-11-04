@@ -9,6 +9,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AlertSuggestions } from "@/components/AlertSuggestions";
+import { BellIcon } from "@/components/BellIcons";
 import type { PagePreview, VaguenessResult } from "@/types";
 import { singlePublicPageUrl } from "@/lib/page-url";
 
@@ -227,7 +228,13 @@ export function WatchCreator({ initialInput = "" }: { initialInput?: string }) {
     return (
       <div className="clarify-panel">
         <div className="creator-progress-card" role="status" aria-live="polite">
-          <div className="creator-spinner" aria-hidden="true" />
+          <div className="creator-bell-loader" aria-hidden="true">
+            <span className="creator-bell-ripple" />
+            <span className="creator-bell-ripple creator-bell-ripple-delay" />
+            <span className="creator-bell-core">
+              <BellIcon size={22} ringing />
+            </span>
+          </div>
           <h2 className="creator-progress-title">
             {isSaving ? "Setting up your alert…" : "Checking your phrase…"}
           </h2>
@@ -447,6 +454,9 @@ export function WatchCreator({ initialInput = "" }: { initialInput?: string }) {
       )}
       <div className={`watch-box${rawInput ? " is-focused" : ""}`}>
         <div className="watch-input-row">
+          <span className="watch-input-bell" aria-hidden="true">
+            <BellIcon size={19} ringing={Boolean(rawInput.trim())} />
+          </span>
           <input
             className="watch-input"
             value={rawInput}
@@ -466,6 +476,7 @@ export function WatchCreator({ initialInput = "" }: { initialInput?: string }) {
               void assessInput(rawInput.trim(), { isOriginal: true })
             }
           >
+            <BellIcon size={16} ringing />
             Continue
           </button>
         </div>

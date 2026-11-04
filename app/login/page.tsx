@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { BellIcon } from "@/components/BellIcons";
 import { auth, signIn } from "@/lib/auth";
 
 async function googleSignInAction(formData: FormData) {
@@ -41,6 +42,9 @@ export default async function LoginPage({
   return (
     <main className="page-shell page-shell-app login-shell">
       <div className="login-card">
+        <div className="login-card-bell" aria-hidden="true">
+          <BellIcon size={26} ringing />
+        </div>
         <div className="login-card-badge">PhraseAlert</div>
         <div className="page-header">
           <h1>Sign in to your account</h1>

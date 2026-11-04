@@ -4,6 +4,7 @@
  */
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { BellIcon } from "@/components/BellIcons";
 import { CheckNowButton } from "@/components/CheckNowButton";
 import { ShareAlertButton } from "@/components/ShareAlertButton";
 import { StarAlertControl } from "@/components/StarAlertButton";
@@ -121,6 +122,7 @@ export default async function WatchDetailPage({
         ) : (
           <div className="findings-empty">
             <div className="findings-empty-icon" aria-hidden="true">
+              <BellIcon size={20} ringing={watch.status === "watching"} />
               <span className="findings-radar-dot" />
             </div>
             <p className="findings-empty-title">

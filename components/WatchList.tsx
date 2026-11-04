@@ -8,6 +8,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { BellIcon } from "@/components/BellIcons";
 import { ShareAlertButton } from "@/components/ShareAlertButton";
 import { StarAlertControl } from "@/components/StarAlertButton";
 import {
@@ -261,12 +262,16 @@ export function WatchList({ watches }: { watches: WatchListItem[] }) {
   if (watches.length === 0) {
     return (
       <div className="empty-state">
+        <div className="empty-state-bell" aria-hidden="true">
+          <BellIcon size={26} ringing />
+        </div>
         <p className="empty-state-title">No alerts yet</p>
         <p>
           Write the thing you&apos;re waiting for. We&apos;ll email you when it
           happens.
         </p>
         <Link className="btn btn-primary btn-small" href="/watches/new">
+          <BellIcon size={15} ringing />
           Create your first alert
         </Link>
       </div>
@@ -514,7 +519,10 @@ export function WatchList({ watches }: { watches: WatchListItem[] }) {
                           </p>
                           <div className="alert-row-badges">
                             {unread ? (
-                              <span className="watch-unread-badge">New</span>
+                              <span className="watch-unread-badge">
+                                <BellIcon size={11} ringing />
+                                New
+                              </span>
                             ) : null}
                             <span className={`watch-status ${watch.status}`}>
                               {watchStatusLabel(watch.status)}
