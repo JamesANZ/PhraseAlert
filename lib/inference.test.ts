@@ -1,12 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const chatCompletion = vi.fn();
+const automaticSpeechRecognition = vi.fn();
 
 vi.mock("@huggingface/inference", () => ({
   InferenceClient: vi.fn(function (this: {
     chatCompletion: typeof chatCompletion;
+    automaticSpeechRecognition: typeof automaticSpeechRecognition;
   }) {
     this.chatCompletion = chatCompletion;
+    this.automaticSpeechRecognition = automaticSpeechRecognition;
   }),
   INFERENCE_PROVIDERS: [
     "featherless-ai",
@@ -14,6 +17,8 @@ vi.mock("@huggingface/inference", () => ({
     "ovhcloud",
     "groq",
     "novita",
+    "hf-inference",
+    "fal-ai",
     "together",
   ],
 }));
@@ -153,5 +158,66 @@ describe("completeJson provider fallback", () => {
     expect(chatCompletion.mock.calls[0]?.[0]).toMatchObject({
       provider: "together",
     });
+  });
+});
+
+describe("transcribeAudio", () => {
+  beforeEach(() => {
+    vi.resetModules();
+    vi.unstubAllEnvs();
+    vi.stubEnv("HUGGINGFACE_API_KEY", "hf_test");
+    delete process.env.HF_ASR_MODEL;
+    automaticSpeechRecognition.mockReset();
+  });
+
+  it("transcribes audio with hf-inference and cleans non-speech artifacts", async () => {
+    automaticSpeechRecognition.mockResolvedValue({
+      text: "  [BLANK_AUDIO] Tell me when mortgage rates drop below 5% (silence)  ",
+    });
+
+    const { transcribeAudio } = await import("./inference");
+    const audio = new Blob(["audio-bytes"], { type: "audio/wav" });
+    const result = await transcribeAudio(audio);
+
+    expect(result).toEqual({
+      text: "Tell me when mortgage rates drop below 5%",
+      model: "openai/whisper-large-v3-turbo",
+    });
+    expect(automaticSpeechRecognition).toHaveBeenCalledTimes(1);
+    expect(automaticSpeechRecognition.mock.calls[0]?.[0]).toMatchObject({
+      model: "openai/whisper-large-v3-turbo",
+      provider: "hf-inference",
+      data: audio,
+    });
+  });
+
+  it("falls back to fal-ai when hf-inference fails with a skippable error on WAV", async () => {
+    automaticSpeechRecognition.mockImplementation(
+      async (args: { provider?: string }) => {
+        if (args.provider === "hf-inference") {
+          throw new Error("Service Unavailable");
+        }
+        return { text: "Alert me when SpaceX launches Starship" };
+      },
+    );
+
+    const { transcribeAudio } = await import("./inference");
+    const audio = new Blob(["audio-bytes"], { type: "audio/wav" });
+    const result = await transcribeAudio(audio);
+
+    expect(result.text).toBe("Alert me when SpaceX launches Starship");
+    expect(
+      automaticSpeechRecognition.mock.calls.map((call) => call[0].provider),
+    ).toEqual(["hf-inference", "fal-ai"]);
+  });
+
+  it("does not fall back on auth errors", async () => {
+    automaticSpeechRecognition.mockRejectedValue(new Error("Invalid token"));
+
+    const { transcribeAudio } = await import("./inference");
+    const audio = new Blob(["audio-bytes"], { type: "audio/wav" });
+
+    await expect(transcribeAudio(audio)).rejects.toThrow("Invalid token");
+    expect(automaticSpeechRecognition).toHaveBeenCalledTimes(1);
   });
 });

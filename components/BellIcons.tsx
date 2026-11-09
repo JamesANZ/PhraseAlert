@@ -57,11 +57,75 @@ export function BellIcon({
 }
 
 /**
+ * Microphone icon for voice alert dictation.
+ */
+export function MicIcon({
+  recording = false,
+  size = 18,
+  className,
+  ...props
+}: SVGProps<SVGSVGElement> & { recording?: boolean; size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className={className}
+      {...props}
+    >
+      {recording ? (
+        <rect
+          x="6.5"
+          y="6.5"
+          width="11"
+          height="11"
+          rx="2.5"
+          fill="currentColor"
+        />
+      ) : (
+        <>
+          <rect
+            x="9"
+            y="3"
+            width="6"
+            height="11"
+            rx="3"
+            fill="currentColor"
+            fillOpacity="0.16"
+            stroke="currentColor"
+            strokeWidth="1.85"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M5.5 11a6.5 6.5 0 0 0 13 0"
+            stroke="currentColor"
+            strokeWidth="1.85"
+            strokeLinecap="round"
+          />
+          <path
+            d="M12 17.5v3.5M8.5 21h7"
+            stroke="currentColor"
+            strokeWidth="1.85"
+            strokeLinecap="round"
+          />
+        </>
+      )}
+    </svg>
+  );
+}
+
+/**
  * Brand emblem bell for Nav, Footer, and Hero badges.
  */
 export function BrandBellMark({ className }: { className?: string }) {
   return (
-    <span className={`brand-mark${className ? ` ${className}` : ""}`} aria-hidden="true">
+    <span
+      className={`brand-mark${className ? ` ${className}` : ""}`}
+      aria-hidden="true"
+    >
       <svg
         width="18"
         height="18"

@@ -7,9 +7,10 @@
  */
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertSuggestions } from "@/components/AlertSuggestions";
 import { BellIcon } from "@/components/BellIcons";
+import { VoiceMicButton } from "@/components/VoiceMicButton";
 import type { PagePreview, VaguenessResult } from "@/types";
 import { singlePublicPageUrl } from "@/lib/page-url";
 
@@ -32,6 +33,15 @@ export function WatchCreator({ initialInput = "" }: { initialInput?: string }) {
   const [loading, setLoading] = useState(false);
   const [started, setStarted] = useState(false);
   const [pagePreview, setPagePreview] = useState<PagePreview | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const clarifyTextareaRef = useRef<HTMLTextAreaElement>(null);
+
+  function appendTranscript(prev: string, text: string): string {
+    const trimmedPrev = prev.trim();
+    const trimmedNext = text.trim();
+    if (!trimmedNext) return prev;
+    return trimmedPrev ? `${trimmedPrev} ${trimmedNext}` : trimmedNext;
+  }
 
   function keepPageUrl(next: string, original: string): string {
     if (singlePublicPageUrl(next)) return next;
@@ -312,16 +322,29 @@ export function WatchCreator({ initialInput = "" }: { initialInput?: string }) {
         <label className="visually-hidden" htmlFor="custom-clarify">
           Or describe it more specifically
         </label>
-        <textarea
-          id="custom-clarify"
-          className="clarify-custom"
-          placeholder="Or write a more specific phrase…"
-          value={customClarification}
-          onChange={(e) => {
-            setCustomClarification(e.target.value);
-            setSelectedInterpretation("");
-          }}
-        />
+        <div className="clarify-custom-wrap">
+          <textarea
+            ref={clarifyTextareaRef}
+            id="custom-clarify"
+            className="clarify-custom"
+            placeholder="Or write a more specific phrase…"
+            value={customClarification}
+            onChange={(e) => {
+              setCustomClarification(e.target.value);
+              setSelectedInterpretation("");
+            }}
+          />
+          <VoiceMicButton
+            className="voice-mic-clarify"
+            disabled={loading}
+            onError={(msg) => setError(msg)}
+            onTranscript={(text) => {
+              setCustomClarification((prev) => appendTranscript(prev, text));
+              setSelectedInterpretation("");
+              clarifyTextareaRef.current?.focus();
+            }}
+          />
+        </div>
         <div className="form-actions">
           <div className="btn-group">
             <button
@@ -457,17 +480,28 @@ export function WatchCreator({ initialInput = "" }: { initialInput?: string }) {
           <span className="watch-input-bell" aria-hidden="true">
             <BellIcon size={19} ringing={Boolean(rawInput.trim())} />
           </span>
-          <input
-            className="watch-input"
-            value={rawInput}
-            onChange={(e) => setRawInput(e.target.value)}
-            placeholder="Tell me when mortgage rates drop below 5%"
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && rawInput.trim()) {
-                void assessInput(rawInput.trim(), { isOriginal: true });
-              }
-            }}
-          />
+          <div className="watch-input-main">
+            <input
+              ref={inputRef}
+              className="watch-input"
+              value={rawInput}
+              onChange={(e) => setRawInput(e.target.value)}
+              placeholder="Tell me when mortgage rates drop below 5%"
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && rawInput.trim()) {
+                  void assessInput(rawInput.trim(), { isOriginal: true });
+                }
+              }}
+            />
+            <VoiceMicButton
+              disabled={loading}
+              onError={(msg) => setError(msg)}
+              onTranscript={(text) => {
+                setRawInput((prev) => appendTranscript(prev, text));
+                inputRef.current?.focus();
+              }}
+            />
+          </div>
           <button
             className="btn btn-primary"
             type="button"

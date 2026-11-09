@@ -26,9 +26,19 @@ import {
 /** @dev Default instruct model when HF_MODEL is unset. */
 export const DEFAULT_MODEL = "meta-llama/Llama-3.3-70B-Instruct";
 
+/** @dev Default speech-to-text model when HF_ASR_MODEL is unset. */
+export const DEFAULT_ASR_MODEL = "openai/whisper-large-v3-turbo";
+
 const KNOWN_PROVIDERS: readonly string[] = INFERENCE_PROVIDERS;
 const PROVIDER_DISCOVERY_TIMEOUT_MS = 10_000;
 const COMPLETION_TIMEOUT_MS = 45_000;
+const ASR_TIMEOUT_MS = 30_000;
+const FAL_SUPPORTED_AUDIO_TYPES = new Set([
+  "audio/mpeg",
+  "audio/mp4",
+  "audio/wav",
+  "audio/x-wav",
+]);
 
 let client: InferenceClient | null = null;
 const providerListCache = new Map<string, string[]>();
@@ -98,6 +108,76 @@ async function liveProvidersForModel(
  */
 export function getModel(): string {
   return process.env.HF_MODEL ?? DEFAULT_MODEL;
+}
+
+/**
+ * @notice Resolve the active speech recognition model id from env or default.
+ * @return Model string passed to automaticSpeechRecognition.
+ */
+export function getAsrModel(): string {
+  return process.env.HF_ASR_MODEL?.trim() || DEFAULT_ASR_MODEL;
+}
+
+/**
+ * @notice Strip common Whisper non-speech artifacts and collapse whitespace.
+ * @param text Raw text from speech recognition.
+ * @return Cleaned transcript.
+ */
+export function cleanTranscript(text: string): string {
+  return text
+    .replace(/\[(?:BLANK_AUDIO|MUSIC|NOISE|INAUDIBLE|SILENCE)\]/gi, " ")
+    .replace(/\((?:blank audio|music|noise|silence)\)/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * @notice Transcribe an audio blob to text via Hugging Face speech recognition.
+ * @dev Tries "hf-inference" first, then falls back to "fal-ai" if the error is
+ *      skippable and the audio MIME type is supported by Fal.
+ * @param audio Audio recording Blob.
+ * @param model Optional ASR model override.
+ * @return Cleaned transcript and model id.
+ */
+export async function transcribeAudio(
+  audio: Blob,
+  model = getAsrModel(),
+): Promise<{ text: string; model: string }> {
+  const { modelId, pinnedProvider } = splitModelRoute(model, KNOWN_PROVIDERS);
+  const mime = audio.type.split(";")[0]?.trim().toLowerCase() ?? "";
+  const providers: InferenceProvider[] = pinnedProvider
+    ? [pinnedProvider as InferenceProvider]
+    : FAL_SUPPORTED_AUDIO_TYPES.has(mime)
+      ? ["hf-inference", "fal-ai"]
+      : ["hf-inference"];
+
+  let lastError: unknown;
+  for (const provider of providers) {
+    try {
+      const output = await getClient().automaticSpeechRecognition(
+        {
+          model: modelId,
+          provider,
+          data: audio,
+        },
+        { signal: AbortSignal.timeout(ASR_TIMEOUT_MS) },
+      );
+      return {
+        text: cleanTranscript(output.text ?? ""),
+        model: modelId,
+      };
+    } catch (err) {
+      lastError = err;
+      if (!isSkippableProviderFailure(err)) {
+        throw new Error(inferenceErrorMessage(err));
+      }
+      console.warn(
+        `[inference] ASR provider ${provider} unavailable (${inferenceErrorMessage(err)}); trying next provider`,
+      );
+    }
+  }
+
+  throw new Error(inferenceErrorMessage(lastError));
 }
 
 /**

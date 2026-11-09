@@ -7,6 +7,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { BellIcon } from "@/components/BellIcons";
+import { VoiceMicButton } from "@/components/VoiceMicButton";
 import {
   DESKTOP_HERO_EXAMPLES,
   MOBILE_HERO_EXAMPLES,
@@ -53,7 +54,9 @@ export function HeroWatchBox({ initialInput = "" }: { initialInput?: string }) {
   const [typeText, setTypeText] = useState("");
   const [ghostHidden, setGhostHidden] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [voiceError, setVoiceError] = useState("");
   const wrapRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stateRef = useRef({
     index: 0,
@@ -185,34 +188,58 @@ export function HeroWatchBox({ initialInput = "" }: { initialInput?: string }) {
         <label className="visually-hidden" htmlFor="watch-input">
           Write what you&apos;re waiting for
         </label>
-        <div className="watch-input-wrap" ref={wrapRef}>
-          <input
-            id="watch-input"
-            className="watch-input"
-            autoComplete="off"
-            spellCheck={false}
-            value={value}
-            onChange={(e) => {
+        <div className="watch-input-main">
+          <div className="watch-input-wrap" ref={wrapRef}>
+            <input
+              ref={inputRef}
+              id="watch-input"
+              className="watch-input"
+              autoComplete="off"
+              spellCheck={false}
+              value={value}
+              onChange={(e) => {
+                stopTypewriter();
+                setVoiceError("");
+                setValue(e.target.value);
+              }}
+              onFocus={() => {
+                setFocused(true);
+                stopTypewriter();
+              }}
+              onBlur={() => setFocused(false)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") handleSubmit();
+              }}
+              aria-label="Write what you're waiting for"
+            />
+            <span
+              className={`type-ghost${ghostHidden || value ? " hidden" : ""}`}
+              aria-hidden="true"
+            >
+              <span>{typeText}</span>
+              <span className="cursor" />
+            </span>
+          </div>
+          <VoiceMicButton
+            disabled={submitting}
+            onStart={() => {
               stopTypewriter();
-              setValue(e.target.value);
+              setVoiceError("");
             }}
-            onFocus={() => {
-              setFocused(true);
+            onError={(msg) => setVoiceError(msg)}
+            onTranscript={(text) => {
               stopTypewriter();
+              setValue((prev) => {
+                const trimmedPrev = prev.trim();
+                const trimmedNext = text.trim();
+                if (!trimmedNext) return prev;
+                return trimmedPrev
+                  ? `${trimmedPrev} ${trimmedNext}`
+                  : trimmedNext;
+              });
+              inputRef.current?.focus();
             }}
-            onBlur={() => setFocused(false)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") handleSubmit();
-            }}
-            aria-label="Write what you're waiting for"
           />
-          <span
-            className={`type-ghost${ghostHidden || value ? " hidden" : ""}`}
-            aria-hidden="true"
-          >
-            <span>{typeText}</span>
-            <span className="cursor" />
-          </span>
         </div>
         <button
           className="btn btn-primary"
@@ -224,6 +251,11 @@ export function HeroWatchBox({ initialInput = "" }: { initialInput?: string }) {
           {submitting ? "Starting…" : "Create an alert"}
         </button>
       </div>
+      {voiceError && (
+        <p className="voice-error-note" role="alert">
+          {voiceError}
+        </p>
+      )}
     </div>
   );
 }
