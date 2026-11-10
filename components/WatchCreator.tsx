@@ -10,6 +10,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AlertSuggestions } from "@/components/AlertSuggestions";
 import { BellIcon } from "@/components/BellIcons";
+import { SourceRestrictionInput } from "@/components/SourceRestrictionInput";
 import { VoiceMicButton } from "@/components/VoiceMicButton";
 import type { PagePreview, VaguenessResult } from "@/types";
 import { singlePublicPageUrl } from "@/lib/page-url";
@@ -18,10 +19,18 @@ type Step = "input" | "clarify" | "page" | "compiling" | "done";
 
 const MAX_CLARIFY_TURNS = 5;
 
-export function WatchCreator({ initialInput = "" }: { initialInput?: string }) {
+export function WatchCreator({
+  initialInput = "",
+  initialSources = [],
+}: {
+  initialInput?: string;
+  initialSources?: string[];
+}) {
   const router = useRouter();
   const [rawInput, setRawInput] = useState(initialInput);
   const [currentStatement, setCurrentStatement] = useState(initialInput);
+  const [allowedSources, setAllowedSources] =
+    useState<string[]>(initialSources);
   const [step, setStep] = useState<Step>(initialInput ? "compiling" : "input");
   const [vagueness, setVagueness] = useState<VaguenessResult | null>(null);
   const [clarifyTrail, setClarifyTrail] = useState<string[]>([]);
@@ -65,6 +74,14 @@ export function WatchCreator({ initialInput = "" }: { initialInput?: string }) {
     setCustomClarification("");
   }
 
+  function buildNewWatchPath(input: string): string {
+    const params = new URLSearchParams({ input });
+    if (allowedSources.length > 0) {
+      params.set("sources", allowedSources.join(","));
+    }
+    return `/watches/new?${params.toString()}`;
+  }
+
   async function assessInput(
     input: string,
     options: {
@@ -91,7 +108,7 @@ export function WatchCreator({ initialInput = "" }: { initialInput?: string }) {
       if (!res.ok) {
         if (res.status === 401) {
           router.push(
-            `/login?callbackUrl=${encodeURIComponent(`/watches/new?input=${encodeURIComponent(input)}`)}`,
+            `/login?callbackUrl=${encodeURIComponent(buildNewWatchPath(input))}`,
           );
           return;
         }
@@ -156,13 +173,16 @@ export function WatchCreator({ initialInput = "" }: { initialInput?: string }) {
           raw_input: originalInput,
           clarified_statement: clarified,
           ignore_page: options.ignorePage === true,
+          ...(allowedSources.length > 0
+            ? { allowed_sources: allowedSources }
+            : {}),
         }),
       });
       const data = await res.json();
       if (!res.ok) {
         if (res.status === 401) {
           router.push(
-            `/login?callbackUrl=${encodeURIComponent(`/watches/new?input=${encodeURIComponent(originalInput)}`)}`,
+            `/login?callbackUrl=${encodeURIComponent(buildNewWatchPath(originalInput))}`,
           );
           return;
         }
@@ -345,6 +365,11 @@ export function WatchCreator({ initialInput = "" }: { initialInput?: string }) {
             }}
           />
         </div>
+        <SourceRestrictionInput
+          sources={allowedSources}
+          onChange={setAllowedSources}
+          disabled={loading}
+        />
         <div className="form-actions">
           <div className="btn-group">
             <button
@@ -515,6 +540,11 @@ export function WatchCreator({ initialInput = "" }: { initialInput?: string }) {
           </button>
         </div>
       </div>
+      <SourceRestrictionInput
+        sources={allowedSources}
+        onChange={setAllowedSources}
+        disabled={loading}
+      />
       <AlertSuggestions
         onSelect={(phrase) => {
           void assessInput(phrase, { isOriginal: true });

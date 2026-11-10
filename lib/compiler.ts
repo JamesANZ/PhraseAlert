@@ -12,9 +12,11 @@ import { completeJson } from "./inference";
 import { askJev } from "./jev";
 import { sanitizeMonitoringPlan } from "./monitoring-plan";
 import { sentenceForSpecificity } from "./page-url";
+import { domainsFromSourceStems, parseSourceStems } from "./source-restriction";
 import {
   MonitoringPlanSchema,
   PLAN_MAX_QUERIES,
+  PLAN_MAX_REVISIT_DOMAINS,
   WatchSpecSchema,
   type VaguenessResult,
   type WatchSpec,
@@ -182,6 +184,7 @@ const CompiledSpecBodySchema = WatchSpecSchema.omit({
   created_at: true,
   check_frequency: true,
   status: true,
+  allowed_sources: true,
   monitoring_plan: true,
   plan_state: true,
   category: true,
@@ -244,6 +247,46 @@ export async function assessVagueness(
 }
 
 /**
+ * @notice Apply or clear user-restricted source stems on a WatchSpec.
+ * @dev Merges stem domains into authoritative_domains and monitoring_plan.revisit.domains
+ *      when non-empty; omits `allowed_sources` when empty.
+ */
+export function applyAllowedSources(
+  spec: WatchSpec,
+  allowedSources: readonly string[],
+): WatchSpec {
+  const normalized = parseSourceStems([...allowedSources], { keepPath: true });
+  const nextSpec: Record<string, unknown> = { ...spec };
+  if (normalized.length === 0) {
+    delete nextSpec.allowed_sources;
+    return WatchSpecSchema.parse(nextSpec);
+  }
+
+  const stemDomains = domainsFromSourceStems(normalized);
+  const mergedAuth = [
+    ...new Set([...stemDomains, ...spec.authoritative_domains]),
+  ];
+
+  nextSpec.allowed_sources = normalized;
+  nextSpec.authoritative_domains = mergedAuth;
+
+  if (spec.monitoring_plan) {
+    const mergedRevisitDomains = [
+      ...new Set([...stemDomains, ...spec.monitoring_plan.revisit.domains]),
+    ].slice(0, PLAN_MAX_REVISIT_DOMAINS);
+    nextSpec.monitoring_plan = {
+      ...spec.monitoring_plan,
+      revisit: {
+        ...spec.monitoring_plan.revisit,
+        domains: mergedRevisitDomains,
+      },
+    };
+  }
+
+  return WatchSpecSchema.parse(nextSpec);
+}
+
+/**
  * @notice Compile a cleared watch sentence into a full WatchSpec ready for persistence.
  * @dev Assigns id, user_id, created_at, check_frequency, and status unless overridden in options.
  * @param rawInput Original user input (preserved on the spec).
@@ -253,6 +296,7 @@ export async function assessVagueness(
  * @param options.id Optional watch id (defaults to `w_<uuid8>`).
  * @param options.userId Owner user id.
  * @param options.existingCategories Category keywords already used by this user.
+ * @param options.allowedSources Optional user-specified source stems to restrict retrieval and filtering.
  * @return Validated WatchSpec.
  */
 export async function compileWatchSpec(
@@ -264,9 +308,13 @@ export async function compileWatchSpec(
     userId?: string;
     checkFrequency?: "daily" | "every_6h" | "hourly" | "every_15m";
     existingCategories?: string[];
+    allowedSources?: string[];
   } = {},
 ): Promise<WatchSpec> {
   const clarified = options.clarifiedStatement ?? rawInput;
+  const allowedSources = parseSourceStems(options.allowedSources ?? [], {
+    keepPath: true,
+  });
   const existing = (options.existingCategories ?? [])
     .map(normalizeCategory)
     .filter((category, index, all) => all.indexOf(category) === index);
@@ -274,11 +322,15 @@ export async function compileWatchSpec(
     existing.length > 0
       ? `Existing categories to reuse when they fit: ${existing.join(", ")}.`
       : "No existing categories yet.";
+  const sourcesHint =
+    allowedSources.length > 0
+      ? `\nRestricted sources (only results from these URL stems will be accepted): ${allowedSources.join(", ")}. Include their domains in authoritative_domains and tailor search_queries accordingly.`
+      : "";
   const { parsed } = await completeJson<unknown>(
     COMPILE_SYSTEM,
     `Raw input: "${rawInput}"
 Clarified statement: "${clarified}"
-${existingHint}
+${existingHint}${sourcesHint}
 
 Compile this into a Watch Spec body.`,
   );
@@ -317,7 +369,7 @@ Compile this into a Watch Spec body.`,
       ? normalizeCategory(rawParsed.category)
       : undefined;
 
-  return WatchSpecSchema.parse({
+  const compiled = WatchSpecSchema.parse({
     ...body,
     monitoring_plan: monitoringPlan,
     ...(category ? { category } : {}),
@@ -328,4 +380,8 @@ Compile this into a Watch Spec body.`,
     check_frequency: options.checkFrequency ?? "daily",
     status: "watching",
   });
+
+  return allowedSources.length > 0
+    ? applyAllowedSources(compiled, allowedSources)
+    : compiled;
 }

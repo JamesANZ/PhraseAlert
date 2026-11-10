@@ -7,15 +7,27 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireUserId } from "@/lib/auth/session";
 import {
+  MAX_ALLOWED_SOURCES,
+  normalizeSourceStem,
+  parseSourceStems,
+} from "@/lib/source-restriction";
+import {
   deleteWatch,
   getWatch,
   setWatchStarred,
+  updateWatchSources,
   updateWatchStatus,
 } from "@/lib/watches";
 
-const PatchSchema = z.object({
-  action: z.enum(["pause", "resume", "star", "unstar"]),
-});
+const PatchSchema = z.discriminatedUnion("action", [
+  z.object({
+    action: z.enum(["pause", "resume", "star", "unstar"]),
+  }),
+  z.object({
+    action: z.literal("set_sources"),
+    allowed_sources: z.array(z.string()).max(MAX_ALLOWED_SOURCES),
+  }),
+]);
 
 /** @notice GET — fetch one watch by id. */
 export async function GET(
@@ -48,6 +60,28 @@ export async function PATCH(
     const userId = await requireUserId();
     const { id } = await params;
     const body = PatchSchema.parse(await request.json());
+
+    if (body.action === "set_sources") {
+      const rawSources = body.allowed_sources
+        .map((s) => s.trim())
+        .filter(Boolean);
+      for (const rawSource of rawSources) {
+        if (!normalizeSourceStem(rawSource, { keepPath: true })) {
+          return NextResponse.json(
+            {
+              error: `Invalid source "${rawSource}". Enter a public domain like sec.gov or URL stem like sec.gov/edgar.`,
+            },
+            { status: 400 },
+          );
+        }
+      }
+      const allowedSources = parseSourceStems(rawSources, { keepPath: true });
+      const watch = await updateWatchSources(id, userId, allowedSources);
+      if (!watch) {
+        return NextResponse.json({ error: "Alert not found" }, { status: 404 });
+      }
+      return NextResponse.json({ watch });
+    }
 
     if (body.action === "star" || body.action === "unstar") {
       const watch = await setWatchStarred(id, userId, body.action === "star");

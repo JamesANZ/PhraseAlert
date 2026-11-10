@@ -323,6 +323,9 @@ async function judgePinnedPage(
     onSite,
     watchCreatedAt,
     seenUrls,
+    [],
+    new Set(),
+    spec.allowed_sources ?? [],
   );
   for (const drop of roundDropped) {
     if (dropped.length < 25) dropped.push(drop);
@@ -470,6 +473,7 @@ async function judgeWatch(
       alreadySeen,
       [],
       allowSeen,
+      spec.allowed_sources ?? [],
     );
     for (const drop of roundDropped) {
       if (dropped.length < 25) dropped.push(drop);

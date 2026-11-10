@@ -157,6 +157,20 @@ describe("buildSiteSearchJobs", () => {
       { query: "site:stuff.co.nz Auckland rain", topic: "general" },
     ]);
   });
+
+  it("prioritizes allowedSources stems over authDomains when restricting site: searches", () => {
+    expect(
+      buildSiteSearchJobs({
+        mode: "baseline",
+        seed: "SEC ETF order",
+        authDomains: ["reuters.com", "bloomberg.com"],
+        allowedSources: ["sec.gov/rules"],
+        openResults: [{ url: "https://www.reuters.com/markets/etf" }],
+      }),
+    ).toEqual([
+      { query: "site:sec.gov/rules SEC ETF order", topic: "general" },
+    ]);
+  });
 });
 
 describe("urlLooksHistorical", () => {

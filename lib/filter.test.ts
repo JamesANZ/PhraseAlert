@@ -211,4 +211,30 @@ describe("applyRetrievalFilters", () => {
     expect(kept).toHaveLength(1);
     expect(dropped).toEqual([{ url: preWatch.url, reason: "pre_watch" }]);
   });
+
+  it("drops candidates that do not match allowedSources with source_mismatch", () => {
+    const secHit = candidate({
+      url: "https://www.sec.gov/news/press-release/2026-10",
+      domain: "sec.gov",
+      published_at: "2024-11-06T08:14:00-05:00",
+    });
+    const secWrongPath = candidate({
+      url: "https://www.sec.gov/edgar/searchedgar",
+      domain: "sec.gov",
+      published_at: "2024-11-06T08:14:00-05:00",
+    });
+    const { kept, dropped } = partitionRetrievalFilters(
+      [postWatch, secHit, secWrongPath],
+      WATCH_CREATED_AT,
+      new Set(),
+      [],
+      new Set(),
+      ["sec.gov/news"],
+    );
+    expect(kept.map((c) => c.url)).toEqual([secHit.url]);
+    expect(dropped).toEqual([
+      { url: postWatch.url, reason: "source_mismatch" },
+      { url: secWrongPath.url, reason: "source_mismatch" },
+    ]);
+  });
 });

@@ -11,8 +11,10 @@ import { completeJson } from "./inference";
 import { askJev } from "./jev";
 import {
   SPECIFICITY_MIN_PROBABILITY,
+  applyAllowedSources,
   assessVagueness,
   classifySpecificity,
+  compileWatchSpec,
   enforceVaguenessInvariant,
 } from "./compiler";
 
@@ -187,5 +189,41 @@ describe("assessVagueness", () => {
       /^On the page https:\/\/www\.unsw\.edu\.au\/ai\/courses\/sydney \(unsw\.edu\.au\),/,
     );
     expect(completeJson).not.toHaveBeenCalled();
+  });
+});
+
+describe("compileWatchSpec and applyAllowedSources", () => {
+  it("applies allowedSources and merges their domains into authoritative_domains", async () => {
+    vi.mocked(completeJson).mockResolvedValue({
+      parsed: {
+        clarified_statement: "SEC approves spot Solana ETF",
+        trigger_conditions: ["SEC issues order approving spot Solana ETF"],
+        non_triggers: ["Rumors or analyst predictions"],
+        entities: ["SEC", "Solana ETF"],
+        search_queries: ["SEC approves spot Solana ETF order"],
+        authoritative_domains: ["reuters.com"],
+        category: "Finance",
+      },
+      raw: "{}",
+      model: "llama",
+    });
+
+    const spec = await compileWatchSpec(
+      "Tell me when SEC approves Solana ETF",
+      {
+        clarifiedStatement: "SEC approves spot Solana ETF",
+        allowedSources: ["https://www.sec.gov/rules", "fda.gov"],
+      },
+    );
+
+    expect(spec.allowed_sources).toEqual(["sec.gov/rules", "fda.gov"]);
+    expect(spec.authoritative_domains).toEqual([
+      "sec.gov",
+      "fda.gov",
+      "reuters.com",
+    ]);
+
+    const cleared = applyAllowedSources(spec, []);
+    expect(cleared.allowed_sources).toBeUndefined();
   });
 });

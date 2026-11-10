@@ -20,6 +20,7 @@ export interface PublicWatchView {
   createdAt: string;
   triggeredAt: string | null;
   lastActivityAt: string | null;
+  allowedSources?: string[];
 }
 
 /**
@@ -92,6 +93,9 @@ export function toPublicWatch(watch: WatchRow): PublicWatchView {
     createdAt: watch.createdAt,
     triggeredAt: watch.triggeredAt,
     lastActivityAt: watch.lastActivityAt,
+    ...(watch.spec.allowed_sources?.length
+      ? { allowedSources: watch.spec.allowed_sources }
+      : {}),
   };
 }
 

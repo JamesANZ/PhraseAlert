@@ -24,6 +24,8 @@ export const PLAN_MAX_REVISIT_DOMAINS = 10;
 export const PLAN_MAX_REVISITS_PER_URL = 3;
 export const PLAN_MAX_REVISIT_URLS_PER_ROUND = 3;
 export const PLAN_MAX_RECHECK_HOURS = 24;
+export const MAX_ALLOWED_SOURCES = 10;
+export const MAX_SOURCE_STEM_LENGTH = 200;
 
 /**
  * @notice Which previously seen pages may be fetched and judged again.
@@ -171,6 +173,11 @@ export const WatchSpecSchema = z.object({
   entities: z.array(z.string()),
   search_queries: z.array(z.string()).min(1),
   authoritative_domains: z.array(z.string()),
+  /** @dev User-specified source URL stems (e.g. "sec.gov", "sec.gov/edgar") to restrict retrieval and filtering. */
+  allowed_sources: z
+    .array(z.string().min(1).max(MAX_SOURCE_STEM_LENGTH))
+    .max(MAX_ALLOWED_SOURCES)
+    .optional(),
   /** @dev AI-written monitoring plan; absent on legacy watches (fallback derives from search_queries). */
   monitoring_plan: MonitoringPlanSchema.optional(),
   /** @dev Mutable plan state updated after each check; absent until the first plan-aware run. */

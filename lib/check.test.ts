@@ -935,6 +935,51 @@ describe("runCheckForWatch", () => {
       expect.objectContaining({ costCents: 2 }),
     );
   });
+
+  it("enforces allowed_sources end-to-end: drops off-stem candidates and triggers on a matching stem", async () => {
+    vi.mocked(retrieveCandidates).mockResolvedValueOnce([
+      candidate("https://www.reuters.com/markets/sec-etf-approved"),
+      candidate("https://www.sec.gov/edgar/filing-123"),
+      candidate("https://www.sec.gov/news/press-release/2026-42"),
+    ]);
+    mockDetect(() => ({
+      verdict: "TRIGGERED",
+      confidence: 0.8,
+      event_date_claimed: "2026-07-25",
+    }));
+
+    const result = await runCheckForWatch(
+      watchRow({
+        authoritative_domains: [],
+        allowed_sources: ["sec.gov/news"],
+      }),
+    );
+
+    expect(result.sourcesRetrieved).toBe(3);
+    expect(result.sourcesEvaluated).toBe(1);
+    expect(vi.mocked(detectEvents)).toHaveBeenCalledTimes(1);
+    expect(
+      vi.mocked(detectEvents).mock.calls[0]![1].map((c) => c.url),
+    ).toEqual(["https://www.sec.gov/news/press-release/2026-42"]);
+    expect(result.triggered).toBe(true);
+    expect(result.decision.should_notify).toBe(true);
+    expect(vi.mocked(createCheck)).toHaveBeenCalledWith(
+      expect.objectContaining({
+        checkTrace: expect.objectContaining({
+          dropped: [
+            {
+              url: "https://www.reuters.com/markets/sec-etf-approved",
+              reason: "source_mismatch",
+            },
+            {
+              url: "https://www.sec.gov/edgar/filing-123",
+              reason: "source_mismatch",
+            },
+          ],
+        }),
+      }),
+    );
+  });
 });
 
 describe("shouldConsultPlanner", () => {

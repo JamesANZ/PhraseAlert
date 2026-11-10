@@ -4,6 +4,7 @@
  * @dev Phase 1 judgment layer. A high-confidence confirmed source or two independent triggers can notify.
  * @custom:pipeline step 4 — decide
  */
+import { matchesAllowedSources } from "@/lib/source-restriction";
 import type {
   DetectionResult,
   RetrievalCandidate,
@@ -145,8 +146,11 @@ export function decideFromEvidence(
     };
   }
 
-  const authoritativeTriggers = triggered.filter((e) =>
-    isAuthoritative(e.candidate.domain, spec),
+  const authoritativeTriggers = triggered.filter(
+    (e) =>
+      isAuthoritative(e.candidate.domain, spec) ||
+      (Boolean(spec.allowed_sources?.length) &&
+        matchesAllowedSources(e.candidate.url, spec.allowed_sources)),
   );
   const highConfidenceAuth = authoritativeTriggers.find(
     (e) => e.detection.confidence >= TRIGGER_CONFIDENCE_THRESHOLD,

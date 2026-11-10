@@ -19,6 +19,7 @@ import {
   toPublicWatch,
 } from "@/lib/share";
 import { searchGroupIdOf } from "@/lib/search-group";
+import { hasSourcePath } from "@/lib/source-restriction";
 import { watchStatusLabel } from "@/lib/watch-filter";
 import { getUserWatchInSearchGroup, getWatchByShareToken } from "@/lib/watches";
 
@@ -140,6 +141,24 @@ export default async function SharedAlertPage({
                   : "Shared PhraseAlert"}
             </span>
           </div>
+          {view.allowedSources && view.allowedSources.length > 0 ? (
+            <div className="watch-sources-bar">
+              <span className="watch-sources-label">Sources:</span>
+              <div className="watch-sources-list">
+                {view.allowedSources.map((stem) => (
+                  <span
+                    key={stem}
+                    className={`source-pill source-pill-readonly mono${hasSourcePath(stem) ? " is-path" : ""}`}
+                  >
+                    {stem}
+                    {hasSourcePath(stem) ? (
+                      <span className="source-pill-badge">path only</span>
+                    ) : null}
+                  </span>
+                ))}
+              </div>
+            </div>
+          ) : null}
         </header>
 
         <SharedAlertCta

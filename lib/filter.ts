@@ -4,6 +4,7 @@
  * @dev Phase 1 judgment layer. Enforces the post-watch-only rule central to PhraseAlert's value prop.
  * @custom:pipeline step 2 — filter
  */
+import { matchesAllowedSources } from "@/lib/source-restriction";
 import type { RetrievalCandidate } from "@/types";
 
 /**
@@ -77,7 +78,8 @@ export function isPublishedAfterWatch(
 }
 
 /** @dev Why applyRetrievalFilters removed a URL. */
-export type FilterDropReason = "pre_watch" | "already_seen" | "denylist";
+export type FilterDropReason =
+  "pre_watch" | "already_seen" | "denylist" | "source_mismatch";
 
 /** @dev One URL removed before detection, with the reason. */
 export interface FilterDrop {
@@ -95,12 +97,18 @@ export function partitionRetrievalFilters(
   seenUrls: Set<string> = new Set(),
   denylistDomains: string[] = [],
   allowSeenUrls: Set<string> = new Set(),
+  allowedSources: string[] = [],
 ): { kept: RetrievalCandidate[]; dropped: FilterDrop[] } {
   const deny = new Set(denylistDomains.map((d) => d.toLowerCase()));
   const kept: RetrievalCandidate[] = [];
   const dropped: FilterDrop[] = [];
 
   for (const candidate of candidates) {
+    if (!matchesAllowedSources(candidate.url, allowedSources)) {
+      dropped.push({ url: candidate.url, reason: "source_mismatch" });
+      continue;
+    }
+
     if (!isPublishedAfterWatch(candidate, watchCreatedAt)) {
       dropped.push({ url: candidate.url, reason: "pre_watch" });
       continue;
@@ -133,6 +141,7 @@ export function partitionRetrievalFilters(
  * @param seenUrls Normalized URLs from prior checks on this watch (default empty).
  * @param denylistDomains Hostnames to exclude (default empty).
  * @param allowSeenUrls Normalized URLs exempt from the seen-URL exclusion (default empty).
+ * @param allowedSources Source stems (domain or domain/path) that candidates must match when non-empty.
  * @return Filtered candidates eligible for detection.
  */
 export function applyRetrievalFilters(
@@ -141,6 +150,7 @@ export function applyRetrievalFilters(
   seenUrls: Set<string> = new Set(),
   denylistDomains: string[] = [],
   allowSeenUrls: Set<string> = new Set(),
+  allowedSources: string[] = [],
 ): RetrievalCandidate[] {
   return partitionRetrievalFilters(
     candidates,
@@ -148,5 +158,6 @@ export function applyRetrievalFilters(
     seenUrls,
     denylistDomains,
     allowSeenUrls,
+    allowedSources,
   ).kept;
 }

@@ -9,6 +9,7 @@ import { CheckNowButton } from "@/components/CheckNowButton";
 import { ShareAlertButton } from "@/components/ShareAlertButton";
 import { StarAlertControl } from "@/components/StarAlertButton";
 import { WatchFindingsView } from "@/components/WatchFindingsView";
+import { WatchSourcesEditor } from "@/components/WatchSourcesEditor";
 import { auth } from "@/lib/auth";
 import { getWatchFindings } from "@/lib/checks";
 import { initDb } from "@/lib/db";
@@ -114,6 +115,10 @@ export default async function WatchDetailPage({
               <CheckNowButton watchId={watch.id} />
             )}
           </div>
+          <WatchSourcesEditor
+            watchId={watch.id}
+            initialSources={watch.spec.allowed_sources ?? []}
+          />
         </header>
 
         {findings &&

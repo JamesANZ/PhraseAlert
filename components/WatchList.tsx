@@ -19,6 +19,7 @@ import {
   watchMatchesKeyword,
   watchMatchesQuery,
 } from "@/lib/category";
+import { hasSourcePath } from "@/lib/source-restriction";
 import {
   initialWatchFilter,
   isActiveWatch,
@@ -42,6 +43,7 @@ export interface WatchListItem {
   lastActivityAt: string | null;
   lastViewedAt: string | null;
   category?: string | null;
+  allowedSources?: string[] | null;
   sharePath: string;
   starred: boolean;
 }
@@ -532,6 +534,24 @@ export function WatchList({ watches }: { watches: WatchListItem[] }) {
                         <p className="alert-row-desc">
                           {watch.clarifiedStatement}
                         </p>
+                        {watch.allowedSources &&
+                        watch.allowedSources.length > 0 ? (
+                          <div className="alert-row-sources">
+                            {watch.allowedSources.map((stem) => (
+                              <span
+                                key={stem}
+                                className={`source-pill source-pill-readonly source-pill-sm mono${hasSourcePath(stem) ? " is-path" : ""}`}
+                              >
+                                {stem}
+                                {hasSourcePath(stem) ? (
+                                  <span className="source-pill-badge">
+                                    path only
+                                  </span>
+                                ) : null}
+                              </span>
+                            ))}
+                          </div>
+                        ) : null}
                         <span className="alert-row-date">
                           {watchDateLabel(watch)}
                           {unread

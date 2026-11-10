@@ -6,6 +6,7 @@
  * @custom:env CONGRESS_API_KEY
  */
 import type { EvidenceRecord } from "@/lib/decide";
+import { matchesAllowedSources } from "@/lib/source-restriction";
 import type { PrimaryFact, RetrievalCandidate, WatchSpec } from "@/types";
 import type { RetrievalTrace } from "./trace";
 
@@ -427,7 +428,10 @@ export async function queryPrimarySources(
   const batches = await Promise.all(
     kinds.map((kind) => fetchKind(kind, spec, retrievedAt)),
   );
-  return batches.flat().slice(0, 5);
+  return batches
+    .flat()
+    .filter((c) => matchesAllowedSources(c.url, spec.allowed_sources))
+    .slice(0, 5);
 }
 
 async function fetchKind(

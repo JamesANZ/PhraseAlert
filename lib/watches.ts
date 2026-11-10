@@ -5,6 +5,7 @@
  */
 import { getWatchLimit } from "@/lib/billing/entitlements";
 import { listSearchGroupIdsWithTriggeredChecks } from "@/lib/checks";
+import { applyAllowedSources } from "@/lib/compiler";
 import { sanitizeFindingsActivity } from "@/lib/watch-filter";
 import { db } from "@/lib/db";
 import { checks, watches } from "@/lib/db/schema";
@@ -424,6 +425,33 @@ export async function setWatchStarred(
   const updated = await db
     .update(watches)
     .set({ starred })
+    .where(and(eq(watches.id, id), eq(watches.userId, userId)))
+    .returning();
+
+  return updated[0] ? mapWatch(updated[0]) : null;
+}
+
+/**
+ * @notice Update the restricted source stems on a watch's spec.
+ * @dev Detaches the watch into its own searchGroupId (`id`) so customized source
+ *      restrictions do not collide with shared copies of the original alert.
+ * @return Updated WatchRow or null if not found.
+ */
+export async function updateWatchSources(
+  id: string,
+  userId: string,
+  allowedSources: string[],
+): Promise<WatchRow | null> {
+  const existing = await getWatch(id, userId);
+  if (!existing) return null;
+
+  const nextSpec = applyAllowedSources(existing.spec, allowedSources);
+  const updated = await db
+    .update(watches)
+    .set({
+      spec: nextSpec,
+      searchGroupId: id,
+    })
     .where(and(eq(watches.id, id), eq(watches.userId, userId)))
     .returning();
 

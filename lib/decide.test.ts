@@ -266,4 +266,27 @@ describe("decideFromEvidence", () => {
     expect(result.should_notify).toBe(true);
     expect(result.top_verdict).toBe("TRIGGERED");
   });
+
+  it("treats a user-restricted source in allowed_sources as authoritative at >= 0.75 confidence", () => {
+    const restrictedSpec = spec({
+      authoritative_domains: [],
+      allowed_sources: ["sec.gov/news"],
+    });
+    const result = decideFromEvidence(restrictedSpec, [
+      {
+        candidate: candidate({
+          url: "https://www.sec.gov/news/press-release/2024-100",
+          domain: "sec.gov",
+        }),
+        detection: detection({
+          verdict: "TRIGGERED",
+          confidence: 0.8,
+          event_date_claimed: "2024-11-06",
+        }),
+      },
+    ]);
+    expect(result.should_notify).toBe(true);
+    expect(result.top_verdict).toBe("TRIGGERED");
+    expect(result.needs_corroboration).toBe(false);
+  });
 });

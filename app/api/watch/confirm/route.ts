@@ -8,10 +8,19 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireUserId } from "@/lib/auth/session";
 import { getEffectivePlan, getUser } from "@/lib/billing/entitlements";
-import { assessVagueness, compileWatchSpec } from "@/lib/compiler";
+import {
+  applyAllowedSources,
+  assessVagueness,
+  compileWatchSpec,
+} from "@/lib/compiler";
 import { initDb } from "@/lib/db";
 import { checkFrequencyForPlan } from "@/lib/monitoring-plan";
 import { applyPageTarget, capturePage } from "@/lib/page-watch";
+import {
+  MAX_ALLOWED_SOURCES,
+  normalizeSourceStem,
+  parseSourceStems,
+} from "@/lib/source-restriction";
 import { createWatch, listWatchCategories } from "@/lib/watches";
 import type { PageTarget } from "@/types";
 
@@ -19,6 +28,7 @@ const BodySchema = z.object({
   raw_input: z.string().trim().min(3).max(500),
   clarified_statement: z.string().trim().min(3).max(1000).optional(),
   ignore_page: z.boolean().optional(),
+  allowed_sources: z.array(z.string()).max(MAX_ALLOWED_SOURCES).optional(),
 });
 
 /**
@@ -31,6 +41,21 @@ export async function POST(request: Request) {
     const userId = await requireUserId();
     const body = BodySchema.parse(await request.json());
     const clarified = body.clarified_statement ?? body.raw_input;
+
+    const rawSources = (body.allowed_sources ?? [])
+      .map((s) => s.trim())
+      .filter(Boolean);
+    for (const rawSource of rawSources) {
+      if (!normalizeSourceStem(rawSource, { keepPath: true })) {
+        return NextResponse.json(
+          {
+            error: `Invalid source "${rawSource}". Enter a public domain like sec.gov or URL stem like sec.gov/edgar.`,
+          },
+          { status: 400 },
+        );
+      }
+    }
+    const allowedSources = parseSourceStems(rawSources, { keepPath: true });
 
     const vagueness = await assessVagueness(clarified);
     if (vagueness.classification === "VAGUE") {
@@ -86,8 +111,15 @@ export async function POST(request: Request) {
       createdAt: new Date().toISOString(),
       checkFrequency: checkFrequencyForPlan(effectivePlan),
       existingCategories,
+      allowedSources,
     });
-    const spec = pageTarget ? applyPageTarget(compiled, pageTarget) : compiled;
+    const withPageTarget = pageTarget
+      ? applyPageTarget(compiled, pageTarget)
+      : compiled;
+    const spec =
+      allowedSources.length > 0 && pageTarget
+        ? applyAllowedSources(withPageTarget, allowedSources)
+        : withPageTarget;
 
     const watch = await createWatch(spec, userId);
     return NextResponse.json({ watch });

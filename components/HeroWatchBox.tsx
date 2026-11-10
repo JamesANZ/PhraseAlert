@@ -7,6 +7,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { BellIcon } from "@/components/BellIcons";
+import { SourceRestrictionInput } from "@/components/SourceRestrictionInput";
 import { VoiceMicButton } from "@/components/VoiceMicButton";
 import {
   DESKTOP_HERO_EXAMPLES,
@@ -55,6 +56,7 @@ export function HeroWatchBox({ initialInput = "" }: { initialInput?: string }) {
   const [ghostHidden, setGhostHidden] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [voiceError, setVoiceError] = useState("");
+  const [sources, setSources] = useState<string[]>([]);
   const wrapRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -171,7 +173,11 @@ export function HeroWatchBox({ initialInput = "" }: { initialInput?: string }) {
     const trimmed = value.trim();
     if (!trimmed) return;
     setSubmitting(true);
-    router.push(`/watches/new?input=${encodeURIComponent(trimmed)}`);
+    const params = new URLSearchParams({ input: trimmed });
+    if (sources.length > 0) {
+      params.set("sources", sources.join(","));
+    }
+    router.push(`/watches/new?${params.toString()}`);
   }
 
   return (
@@ -256,6 +262,12 @@ export function HeroWatchBox({ initialInput = "" }: { initialInput?: string }) {
           {voiceError}
         </p>
       )}
+      <SourceRestrictionInput
+        sources={sources}
+        onChange={setSources}
+        disabled={submitting}
+        compact
+      />
     </div>
   );
 }

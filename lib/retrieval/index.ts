@@ -13,6 +13,10 @@
  */
 import { hashExtractContent } from "@/lib/change-gate";
 import { normalizeUrl } from "@/lib/filter";
+import {
+  domainsFromSourceStems,
+  matchesAllowedSources,
+} from "@/lib/source-restriction";
 import type { RetrievalCandidate, WatchSpec } from "@/types";
 import { fetchPageText } from "./http-fetch";
 import { queryPrimarySources } from "./primary";
@@ -267,24 +271,35 @@ export function buildOpenSearchJobs(
 
 /**
  * @dev site: jobs for domains not already present in open results (unless always).
+ *      When `allowedSources` is set, restricts `site:` queries to those stems.
  * @notice Exported for unit tests.
  */
 export function buildSiteSearchJobs(args: {
   mode: RetrievalMode;
   seed: string;
   authDomains: string[];
+  allowedSources?: string[];
   openResults: Array<{ url: string }>;
 }): Array<{ query: string; topic: SearchTopic }> {
   const policy = MODE_POLICY[args.mode];
-  if (policy.maxSiteSearches <= 0 || args.authDomains.length === 0) return [];
+  const stems =
+    args.allowedSources && args.allowedSources.length > 0
+      ? args.allowedSources
+      : args.authDomains;
+  if (policy.maxSiteSearches <= 0 || stems.length === 0) return [];
 
-  const hitAuth = args.openResults.some((r) =>
-    isAuthoritativeUrl(r.url, args.authDomains),
-  );
-  if (!policy.alwaysSiteSearch && hitAuth) return [];
+  const hitTarget =
+    args.allowedSources && args.allowedSources.length > 0
+      ? args.openResults.some((r) =>
+          matchesAllowedSources(r.url, args.allowedSources),
+        )
+      : args.openResults.some((r) =>
+          isAuthoritativeUrl(r.url, args.authDomains),
+        );
+  if (!policy.alwaysSiteSearch && hitTarget) return [];
 
-  return args.authDomains.slice(0, policy.maxSiteSearches).map((domain) => ({
-    query: `site:${domain} ${args.seed}`,
+  return stems.slice(0, policy.maxSiteSearches).map((stem) => ({
+    query: `site:${stem} ${args.seed}`,
     topic: "general" as const,
   }));
 }
@@ -386,6 +401,8 @@ export async function retrieveCandidates(
   // Do not pass Tavily start_date — it drops undated confirmation pages entirely.
   const openJobs = buildOpenSearchJobs(queries, mode);
   const authDomains = normalizeAuthDomains(spec);
+  const allowedSources = spec.allowed_sources ?? [];
+  const allowedDomains = domainsFromSourceStems(allowedSources);
   for (const job of openJobs) options.trace?.queries.push(job.query);
 
   const [primaryCandidates, openBatches] = await Promise.all([
@@ -396,12 +413,14 @@ export async function retrieveCandidates(
         searchDepth: policy.searchDepth,
         topic,
         purpose: spec.clarified_statement,
-        // Domain filters make otherwise-identical news jobs unshareable.
-        // Baseline relies on ranking + conditional site: instead.
+        // User-restricted sources always pass includeDomains so search stays on-source;
+        // otherwise domain filters only apply on deep news jobs so baseline jobs remain cacheable.
         includeDomains:
-          mode === "deep" && topic === "news" && authDomains.length > 0
-            ? authDomains
-            : undefined,
+          allowedDomains.length > 0
+            ? allowedDomains
+            : mode === "deep" && topic === "news" && authDomains.length > 0
+              ? authDomains
+              : undefined,
       });
       return response.results ?? [];
     }),
@@ -416,6 +435,7 @@ export async function retrieveCandidates(
     mode,
     seed,
     authDomains,
+    allowedSources,
     openResults,
   });
   rememberSiteQueries(siteJobs, options.trace);
