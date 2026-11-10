@@ -141,6 +141,17 @@ export default async function SharedAlertPage({
                   : "Shared PhraseAlert"}
             </span>
           </div>
+          {view.pageTargetSite ? (
+            <div className="watch-sources-bar">
+              <span className="watch-sources-label">Watching page:</span>
+              <div className="watch-sources-list">
+                <span className="source-pill source-pill-readonly is-path mono">
+                  {view.pageTargetSite}
+                  <span className="source-pill-badge">pinned page</span>
+                </span>
+              </div>
+            </div>
+          ) : null}
           {view.allowedSources && view.allowedSources.length > 0 ? (
             <div className="watch-sources-bar">
               <span className="watch-sources-label">Sources:</span>
@@ -184,7 +195,9 @@ export default async function SharedAlertPage({
             <p className="findings-empty-title">No findings yet</p>
             <p>
               {view.status === "watching"
-                ? "This alert is still watching the web. Refresh this page later to see new findings. Sign in and copy it to your account if you want email or SMS when it triggers."
+                ? view.pageTargetSite
+                  ? `This alert is watching ${view.pageTargetSite} and its linked page for changes. Refresh this page later to see new findings. Sign in and copy it to your account if you want email or SMS when it triggers.`
+                  : "This alert is still watching the web. Refresh this page later to see new findings. Sign in and copy it to your account if you want email or SMS when it triggers."
                 : view.status === "paused"
                   ? "This shared alert is paused. Findings from the last check will show here if any were stored."
                   : "This alert is marked triggered, but no check evidence was stored."}

@@ -54,6 +54,7 @@ export default async function WatchesPage() {
     lastViewedAt: w.lastViewedAt,
     category: w.spec.category,
     allowedSources: w.spec.allowed_sources,
+    pageTargetSite: w.spec.page_target?.site_domain ?? null,
     sharePath: w.shareToken ? sharePath(w.shareToken) : "",
     starred: w.starred,
   }));

@@ -8,6 +8,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireUserId } from "@/lib/auth/session";
 import { assessVagueness } from "@/lib/compiler";
+import { barePublicPageUrl } from "@/lib/page-url";
 import { capturePage } from "@/lib/page-watch";
 
 /** @dev Request body: raw_input 3–500 chars. */
@@ -23,6 +24,13 @@ export async function POST(request: Request) {
   try {
     await requireUserId();
     const body = BodySchema.parse(await request.json());
+    if (barePublicPageUrl(body.raw_input)) {
+      return NextResponse.json({
+        classification: "VAGUE",
+        reasoning:
+          "A link alone does not specify what change to watch for. Describe the specific update or outcome you are waiting for on this page.",
+      });
+    }
     const vagueness = await assessVagueness(body.raw_input);
     if (vagueness.classification !== "CLEAR") {
       return NextResponse.json(vagueness);

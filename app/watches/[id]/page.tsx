@@ -58,6 +58,8 @@ export default async function WatchDetailPage({
   const lastActivityLabel = formatMetaDate(
     findings?.checkedAt ?? watch.lastActivityAt,
   );
+  const pageTarget = watch.spec.page_target ?? null;
+  const clarified = watch.spec.clarified_statement?.trim() ?? "";
 
   return (
     <main className="page-shell page-shell-app">
@@ -77,8 +79,24 @@ export default async function WatchDetailPage({
               {watchStatusLabel(watch.status)}
             </span>
           </div>
-          {watch.spec.clarified_statement ? (
-            <p className="app-page-lede">{watch.spec.clarified_statement}</p>
+          {clarified && clarified !== watch.rawInput.trim() ? (
+            <p className="app-page-lede">{clarified}</p>
+          ) : null}
+          {pageTarget ? (
+            <div className="watch-sources-bar">
+              <span className="watch-sources-label">Watching page:</span>
+              <div className="watch-sources-list">
+                <a
+                  href={pageTarget.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="source-pill is-path mono"
+                >
+                  {pageTarget.site_domain}
+                  <span className="source-pill-badge">pinned page</span>
+                </a>
+              </div>
+            </div>
           ) : null}
           <div className="app-page-stats">
             {watch.spec.category ? (
@@ -137,7 +155,9 @@ export default async function WatchDetailPage({
             </p>
             <p>
               {watch.status === "watching"
-                ? "We're watching the web for this phrase. New findings show up here and on My alerts. As soon as it happens, we'll email or text you."
+                ? pageTarget
+                  ? `We're watching ${pageTarget.site_domain} and this linked page for changes matching your phrase. New findings show up here and on My alerts. As soon as it happens, we'll email or text you.`
+                  : "We're watching the web for this phrase. New findings show up here and on My alerts. As soon as it happens, we'll email or text you."
                 : watch.status === "paused"
                   ? "This alert is paused. Resume it from My alerts to keep checking."
                   : "This alert is marked triggered, but no check evidence was stored."}

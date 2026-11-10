@@ -104,8 +104,8 @@ export default function HomePage() {
         </h1>
         <p className="hero-sub">
           Describe any update, release, or price change in a single sentence, or
-          paste a link to a specific page. We check for you and notify you as
-          soon as it happens.
+          paste a link to watch a specific page or get alert suggestions from
+          it. We check for you and notify you as soon as it happens.
         </p>
         <HeroWatchBox />
         <p className="hero-note">
@@ -150,7 +150,10 @@ export default function HomePage() {
                           height={600}
                           loading="lazy"
                         />
-                        <span className="example-bell-corner" aria-hidden="true">
+                        <span
+                          className="example-bell-corner"
+                          aria-hidden="true"
+                        >
                           <BellIcon size={14} ringing />
                         </span>
                       </div>
@@ -265,8 +268,9 @@ export default function HomePage() {
                 <h3 className="feature-title">Check a specific website</h3>
               </div>
               <p className="feature-body">
-                Paste a link to any web page. We save what it says today and
-                check that page and new pages on the same site for your update.
+                Paste a link with the specific change you&apos;re waiting for to
+                watch that page, or paste just a link to get specific alert
+                ideas from what&apos;s on the page.
               </p>
             </article>
             <article className="feature-card">
@@ -373,7 +377,10 @@ export default function HomePage() {
                 <p className="step-num" aria-hidden="true">
                   03
                 </p>
-                <span className="step-bell-badge step-bell-badge-ring" aria-hidden="true">
+                <span
+                  className="step-bell-badge step-bell-badge-ring"
+                  aria-hidden="true"
+                >
                   <BellIcon size={16} ringing />
                 </span>
               </div>

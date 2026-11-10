@@ -44,6 +44,7 @@ export interface WatchListItem {
   lastViewedAt: string | null;
   category?: string | null;
   allowedSources?: string[] | null;
+  pageTargetSite?: string | null;
   sharePath: string;
   starred: boolean;
 }
@@ -531,13 +532,26 @@ export function WatchList({ watches }: { watches: WatchListItem[] }) {
                             </span>
                           </div>
                         </div>
-                        <p className="alert-row-desc">
-                          {watch.clarifiedStatement}
-                        </p>
-                        {watch.allowedSources &&
-                        watch.allowedSources.length > 0 ? (
+                        {watch.clarifiedStatement &&
+                        watch.clarifiedStatement.trim() !==
+                          watch.rawInput.trim() ? (
+                          <p className="alert-row-desc">
+                            {watch.clarifiedStatement}
+                          </p>
+                        ) : null}
+                        {watch.pageTargetSite ||
+                        (watch.allowedSources &&
+                          watch.allowedSources.length > 0) ? (
                           <div className="alert-row-sources">
-                            {watch.allowedSources.map((stem) => (
+                            {watch.pageTargetSite ? (
+                              <span className="source-pill source-pill-readonly source-pill-sm is-path mono">
+                                {watch.pageTargetSite}
+                                <span className="source-pill-badge">
+                                  pinned page
+                                </span>
+                              </span>
+                            ) : null}
+                            {(watch.allowedSources ?? []).map((stem) => (
                               <span
                                 key={stem}
                                 className={`source-pill source-pill-readonly source-pill-sm mono${hasSourcePath(stem) ? " is-path" : ""}`}

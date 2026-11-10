@@ -214,6 +214,21 @@ export function normalizeDomains(domains: unknown): string[] {
 }
 
 /**
+ * @notice Judge whether a watch sentence is CLEAR or VAGUE via Jev without generating rewrites.
+ * @dev Used both by assessVagueness and to pre-filter candidate suggestions.
+ */
+export async function checkSpecificity(rawInput: string): Promise<{
+  classification: VaguenessResult["classification"];
+  gaps: string[];
+}> {
+  const { answers } = await askJev(
+    { watch_sentence: sentenceForSpecificity(rawInput) },
+    SPECIFICITY_QUESTIONS,
+  );
+  return classifySpecificity(answers.specificity.probabilities);
+}
+
+/**
  * @notice Classify whether a watch sentence is specific enough to monitor.
  * @dev First step in watch creation. Jev answers the specificity checks; only VAGUE sentences
  *      reach the LLM, which writes suggested concrete alternatives.
@@ -223,13 +238,7 @@ export function normalizeDomains(domains: unknown): string[] {
 export async function assessVagueness(
   rawInput: string,
 ): Promise<VaguenessResult> {
-  const { answers } = await askJev(
-    { watch_sentence: sentenceForSpecificity(rawInput) },
-    SPECIFICITY_QUESTIONS,
-  );
-  const { classification, gaps } = classifySpecificity(
-    answers.specificity.probabilities,
-  );
+  const { classification, gaps } = await checkSpecificity(rawInput);
 
   if (classification === "CLEAR") {
     return {

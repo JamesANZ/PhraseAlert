@@ -21,6 +21,7 @@ export interface PublicWatchView {
   triggeredAt: string | null;
   lastActivityAt: string | null;
   allowedSources?: string[];
+  pageTargetSite?: string;
 }
 
 /**
@@ -95,6 +96,9 @@ export function toPublicWatch(watch: WatchRow): PublicWatchView {
     lastActivityAt: watch.lastActivityAt,
     ...(watch.spec.allowed_sources?.length
       ? { allowedSources: watch.spec.allowed_sources }
+      : {}),
+    ...(watch.spec.page_target?.site_domain
+      ? { pageTargetSite: watch.spec.page_target.site_domain }
       : {}),
   };
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   addedPageText,
+  barePublicPageUrl,
   extractPublicPageUrls,
   isSameSiteUrl,
   meaningfulAddedText,
@@ -54,6 +55,21 @@ describe("page URLs", () => {
     ).toBe(
       "On the page https://news.unsw.edu.au/ai (unsw.edu.au), Notify me if this announces a new AI course",
     );
+  });
+
+  it("identifies a bare URL vs a sentence with a URL", () => {
+    expect(
+      barePublicPageUrl("  https://www.unsw.edu.au/ai/courses/sydney. "),
+    ).toBe("https://www.unsw.edu.au/ai/courses/sydney");
+    expect(
+      barePublicPageUrl(
+        "Notify me if they open up a new course date: https://www.unsw.edu.au/research/faic/industry-courses/ai-industry-training-hackathon",
+      ),
+    ).toBeNull();
+    expect(barePublicPageUrl("Notify me when Bitcoin hits $100k")).toBeNull();
+    expect(
+      sentenceForSpecificity("https://www.unsw.edu.au/ai/courses/sydney"),
+    ).toBe("https://www.unsw.edu.au/ai/courses/sydney");
   });
 });
 

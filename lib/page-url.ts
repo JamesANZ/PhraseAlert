@@ -87,6 +87,20 @@ export function singlePublicPageUrl(text: string): string | null {
 }
 
 /**
+ * @notice The canonical URL when the user pasted only a link with no watch condition.
+ * @dev Returns null when a sentence accompanies the URL or when there isn't a single public URL.
+ */
+export function barePublicPageUrl(text: string): string | null {
+  const url = singlePublicPageUrl(text);
+  if (!url) return null;
+  const remainder = text
+    .replace(HTTP_URL, " ")
+    .replace(/[^\p{L}\p{N}]+/gu, "")
+    .trim();
+  return remainder.length < 3 ? url : null;
+}
+
+/**
  * @notice Page URL to pin, preferring the clarified sentence when it still has one.
  * @dev A clarified sentence with no URL keeps the single URL from the original phrase.
  */
@@ -151,11 +165,11 @@ export function conditionFromSentence(sentence: string, url: string): string {
 
 /**
  * @notice Sentence Jev should judge, with a pasted URL named as the subject.
- * @dev Without a single URL the original sentence is unchanged.
+ * @dev Without a single URL the original sentence is unchanged. A bare URL stays as-is.
  */
 export function sentenceForSpecificity(rawInput: string): string {
   const url = singlePublicPageUrl(rawInput);
-  if (!url) return rawInput;
+  if (!url || barePublicPageUrl(rawInput)) return rawInput.trim();
   const domain = siteDomainFromUrl(url);
   const condition = conditionFromSentence(rawInput, url);
   return `On the page ${url} (${domain}), ${condition}`;

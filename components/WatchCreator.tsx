@@ -12,10 +12,24 @@ import { AlertSuggestions } from "@/components/AlertSuggestions";
 import { BellIcon } from "@/components/BellIcons";
 import { SourceRestrictionInput } from "@/components/SourceRestrictionInput";
 import { VoiceMicButton } from "@/components/VoiceMicButton";
+import type { PageSuggestionsResult } from "@/lib/page-suggestions";
+import {
+  barePublicPageUrl,
+  singlePublicPageUrl,
+  siteDomainFromUrl,
+} from "@/lib/page-url";
 import type { PagePreview, VaguenessResult } from "@/types";
-import { singlePublicPageUrl } from "@/lib/page-url";
 
-type Step = "input" | "clarify" | "page" | "compiling" | "done";
+type Step =
+  | "input"
+  | "link_intent"
+  | "link_watch"
+  | "link_suggestions_loading"
+  | "link_suggestions"
+  | "clarify"
+  | "page"
+  | "compiling"
+  | "done";
 
 const MAX_CLARIFY_TURNS = 5;
 
@@ -27,11 +41,14 @@ export function WatchCreator({
   initialSources?: string[];
 }) {
   const router = useRouter();
+  const initialBareUrl = initialInput ? barePublicPageUrl(initialInput) : null;
   const [rawInput, setRawInput] = useState(initialInput);
   const [currentStatement, setCurrentStatement] = useState(initialInput);
   const [allowedSources, setAllowedSources] =
     useState<string[]>(initialSources);
-  const [step, setStep] = useState<Step>(initialInput ? "compiling" : "input");
+  const [step, setStep] = useState<Step>(
+    initialBareUrl ? "link_intent" : initialInput ? "compiling" : "input",
+  );
   const [vagueness, setVagueness] = useState<VaguenessResult | null>(null);
   const [clarifyTrail, setClarifyTrail] = useState<string[]>([]);
   const [clarifyTurns, setClarifyTurns] = useState(0);
@@ -42,8 +59,13 @@ export function WatchCreator({
   const [loading, setLoading] = useState(false);
   const [started, setStarted] = useState(false);
   const [pagePreview, setPagePreview] = useState<PagePreview | null>(null);
+  const [linkUrl, setLinkUrl] = useState<string>(initialBareUrl ?? "");
+  const [linkCondition, setLinkCondition] = useState("");
+  const [pageSuggestions, setPageSuggestions] =
+    useState<PageSuggestionsResult | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const clarifyTextareaRef = useRef<HTMLTextAreaElement>(null);
+  const linkWatchTextareaRef = useRef<HTMLTextAreaElement>(null);
 
   function appendTranscript(prev: string, text: string): string {
     const trimmedPrev = prev.trim();
@@ -62,6 +84,12 @@ export function WatchCreator({
   useEffect(() => {
     if (initialInput && !started) {
       setStarted(true);
+      const bare = barePublicPageUrl(initialInput);
+      if (bare) {
+        setLinkUrl(bare);
+        setStep("link_intent");
+        return;
+      }
       void assessInput(initialInput, { isOriginal: true });
     }
   }, [initialInput, started]);
@@ -72,6 +100,79 @@ export function WatchCreator({
     setClarifyTurns(0);
     setSelectedInterpretation("");
     setCustomClarification("");
+    setLinkCondition("");
+    setPageSuggestions(null);
+  }
+
+  function handlePrimarySubmit(input: string) {
+    const trimmed = input.trim();
+    if (!trimmed) return;
+    const bare = barePublicPageUrl(trimmed);
+    if (bare) {
+      setRawInput(trimmed);
+      setLinkUrl(bare);
+      setLinkCondition("");
+      setPageSuggestions(null);
+      setError("");
+      setStep("link_intent");
+      return;
+    }
+    void assessInput(trimmed, { isOriginal: true });
+  }
+
+  async function loadPageSuggestions(url: string) {
+    setLoading(true);
+    setError("");
+    setSelectedInterpretation("");
+    setCustomClarification("");
+    setStep("link_suggestions_loading");
+    try {
+      const res = await fetch("/api/watch/page-suggestions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        if (res.status === 401) {
+          router.push(
+            `/login?callbackUrl=${encodeURIComponent(`/watches/new?input=${encodeURIComponent(url)}`)}`,
+          );
+          return;
+        }
+        throw new Error(data.error ?? "Failed to read linked page");
+      }
+      setPageSuggestions(data as PageSuggestionsResult);
+      setStep("link_suggestions");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to read page");
+      setStep("link_intent");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function submitLinkWatchCondition() {
+    const condition = linkCondition.trim();
+    if (!condition) {
+      setError(
+        "Describe the specific change on this page you are waiting for.",
+      );
+      return;
+    }
+    const combined = keepPageUrl(condition, linkUrl);
+    setRawInput(combined);
+    void assessInput(combined, { isOriginal: true });
+  }
+
+  function continueWithPageSuggestion() {
+    const chosen = customClarification.trim() || selectedInterpretation.trim();
+    if (!chosen) {
+      setError("Pick a suggested alert or write a specific phrase.");
+      return;
+    }
+    setRawInput(chosen);
+    void assessInput(chosen, { isOriginal: true });
   }
 
   function buildNewWatchPath(input: string): string {
@@ -249,10 +350,46 @@ export function WatchCreator({
     });
   }
 
+  if (step === "link_suggestions_loading") {
+    return (
+      <div className="clarify-panel">
+        <div className="creator-progress-card" role="status" aria-live="polite">
+          <div className="creator-bell-loader" aria-hidden="true">
+            <span className="creator-bell-ripple" />
+            <span className="creator-bell-ripple creator-bell-ripple-delay" />
+            <span className="creator-bell-core">
+              <BellIcon size={22} ringing />
+            </span>
+          </div>
+          <h2 className="creator-progress-title">
+            Reading linked page for alert ideas…
+          </h2>
+          {linkUrl ? (
+            <p className="creator-progress-quote mono">{linkUrl}</p>
+          ) : null}
+          <ol className="creator-steps-list">
+            <li className="is-current">
+              <span className="creator-step-dot" aria-hidden="true" />
+              Fetching page content
+            </li>
+            <li>
+              <span className="creator-step-dot" aria-hidden="true" />
+              Finding upcoming events &amp; outcomes
+            </li>
+            <li>
+              <span className="creator-step-dot" aria-hidden="true" />
+              Verifying alert specificity
+            </li>
+          </ol>
+        </div>
+      </div>
+    );
+  }
+
   if (
     step === "compiling" ||
     step === "done" ||
-    (loading && step !== "clarify")
+    (loading && step !== "clarify" && step !== "link_suggestions")
   ) {
     const isSaving = step === "compiling" || step === "done";
     return (
@@ -287,6 +424,273 @@ export function WatchCreator({
               Saving to your active alerts
             </li>
           </ol>
+        </div>
+      </div>
+    );
+  }
+
+  if (step === "link_intent" && linkUrl) {
+    let domain = linkUrl;
+    try {
+      domain = siteDomainFromUrl(linkUrl);
+    } catch {
+      // keep raw
+    }
+    return (
+      <div className="clarify-panel">
+        <div className="page-header">
+          <h1>What would you like to do with this link?</h1>
+          <p>
+            You pasted a link without a phrase. We can scan the page to suggest
+            specific alerts, or watch the page if you tell us the exact change
+            you are waiting for.
+          </p>
+        </div>
+        {error && <div className="error-banner">{error}</div>}
+        <p className="clarify-current mono">{linkUrl}</p>
+        <div className="link-intent-grid">
+          <button
+            type="button"
+            className="link-intent-card"
+            disabled={loading}
+            onClick={() => void loadPageSuggestions(linkUrl)}
+          >
+            <div className="link-intent-head">
+              <span className="link-intent-badge">
+                <BellIcon size={15} ringing />
+                Suggest alerts from this page
+              </span>
+            </div>
+            <p className="link-intent-desc">
+              We&apos;ll read this page on <strong>{domain}</strong> and suggest
+              specific upcoming events, releases, or decisions you can track.
+            </p>
+          </button>
+          <button
+            type="button"
+            className="link-intent-card"
+            disabled={loading}
+            onClick={() => {
+              setError("");
+              setStep("link_watch");
+            }}
+          >
+            <div className="link-intent-head">
+              <span className="link-intent-badge">
+                <BellIcon size={15} />
+                Watch this page for a specific change
+              </span>
+            </div>
+            <p className="link-intent-desc">
+              Pin your alert to <strong>{domain}</strong> and tell us the
+              specific update or change on this page you are waiting for.
+            </p>
+          </button>
+        </div>
+        <div className="form-actions">
+          <div className="btn-group">
+            <button
+              className="btn btn-ghost"
+              type="button"
+              onClick={() => {
+                setStep("input");
+                resetClarifyState();
+                setError("");
+              }}
+            >
+              Start over
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (step === "link_watch" && linkUrl) {
+    let domain = linkUrl;
+    try {
+      domain = siteDomainFromUrl(linkUrl);
+    } catch {
+      // keep raw
+    }
+    return (
+      <div className="clarify-panel">
+        <div className="page-header">
+          <h1>What change are you looking for on this page?</h1>
+          <p>
+            To watch a page, specify one clear change or outcome to wait for on{" "}
+            <strong>{domain}</strong> (for example, &ldquo;Notify me if they
+            open a new course date&rdquo; or &ldquo;Tell me if the application
+            fee increases&rdquo;).
+          </p>
+        </div>
+        {error && <div className="error-banner">{error}</div>}
+        <p className="clarify-current mono">{linkUrl}</p>
+        <label className="visually-hidden" htmlFor="link-watch-condition">
+          Describe the specific change to watch for on this page
+        </label>
+        <div className="clarify-custom-wrap">
+          <textarea
+            ref={linkWatchTextareaRef}
+            id="link-watch-condition"
+            className="clarify-custom"
+            placeholder="Describe the specific change you're waiting for on this page…"
+            value={linkCondition}
+            onChange={(e) => setLinkCondition(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey && linkCondition.trim()) {
+                e.preventDefault();
+                submitLinkWatchCondition();
+              }
+            }}
+          />
+          <VoiceMicButton
+            className="voice-mic-clarify"
+            disabled={loading}
+            onError={(msg) => setError(msg)}
+            onTranscript={(text) => {
+              setLinkCondition((prev) => appendTranscript(prev, text));
+              linkWatchTextareaRef.current?.focus();
+            }}
+          />
+        </div>
+        <div className="form-actions">
+          <div className="btn-group">
+            <button
+              className="btn btn-primary"
+              type="button"
+              disabled={loading || !linkCondition.trim()}
+              onClick={submitLinkWatchCondition}
+            >
+              Continue
+            </button>
+            <button
+              className="btn btn-ghost"
+              type="button"
+              onClick={() => {
+                setError("");
+                setStep("link_intent");
+              }}
+            >
+              Back
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (step === "link_suggestions" && pageSuggestions) {
+    const options = pageSuggestions.suggestions ?? [];
+    return (
+      <div className="clarify-panel">
+        <div className="page-header">
+          <h1>Suggested alerts from this page</h1>
+          <p>
+            Pick a specific alert from{" "}
+            <strong>{pageSuggestions.site_domain}</strong> below, or write your
+            own specific phrase.
+          </p>
+        </div>
+        {error && <div className="error-banner">{error}</div>}
+        <p className="clarify-current mono">{pageSuggestions.url}</p>
+        {pageSuggestions.unreadable && (
+          <div className="error-banner">
+            We couldn&apos;t read enough text on that page to suggest alerts
+            automatically. Write a specific phrase below or watch the page for a
+            specific change.
+          </div>
+        )}
+        {!pageSuggestions.unreadable && options.length === 0 && (
+          <div className="error-banner">
+            We couldn&apos;t find clear upcoming events on this page that pass
+            our specificity check. Write a specific phrase below or watch the
+            page for a specific change.
+          </div>
+        )}
+        {pageSuggestions.excerpt && (
+          <blockquote className="page-excerpt">
+            {pageSuggestions.excerpt}
+          </blockquote>
+        )}
+        {options.length > 0 && (
+          <div className="clarify-options">
+            {options.map((option) => (
+              <button
+                key={option}
+                type="button"
+                className={`clarify-option${selectedInterpretation === option ? " selected" : ""}`}
+                onClick={() => {
+                  setSelectedInterpretation(option);
+                  setCustomClarification("");
+                }}
+              >
+                {option}
+              </button>
+            ))}
+          </div>
+        )}
+        <label className="visually-hidden" htmlFor="custom-page-suggestion">
+          Or write your own specific alert phrase
+        </label>
+        <div className="clarify-custom-wrap">
+          <textarea
+            ref={clarifyTextareaRef}
+            id="custom-page-suggestion"
+            className="clarify-custom"
+            placeholder="Or write your own specific alert phrase…"
+            value={customClarification}
+            onChange={(e) => {
+              setCustomClarification(e.target.value);
+              setSelectedInterpretation("");
+            }}
+          />
+          <VoiceMicButton
+            className="voice-mic-clarify"
+            disabled={loading}
+            onError={(msg) => setError(msg)}
+            onTranscript={(text) => {
+              setCustomClarification((prev) => appendTranscript(prev, text));
+              setSelectedInterpretation("");
+              clarifyTextareaRef.current?.focus();
+            }}
+          />
+        </div>
+        <div className="form-actions">
+          <div className="btn-group">
+            <button
+              className="btn btn-primary"
+              type="button"
+              disabled={
+                loading ||
+                (!customClarification.trim() && !selectedInterpretation.trim())
+              }
+              onClick={continueWithPageSuggestion}
+            >
+              Continue
+            </button>
+            <button
+              className="btn btn-ghost"
+              type="button"
+              onClick={() => {
+                setError("");
+                setStep("link_watch");
+              }}
+            >
+              Watch this page instead
+            </button>
+            <button
+              className="btn btn-ghost"
+              type="button"
+              onClick={() => {
+                setStep("input");
+                resetClarifyState();
+                setError("");
+              }}
+            >
+              Start over
+            </button>
+          </div>
         </div>
       </div>
     );
@@ -485,8 +889,9 @@ export function WatchCreator({
       <div className="page-header">
         <h1>Create an alert</h1>
         <p>
-          Describe what you want to be alerted about in plain English, or
-          include a link to a page you want us to check.
+          Describe what you want to be alerted about, paste a link with a
+          specific change to watch that page, or paste just a link to get alert
+          ideas from it.
         </p>
       </div>
       {error && (
@@ -511,10 +916,10 @@ export function WatchCreator({
               className="watch-input"
               value={rawInput}
               onChange={(e) => setRawInput(e.target.value)}
-              placeholder="Tell me when mortgage rates drop below 5%"
+              placeholder="Write a specific phrase, or paste a link…"
               onKeyDown={(e) => {
                 if (e.key === "Enter" && rawInput.trim()) {
-                  void assessInput(rawInput.trim(), { isOriginal: true });
+                  handlePrimarySubmit(rawInput);
                 }
               }}
             />
@@ -531,9 +936,7 @@ export function WatchCreator({
             className="btn btn-primary"
             type="button"
             disabled={loading || !rawInput.trim()}
-            onClick={() =>
-              void assessInput(rawInput.trim(), { isOriginal: true })
-            }
+            onClick={() => handlePrimarySubmit(rawInput)}
           >
             <BellIcon size={16} ringing />
             Continue
