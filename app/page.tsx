@@ -103,9 +103,10 @@ export default function HomePage() {
           happens.
         </h1>
         <p className="hero-sub">
-          Describe any update, release, or price change in a single sentence, or
-          paste a link to watch a specific page or get alert suggestions from
-          it. We check for you and notify you as soon as it happens.
+          Write or dictate any update, release, or price change in a single
+          sentence, or paste a link to watch a specific page or get alert
+          suggestions from it. We check for you and notify you as soon as it
+          happens.
         </p>
         <HeroWatchBox />
         <p className="hero-note">
@@ -265,12 +266,12 @@ export default function HomePage() {
                 <span className="feature-icon-badge" aria-hidden="true">
                   <BellIcon size={17} />
                 </span>
-                <h3 className="feature-title">Check a specific website</h3>
+                <h3 className="feature-title">Watch a page or get ideas</h3>
               </div>
               <p className="feature-body">
-                Paste a link with the specific change you&apos;re waiting for to
-                watch that page, or paste just a link to get specific alert
-                ideas from what&apos;s on the page.
+                Paste a link with the change you&apos;re waiting for to monitor
+                that page and site, or paste just a link to get specific alert
+                suggestions from what&apos;s on the page.
               </p>
             </article>
             <article className="feature-card">
@@ -278,11 +279,14 @@ export default function HomePage() {
                 <span className="feature-icon-badge" aria-hidden="true">
                   <BellIcon size={17} ringing />
                 </span>
-                <h3 className="feature-title">Search across the web</h3>
+                <h3 className="feature-title">
+                  Web search &amp; source filters
+                </h3>
               </div>
               <p className="feature-body">
-                Don&apos;t have a link? Just write a sentence and we&apos;ll
-                search official announcements and news sources for you.
+                Write or dictate a sentence to search news and official primary
+                feeds, or restrict your alert to specific domains and URL paths
+                like <span className="mono">sec.gov/edgar</span>.
               </p>
             </article>
             <article className="feature-card">
@@ -293,8 +297,9 @@ export default function HomePage() {
                 <h3 className="feature-title">Verified sources &amp; quotes</h3>
               </div>
               <p className="feature-body">
-                Every alert includes the exact passage and link that confirmed
-                the update, so you can verify it immediately.
+                Every alert includes the exact passage, claimed date or figure,
+                and source link—plus early findings on your dashboard before an
+                alert even fires.
               </p>
             </article>
             <article className="feature-card">
@@ -302,11 +307,13 @@ export default function HomePage() {
                 <span className="feature-icon-badge" aria-hidden="true">
                   <BellIcon size={17} ringing />
                 </span>
-                <h3 className="feature-title">Email, SMS, and webhooks</h3>
+                <h3 className="feature-title">
+                  Email, SMS, webhooks &amp; digest
+                </h3>
               </div>
               <p className="feature-body">
-                Get email alerts on every plan, SMS text messages on Plus and
-                Max, and signed outbound webhooks on Max.
+                Get instant email alerts and a weekly digest on every plan, SMS
+                texts on Plus and Max, and signed outbound webhooks on Max.
               </p>
             </article>
             <article className="feature-card">
@@ -317,8 +324,8 @@ export default function HomePage() {
                 <h3 className="feature-title">Shareable alert links</h3>
               </div>
               <p className="feature-body">
-                Share any alert link so others can see the status and findings,
-                or copy the alert to their own account in one click.
+                Share an unlisted link so anyone can view the status and
+                findings, or copy the alert to their own account in one click.
               </p>
             </article>
             <article className="feature-card">
@@ -326,11 +333,14 @@ export default function HomePage() {
                 <span className="feature-icon-badge" aria-hidden="true">
                   <BellIcon size={17} ringing />
                 </span>
-                <h3 className="feature-title">Simple control</h3>
+                <h3 className="feature-title">
+                  Full control &amp; flexible pay
+                </h3>
               </div>
               <p className="feature-body">
-                Star important alerts, pause or resume checks anytime, and pay
-                monthly or one month at a time by card.
+                Run manual checks anytime, star or filter alerts by category,
+                pause or resume at will, and subscribe monthly or pay one month
+                at a time.
               </p>
             </article>
           </div>
@@ -353,8 +363,9 @@ export default function HomePage() {
                 Describe what you&apos;re waiting for
               </p>
               <p className="step-body">
-                Write a plain-English sentence, or paste a link to a page you
-                want us to check.
+                Write or dictate a plain-English sentence, paste a link to watch
+                a page or get alert ideas, and optionally restrict to specific
+                sources.
               </p>
             </div>
             <div className="step reveal">
@@ -405,7 +416,7 @@ export default function HomePage() {
               <ul className="plan-features">
                 <li>3 active alerts</li>
                 <li>Daily checks</li>
-                <li>Email notifications</li>
+                <li>Email notifications &amp; weekly digest</li>
               </ul>
               <Link className="btn btn-ghost" href="/watches/new">
                 <BellIcon size={15} />
@@ -423,7 +434,7 @@ export default function HomePage() {
               <ul className="plan-features">
                 <li>25 active alerts</li>
                 <li>Checks every 6 hours (up to hourly)</li>
-                <li>Email and SMS notifications</li>
+                <li>Email, SMS &amp; weekly digest</li>
               </ul>
               <Link className="btn btn-primary" href="/billing">
                 <BellIcon size={15} ringing />
@@ -441,8 +452,8 @@ export default function HomePage() {
               <ul className="plan-features">
                 <li>100 active alerts</li>
                 <li>Hourly checks (up to every 15 minutes)</li>
-                <li>Email and SMS notifications</li>
-                <li>Outbound webhooks</li>
+                <li>Email, SMS &amp; weekly digest</li>
+                <li>Signed outbound webhooks</li>
               </ul>
               <Link className="btn btn-primary" href="/billing">
                 <BellIcon size={15} ringing />

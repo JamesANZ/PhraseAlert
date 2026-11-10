@@ -341,10 +341,7 @@ export function WatchCreator({
       setError("Pick an option or write a clarification.");
       return;
     }
-    if (
-      clarifyTurns >= MAX_CLARIFY_TURNS &&
-      clarification.mode !== "custom"
-    ) {
+    if (clarifyTurns >= MAX_CLARIFY_TURNS && clarification.mode !== "custom") {
       setError(
         "Write a more specific phrase. A topic name alone is not enough for an alert.",
       );

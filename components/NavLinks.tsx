@@ -9,6 +9,7 @@ export function NavLinks({ signedIn }: { signedIn: boolean }) {
   return (
     <nav className="nav-links" aria-label="Main">
       <a href="/#examples">Examples</a>
+      <a href="/#features">Features</a>
       <a href="/#how">How it works</a>
       <a href="/#pricing">Pricing</a>
       {signedIn && (

@@ -165,7 +165,7 @@ export default async function BillingPage({
             <ul className="plan-features">
               <li>{FREE_TIER_MAX_WATCHES} active alerts</li>
               <li>Daily checks</li>
-              <li>Email notifications</li>
+              <li>Email notifications &amp; weekly digest</li>
             </ul>
             {status.effectivePlan === "free" && (
               <p className="billing-plan-current">Your plan</p>
@@ -182,7 +182,7 @@ export default async function BillingPage({
             <ul className="plan-features">
               <li>{PLUS_TIER_MAX_WATCHES} active alerts</li>
               <li>Checks every 6 hours, up to hourly</li>
-              <li>Email and SMS notifications</li>
+              <li>Email, SMS &amp; weekly digest</li>
             </ul>
             {status.effectivePlan === "plus" ? (
               <p className="billing-plan-current">Your plan</p>
@@ -201,8 +201,8 @@ export default async function BillingPage({
             <ul className="plan-features">
               <li>{MAX_TIER_MAX_WATCHES} active alerts</li>
               <li>Hourly checks, up to every 15 minutes</li>
-              <li>Email and SMS notifications</li>
-              <li>Outbound webhooks</li>
+              <li>Email, SMS &amp; weekly digest</li>
+              <li>Signed outbound webhooks</li>
             </ul>
             {status.effectivePlan === "max" ? (
               <p className="billing-plan-current">Your plan</p>

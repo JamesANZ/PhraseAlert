@@ -951,9 +951,9 @@ describe("runCheckForWatch", () => {
     expect(result.sourcesRetrieved).toBe(3);
     expect(result.sourcesEvaluated).toBe(1);
     expect(vi.mocked(detectEvents)).toHaveBeenCalledTimes(1);
-    expect(
-      vi.mocked(detectEvents).mock.calls[0]![1].map((c) => c.url),
-    ).toEqual(["https://www.sec.gov/news/press-release/2026-42"]);
+    expect(vi.mocked(detectEvents).mock.calls[0]![1].map((c) => c.url)).toEqual(
+      ["https://www.sec.gov/news/press-release/2026-42"],
+    );
     expect(result.triggered).toBe(true);
     expect(result.decision.should_notify).toBe(true);
     expect(vi.mocked(createCheck)).toHaveBeenCalledWith(

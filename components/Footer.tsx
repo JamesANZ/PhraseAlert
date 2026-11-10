@@ -16,6 +16,7 @@ export function Footer() {
         </div>
         <nav className="footer-links" aria-label="Footer">
           <a href="/#examples">Examples</a>
+          <a href="/#features">Features</a>
           <a href="/#how">How it works</a>
           <a href="/#pricing">Pricing</a>
           <Link href="/watches">My alerts</Link>

@@ -57,6 +57,9 @@ export function MobileNav({
               <a href="/#examples" onClick={closeMenu}>
                 Examples
               </a>
+              <a href="/#features" onClick={closeMenu}>
+                Features
+              </a>
               <a href="/#how" onClick={closeMenu}>
                 How it works
               </a>
