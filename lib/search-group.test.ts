@@ -13,7 +13,6 @@ import type { WatchSpec } from "@/types";
 function spec(overrides: Partial<WatchSpec> = {}): WatchSpec {
   return {
     id: "w_orig",
-    user_id: "user_a",
     raw_input: "Notify me if Jim Cramer encourages people to buy Bitcoin",
     clarified_statement: "Jim Cramer encourages people to buy Bitcoin on CNBC",
     trigger_conditions: ["Cramer tells viewers to buy Bitcoin"],
@@ -22,8 +21,6 @@ function spec(overrides: Partial<WatchSpec> = {}): WatchSpec {
     search_queries: ["Jim Cramer buy Bitcoin"],
     authoritative_domains: ["cnbc.com"],
     created_at: "2026-08-06T00:00:00.000Z",
-    check_frequency: "daily",
-    status: "watching",
     ...overrides,
   };
 }
@@ -111,11 +108,8 @@ describe("cloneWatchSpecForCopy", () => {
   it("keeps the original event window and compiled plan", () => {
     const cloned = cloneWatchSpecForCopy(spec(), {
       id: "w_copy",
-      userId: "user_b",
-      status: "watching",
     });
     expect(cloned.id).toBe("w_copy");
-    expect(cloned.user_id).toBe("user_b");
     expect(cloned.created_at).toBe("2026-08-06T00:00:00.000Z");
     expect(cloned.search_queries).toEqual(["Jim Cramer buy Bitcoin"]);
     expect(cloned.raw_input).toBe(spec().raw_input);

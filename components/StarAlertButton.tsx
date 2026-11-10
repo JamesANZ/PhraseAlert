@@ -57,16 +57,20 @@ export function StarAlertControl({
   const router = useRouter();
   const [optimistic, setOptimistic] = useState<boolean | null>(null);
   const [pending, setPending] = useState(false);
-  if (optimistic !== null && optimistic === starred) {
+  const isControlled = Boolean(onStarredChange);
+  if (!isControlled && optimistic !== null && optimistic === starred) {
     setOptimistic(null);
   }
-  const current = optimistic ?? starred;
+  const current = isControlled ? starred : (optimistic ?? starred);
 
   async function toggle() {
     if (pending) return;
     const next = !current;
-    setOptimistic(next);
-    onStarredChange?.(next);
+    if (isControlled) {
+      onStarredChange?.(next);
+    } else {
+      setOptimistic(next);
+    }
     setPending(true);
     try {
       const res = await fetch(`/api/watch/${watchId}`, {
@@ -80,8 +84,11 @@ export function StarAlertControl({
       }
       router.refresh();
     } catch {
-      setOptimistic(null);
-      onStarredChange?.(!next);
+      if (isControlled) {
+        onStarredChange?.(!next);
+      } else {
+        setOptimistic(null);
+      }
     } finally {
       setPending(false);
     }

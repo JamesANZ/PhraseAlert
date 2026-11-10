@@ -22,8 +22,6 @@ function spec(overrides: Partial<WatchSpec> = {}): WatchSpec {
     search_queries: ["Auckland rainfall recorded 25 July 2026"],
     authoritative_domains: ["metservice.com"],
     created_at: "2026-07-24T20:00:00+12:00",
-    check_frequency: "daily",
-    status: "watching",
     ...overrides,
   };
 }
@@ -104,7 +102,7 @@ describe("planForSpec", () => {
 
 describe("planStateForSpec", () => {
   it("returns defaults for missing or malformed state", () => {
-    expect(planStateForSpec(spec()).pending_follow_up).toBe(false);
+    expect(planStateForSpec(spec()).scheduled_follow_up).toBeNull();
     const malformed = spec({
       plan_state: { url_revisits: "junk" } as unknown as PlanRuntimeState,
     });
@@ -221,8 +219,11 @@ describe("isWatchDue (plan cadence)", () => {
       isWatchDue(
         watchWith({
           last_check_at: "2026-07-25T08:00:00Z",
-          pending_follow_up: true,
-          next_eligible_at: "2026-07-25T11:00:00Z",
+          scheduled_follow_up: {
+            eligible_at: "2026-07-25T11:00:00Z",
+            use_follow_up_queries: false,
+            revisit_urls: [],
+          },
         }),
         now,
       ),
@@ -234,8 +235,11 @@ describe("isWatchDue (plan cadence)", () => {
       isWatchDue(
         watchWith({
           last_check_at: "2026-07-25T08:00:00Z",
-          pending_follow_up: true,
-          next_eligible_at: "2026-07-25T20:00:00Z",
+          scheduled_follow_up: {
+            eligible_at: "2026-07-25T20:00:00Z",
+            use_follow_up_queries: false,
+            revisit_urls: [],
+          },
         }),
         now,
       ),

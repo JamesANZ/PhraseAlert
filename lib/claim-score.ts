@@ -61,8 +61,6 @@ export function scoreClaimCase(input: ClaimScoreCase): boolean {
     search_queries: [input.id],
     authoritative_domains: input.authoritative ? [input.domain] : [],
     created_at: input.created_at,
-    check_frequency: "daily",
-    status: "watching",
   };
   return (
     decideFromEvidence(spec, [{ candidate, detection }]).should_notify ===

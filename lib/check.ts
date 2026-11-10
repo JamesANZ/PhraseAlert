@@ -417,9 +417,7 @@ async function judgeWatch(
 
   const plan = planForSpec(spec);
   let planState = planStateForSpec(spec);
-  const pending = planState.pending_follow_up
-    ? planState.pending_actions
-    : null;
+  const pending = planState.scheduled_follow_up;
 
   const seenUrls = await listEvidenceUrlsForSearchGroup(watch.searchGroupId);
   const evaluatedThisRun = new Set<string>();
@@ -682,9 +680,7 @@ function buildSharedPlanState(
   const newState: PlanRuntimeState = {
     ...judged.planState,
     last_check_at: judged.now,
-    pending_follow_up: false,
-    next_eligible_at: null,
-    pending_actions: null,
+    scheduled_follow_up: null,
     planner_note: judged.nextAction
       ? judged.nextAction.reasoning.slice(0, 500)
       : null,
@@ -702,11 +698,10 @@ function buildSharedPlanState(
       nextAction.revisit_urls,
       judged.seenUrls,
     );
-    newState.pending_follow_up = true;
-    newState.next_eligible_at = new Date(
-      Date.parse(judged.now) + recheckHours * 3600_000,
-    ).toISOString();
-    newState.pending_actions = {
+    newState.scheduled_follow_up = {
+      eligible_at: new Date(
+        Date.parse(judged.now) + recheckHours * 3600_000,
+      ).toISOString(),
       use_follow_up_queries:
         nextAction.use_follow_up_queries && plan.follow_up_queries.length > 0,
       revisit_urls: revisitUrls,
@@ -881,9 +876,7 @@ async function persistMemberOutcome(
   const stateToStore: PlanRuntimeState = triggered
     ? {
         ...newState,
-        pending_follow_up: false,
-        next_eligible_at: null,
-        pending_actions: null,
+        scheduled_follow_up: null,
       }
     : newState;
 

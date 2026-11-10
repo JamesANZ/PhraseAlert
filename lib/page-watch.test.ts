@@ -20,7 +20,6 @@ const TEXT =
 function spec(): WatchSpec {
   return {
     id: "w_page",
-    user_id: "u_test",
     raw_input: PHRASE,
     clarified_statement: "UNSW announces that a new AI course is opening",
     trigger_conditions: ["A new UNSW AI course is announced"],
@@ -35,8 +34,6 @@ function spec(): WatchSpec {
       revisit: { allowed: false, domains: [], max_revisits_per_url: 2 },
     },
     created_at: "2026-07-24T20:00:00+12:00",
-    check_frequency: "daily",
-    status: "watching",
   };
 }
 
@@ -86,7 +83,7 @@ describe("capturePage", () => {
 
     expect(result.status).toBe("unreadable");
     if (result.status !== "unreadable") return;
-    expect(result.preview.unreadable).toBe(true);
+    expect(result.preview.status).toBe("unreadable");
     expect(completeJson).not.toHaveBeenCalled();
   });
 

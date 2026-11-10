@@ -32,7 +32,6 @@ const WINDOW_END = "2026-11-04T00:00:00.000Z";
 function makeSpec(overrides: Partial<WatchSpec> = {}): WatchSpec {
   return {
     id: "w_default",
-    user_id: "u1",
     raw_input: "Notify me when Australian partner visa fees change",
     clarified_statement:
       "The Australian Department of Home Affairs announces an increase in subclass 820/801 partner visa fees.",
@@ -43,8 +42,6 @@ function makeSpec(overrides: Partial<WatchSpec> = {}): WatchSpec {
     authoritative_domains: ["homeaffairs.gov.au"],
     category: "Travel",
     created_at: "2026-10-01T00:00:00.000Z",
-    check_frequency: "daily",
-    status: "watching",
     ...overrides,
   };
 }
@@ -63,7 +60,6 @@ function makeWatch(
       rest.rawInput ?? "Notify me when Australian partner visa fees change",
     spec: makeSpec({
       id,
-      user_id: userId,
       created_at: createdAt,
       ...specOverrides,
     }),

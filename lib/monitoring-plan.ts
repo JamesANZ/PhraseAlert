@@ -12,7 +12,6 @@ import { completeJson } from "@/lib/inference";
 import { PLAN_BASELINE_MS, PLAN_CEILING_MS } from "@/lib/constants";
 import type { Plan } from "@/lib/billing/entitlements";
 import {
-  CheckFrequencySchema,
   MonitoringPlanSchema,
   NextActionSchema,
   PLAN_MAX_QUERIES,
@@ -25,19 +24,9 @@ import {
   type PlanRuntimeState,
   type WatchSpec,
 } from "@/types";
-import type { z } from "zod";
 
 /** @dev Legacy alias: free-tier baseline in hours. */
 export const DAILY_CADENCE_HOURS = 23;
-
-export type CheckFrequency = z.infer<typeof CheckFrequencySchema>;
-
-/** @notice Map effective plan → compiled check_frequency stamp. */
-export function checkFrequencyForPlan(plan: Plan): CheckFrequency {
-  if (plan === "max") return "hourly";
-  if (plan === "plus") return "every_6h";
-  return "daily";
-}
 
 /** @notice Clamp AI recheck delay so it is never faster than the plan ceiling. */
 export function clampRecheckHours(hours: number, plan: Plan): number {
@@ -209,8 +198,8 @@ export function isWatchDue(
   const baselineMs = PLAN_BASELINE_MS[plan];
   if (now.getTime() - last >= baselineMs) return true;
 
-  if (state.pending_follow_up && state.next_eligible_at) {
-    const eligible = Date.parse(state.next_eligible_at);
+  if (state.scheduled_follow_up) {
+    const eligible = Date.parse(state.scheduled_follow_up.eligible_at);
     if (!Number.isNaN(eligible) && now.getTime() >= eligible) return true;
   }
   return false;

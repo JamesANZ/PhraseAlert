@@ -86,9 +86,8 @@ export async function capturePage(
     condition,
     excerpt: null,
     scope_line: pageScopeLine(siteDomain, condition),
-    already_true: false,
+    status: "ready",
     quote: null,
-    unreadable: false,
   };
 
   let text = "";
@@ -110,7 +109,7 @@ export async function capturePage(
   if (text.length < MIN_PAGE_TEXT || !contentHash) {
     return {
       status: "unreadable",
-      preview: { ...basePreview, unreadable: true },
+      preview: { ...basePreview, status: "unreadable" },
     };
   }
 
@@ -122,7 +121,7 @@ export async function capturePage(
       preview: {
         ...basePreview,
         excerpt,
-        already_true: true,
+        status: "already_true",
         quote: verdict.quote || text.slice(0, PREVIEW_CHARS),
       },
     };
@@ -137,7 +136,7 @@ export async function capturePage(
   });
   return {
     status: "ready",
-    preview: { ...basePreview, excerpt },
+    preview: { ...basePreview, excerpt, status: "ready" },
     target,
   };
 }

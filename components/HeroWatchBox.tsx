@@ -53,7 +53,7 @@ export function HeroWatchBox({ initialInput = "" }: { initialInput?: string }) {
   const [focused, setFocused] = useState(false);
   const [stamp, setStamp] = useState("");
   const [typeText, setTypeText] = useState("");
-  const [ghostHidden, setGhostHidden] = useState(false);
+  const [ghostHidden, setGhostHidden] = useState(Boolean(initialInput));
   const [submitting, setSubmitting] = useState(false);
   const [voiceError, setVoiceError] = useState("");
   const [sources, setSources] = useState<string[]>([]);
@@ -64,7 +64,6 @@ export function HeroWatchBox({ initialInput = "" }: { initialInput?: string }) {
     index: 0,
     char: 0,
     deleting: false,
-    stopped: false,
   });
   const [examples, setExamples] = useState(MOBILE_HERO_EXAMPLES);
 
@@ -105,7 +104,6 @@ export function HeroWatchBox({ initialInput = "" }: { initialInput?: string }) {
 
   useEffect(() => {
     if (initialInput) {
-      stateRef.current.stopped = true;
       setGhostHidden(true);
     }
   }, [initialInput]);
@@ -115,7 +113,7 @@ export function HeroWatchBox({ initialInput = "" }: { initialInput?: string }) {
     const reduceMotion = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
     ).matches;
-    if (reduceMotion || initialInput || stateRef.current.stopped) {
+    if (reduceMotion || initialInput || ghostHidden) {
       setTypeText(examples[0]);
       return;
     }
@@ -131,7 +129,6 @@ export function HeroWatchBox({ initialInput = "" }: { initialInput?: string }) {
     const GAP_MS = 500;
 
     function tick() {
-      if (stateRef.current.stopped) return;
       const sentence = examples[stateRef.current.index] ?? examples[0];
 
       if (!stateRef.current.deleting) {
@@ -161,10 +158,9 @@ export function HeroWatchBox({ initialInput = "" }: { initialInput?: string }) {
     return () => {
       if (timerRef.current) clearTimeout(timerRef.current);
     };
-  }, [examples, initialInput]);
+  }, [examples, initialInput, ghostHidden]);
 
   function stopTypewriter() {
-    stateRef.current.stopped = true;
     if (timerRef.current) clearTimeout(timerRef.current);
     setGhostHidden(true);
   }

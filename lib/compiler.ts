@@ -179,11 +179,8 @@ export function enforceVaguenessInvariant(
 /** @dev Zod subset of WatchSpec fields the model is allowed to produce (metadata added in code; monitoring plan sanitized separately). */
 const CompiledSpecBodySchema = WatchSpecSchema.omit({
   id: true,
-  user_id: true,
   raw_input: true,
   created_at: true,
-  check_frequency: true,
-  status: true,
   allowed_sources: true,
   monitoring_plan: true,
   plan_state: true,
@@ -297,13 +294,12 @@ export function applyAllowedSources(
 
 /**
  * @notice Compile a cleared watch sentence into a full WatchSpec ready for persistence.
- * @dev Assigns id, user_id, created_at, check_frequency, and status unless overridden in options.
+ * @dev Assigns id and created_at unless overridden in options.
  * @param rawInput Original user input (preserved on the spec).
  * @param options
  * @param options.clarifiedStatement Final unambiguous statement after clarification.
  * @param options.createdAt ISO timestamp anchoring the post-watch-only filter.
  * @param options.id Optional watch id (defaults to `w_<uuid8>`).
- * @param options.userId Owner user id.
  * @param options.existingCategories Category keywords already used by this user.
  * @param options.allowedSources Optional user-specified source stems to restrict retrieval and filtering.
  * @return Validated WatchSpec.
@@ -314,8 +310,6 @@ export async function compileWatchSpec(
     clarifiedStatement?: string;
     createdAt?: string;
     id?: string;
-    userId?: string;
-    checkFrequency?: "daily" | "every_6h" | "hourly" | "every_15m";
     existingCategories?: string[];
     allowedSources?: string[];
   } = {},
@@ -383,11 +377,8 @@ Compile this into a Watch Spec body.`,
     monitoring_plan: monitoringPlan,
     ...(category ? { category } : {}),
     id: options.id ?? `w_${crypto.randomUUID().slice(0, 8)}`,
-    user_id: options.userId ?? "eval_user",
     raw_input: rawInput,
     created_at: options.createdAt ?? new Date().toISOString(),
-    check_frequency: options.checkFrequency ?? "daily",
-    status: "watching",
   });
 
   return allowedSources.length > 0

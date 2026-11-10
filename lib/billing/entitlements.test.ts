@@ -152,4 +152,14 @@ describe("billingStatusFromUser", () => {
     expect(status.webhookUrl).toBe("https://hooks.example.com/pa");
     expect(status.watchLimit).toBe(100);
   });
+
+  it("keeps Plus active after downgrading from Max when billingMode and planPeriodEnd are preserved", () => {
+    const downgraded = user({
+      plan: "plus",
+      billingMode: "prepaid",
+      planPeriodEnd: new Date("2026-10-01T00:00:00.000Z"),
+    });
+    expect(getEffectivePlan(downgraded, NOW)).toBe("plus");
+    expect(billingStatusFromUser(downgraded, NOW).effectivePlan).toBe("plus");
+  });
 });

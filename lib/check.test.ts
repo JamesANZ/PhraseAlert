@@ -122,7 +122,6 @@ function plan(overrides: Partial<MonitoringPlan> = {}): MonitoringPlan {
 function spec(overrides: Partial<WatchSpec> = {}): WatchSpec {
   return {
     id: "w_test",
-    user_id: "u_test",
     raw_input: "Notify me if Auckland records rain on Saturday, 25 July 2026",
     clarified_statement:
       "Auckland records measurable rainfall on Saturday 25 July 2026",
@@ -133,8 +132,6 @@ function spec(overrides: Partial<WatchSpec> = {}): WatchSpec {
     authoritative_domains: ["metservice.com"],
     monitoring_plan: plan(),
     created_at: CREATED_AT,
-    check_frequency: "daily",
-    status: "watching",
     ...overrides,
   };
 }
@@ -188,9 +185,7 @@ function planState(
 ): PlanRuntimeState {
   return {
     last_check_at: "2026-07-25T06:00:00Z",
-    pending_follow_up: false,
-    next_eligible_at: null,
-    pending_actions: null,
+    scheduled_follow_up: null,
     planner_note: null,
     url_revisits: {},
     url_fingerprints: {},
@@ -290,9 +285,8 @@ describe("runCheckForWatch", () => {
     await runCheckForWatch(
       watchRow({
         plan_state: planState({
-          pending_follow_up: true,
-          next_eligible_at: "2026-07-25T10:00:00Z",
-          pending_actions: {
+          scheduled_follow_up: {
+            eligible_at: "2026-07-25T10:00:00Z",
             use_follow_up_queries: true,
             revisit_urls: [],
           },
@@ -598,9 +592,8 @@ describe("runCheckForWatch", () => {
     const result = await runCheckForWatch(
       watchRow({
         plan_state: planState({
-          pending_follow_up: true,
-          next_eligible_at: "2026-07-25T10:00:00Z",
-          pending_actions: {
+          scheduled_follow_up: {
+            eligible_at: "2026-07-25T10:00:00Z",
             use_follow_up_queries: false,
             revisit_urls: [REVISIT_URL],
           },
@@ -623,7 +616,7 @@ describe("runCheckForWatch", () => {
     // The re-check consumed budget in the saved state.
     const savedState = vi.mocked(updateWatchPlanState).mock.calls[0]![2];
     expect(savedState.url_revisits[REVISIT_URL]?.count).toBe(1);
-    expect(savedState.pending_follow_up).toBe(false);
+    expect(savedState.scheduled_follow_up).toBeNull();
     expect(savedState.url_fingerprints[REVISIT_URL]?.content_hash).toBe(
       hashExtractContent(extract),
     );
@@ -640,9 +633,8 @@ describe("runCheckForWatch", () => {
     const result = await runCheckForWatch(
       watchRow({
         plan_state: planState({
-          pending_follow_up: true,
-          next_eligible_at: "2026-07-25T10:00:00Z",
-          pending_actions: {
+          scheduled_follow_up: {
+            eligible_at: "2026-07-25T10:00:00Z",
             use_follow_up_queries: false,
             revisit_urls: [REVISIT_URL],
           },
@@ -722,9 +714,8 @@ describe("runCheckForWatch", () => {
     await runCheckForWatch(
       watchRow({
         plan_state: planState({
-          pending_follow_up: true,
-          next_eligible_at: "2026-07-25T10:00:00Z",
-          pending_actions: {
+          scheduled_follow_up: {
+            eligible_at: "2026-07-25T10:00:00Z",
             use_follow_up_queries: false,
             revisit_urls: [REVISIT_URL],
           },
@@ -759,8 +750,10 @@ describe("runCheckForWatch", () => {
 
     expect(result.triggered).toBe(false);
     const savedState = vi.mocked(updateWatchPlanState).mock.calls[0]![2];
-    expect(savedState.pending_follow_up).toBe(true);
-    expect(savedState.next_eligible_at).not.toBeNull();
+    expect(savedState.scheduled_follow_up).not.toBeNull();
+    expect(savedState.scheduled_follow_up?.eligible_at).toEqual(
+      expect.any(String),
+    );
     expect(savedState.planner_note).toContain("Event window closes");
   });
 

@@ -185,7 +185,7 @@ export async function ensureMissingShareTokens(
 
 /**
  * @notice Persist a compiled WatchSpec as a new watch.
- * @dev Throws if watch limit exceeded. Embeds user_id on the stored spec JSON.
+ * @dev Throws if watch limit exceeded.
  * @param spec Compiled WatchSpec from compiler.
  * @param userId Owner id.
  * @return Created WatchRow.
@@ -194,7 +194,7 @@ export async function createWatch(
   spec: WatchSpec,
   userId: string,
 ): Promise<WatchRow> {
-  if (!spec.user_id && !userId) {
+  if (!userId) {
     throw new Error("User ID is required");
   }
 
@@ -216,8 +216,8 @@ export async function createWatch(
       id: spec.id,
       userId: ownerId,
       rawInput: spec.raw_input,
-      spec: { ...spec, user_id: ownerId },
-      status: spec.status,
+      spec,
+      status: "watching",
       createdAt: spec.created_at,
       triggeredAt: null,
       lastActivityAt: spec.created_at,
@@ -341,11 +341,7 @@ export async function copySharedWatch(
 
   const id = `w_${crypto.randomUUID().slice(0, 8)}`;
   const now = new Date().toISOString();
-  const spec = cloneWatchSpecForCopy(source.spec, {
-    id,
-    userId,
-    status: copyStatus,
-  });
+  const spec = cloneWatchSpecForCopy(source.spec, { id });
 
   try {
     await db.insert(watches).values({
@@ -386,7 +382,14 @@ export async function updateWatchStatus(
   const existing = await getWatch(id, userId);
   if (!existing) return null;
 
-  if (status === "watching" && existing.status === "paused") {
+  if (
+    existing.status === "triggered" &&
+    (status === "watching" || status === "paused")
+  ) {
+    throw new Error("Triggered alerts cannot be paused or resumed.");
+  }
+
+  if (status === "watching" && existing.status !== "watching") {
     const [limit, activeCount] = await Promise.all([
       getWatchLimit(userId),
       countActiveWatches(userId),
@@ -405,7 +408,9 @@ export async function updateWatchStatus(
       triggeredAt:
         status === "triggered"
           ? new Date().toISOString()
-          : existing.triggeredAt,
+          : status === "watching"
+            ? null
+            : existing.triggeredAt,
     })
     .where(and(eq(watches.id, id), eq(watches.userId, userId)))
     .returning();

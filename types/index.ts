@@ -9,14 +9,6 @@ import { z } from "zod";
 /** @notice Lifecycle state of a saved watch. @dev Only `watching` counts toward active-watch limits; `paused` and `triggered` do not. */
 export const WatchStatusSchema = z.enum(["watching", "triggered", "paused"]);
 
-/** @notice How often a watch is scheduled for retrieval and judgment. */
-export const CheckFrequencySchema = z.enum([
-  "daily",
-  "every_6h",
-  "hourly",
-  "every_15m",
-]);
-
 /** @dev Hard caps on AI-authored monitoring plans so bad model output cannot blow up cost. */
 export const PLAN_MAX_QUERIES = 4;
 export const PLAN_MAX_QUERY_LENGTH = 200;
@@ -86,27 +78,34 @@ export const PageTargetSchema = z.object({
 export type PageTarget = z.infer<typeof PageTargetSchema>;
 
 /** @notice Create-flow preview of a pinned page before the watch is saved. */
+export const PagePreviewStatusSchema = z.enum([
+  "ready",
+  "unreadable",
+  "already_true",
+]);
+export type PagePreviewStatus = z.infer<typeof PagePreviewStatusSchema>;
+
 export const PagePreviewSchema = z.object({
   url: z.string().url(),
   site_domain: z.string(),
   condition: z.string(),
   excerpt: z.string().nullable(),
   scope_line: z.string(),
-  already_true: z.boolean(),
+  status: PagePreviewStatusSchema,
   quote: z.string().nullable(),
-  unreadable: z.boolean(),
 });
 export type PagePreview = z.infer<typeof PagePreviewSchema>;
 
-/** @dev Follow-up work the AI queued for a future run (executed on the next due hourly tick). */
-export const PendingActionsSchema = z.object({
+/** @dev Follow-up work the AI queued for a future run (executed on the next due tick). */
+export const ScheduledFollowUpSchema = z.object({
+  eligible_at: z.string(),
   use_follow_up_queries: z.boolean().default(false),
   revisit_urls: z
     .array(z.string())
     .max(PLAN_MAX_REVISIT_URLS_PER_ROUND)
     .default([]),
 });
-export type PendingActions = z.infer<typeof PendingActionsSchema>;
+export type ScheduledFollowUp = z.infer<typeof ScheduledFollowUpSchema>;
 
 /**
  * @title PlanRuntimeState
@@ -123,9 +122,7 @@ export type UrlFingerprint = z.infer<typeof UrlFingerprintSchema>;
 
 export const PlanRuntimeStateSchema = z.object({
   last_check_at: z.string().optional(),
-  pending_follow_up: z.boolean().default(false),
-  next_eligible_at: z.string().nullable().default(null),
-  pending_actions: PendingActionsSchema.nullable().default(null),
+  scheduled_follow_up: ScheduledFollowUpSchema.nullable().default(null),
   planner_note: z.string().max(500).nullable().default(null),
   url_revisits: z
     .record(
@@ -165,7 +162,6 @@ export type NextAction = z.infer<typeof NextActionSchema>;
  */
 export const WatchSpecSchema = z.object({
   id: z.string(),
-  user_id: z.string().optional(),
   raw_input: z.string(),
   clarified_statement: z.string(),
   trigger_conditions: z.array(z.string()).min(1),
@@ -187,8 +183,6 @@ export const WatchSpecSchema = z.object({
   /** @dev Set when the user pasted one page URL. Absent on web-search watches. */
   page_target: PageTargetSchema.optional(),
   created_at: z.string().datetime({ offset: true }),
-  check_frequency: CheckFrequencySchema.default("daily"),
-  status: WatchStatusSchema.default("watching"),
 });
 export type WatchSpec = z.infer<typeof WatchSpecSchema>;
 

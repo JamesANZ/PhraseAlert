@@ -22,8 +22,6 @@ function spec(raw: string, overrides: Partial<WatchSpec> = {}): WatchSpec {
     search_queries: [raw],
     authoritative_domains: [],
     created_at: "2026-01-01T00:00:00.000Z",
-    check_frequency: "daily",
-    status: "watching",
     ...overrides,
   };
 }

@@ -13,7 +13,6 @@ const CREATED_AT = "2026-07-24T20:00:00+12:00";
 function spec(overrides: Partial<WatchSpec> = {}): WatchSpec {
   return {
     id: "w_test",
-    user_id: "u_test",
     raw_input: "Notify me if Auckland records rain on Saturday, 25 July 2026",
     clarified_statement:
       "Auckland records measurable rainfall on Saturday 25 July 2026",
@@ -23,8 +22,6 @@ function spec(overrides: Partial<WatchSpec> = {}): WatchSpec {
     search_queries: ["Auckland rainfall recorded 25 July 2026"],
     authoritative_domains: ["metservice.com"],
     created_at: CREATED_AT,
-    check_frequency: "daily",
-    status: "watching",
     ...overrides,
   };
 }

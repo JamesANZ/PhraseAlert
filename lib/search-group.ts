@@ -75,12 +75,10 @@ export function mostGenerousPlan(plans: Plan[]): Plan {
  */
 export function cloneWatchSpecForCopy(
   source: WatchSpec,
-  options: { id: string; userId: string; status: WatchSpec["status"] },
+  options: { id: string },
 ): WatchSpec {
   return {
     ...source,
     id: options.id,
-    user_id: options.userId,
-    status: options.status,
   };
 }

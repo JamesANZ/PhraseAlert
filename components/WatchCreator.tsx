@@ -22,6 +22,7 @@ import type { PagePreview, VaguenessResult } from "@/types";
 
 type Step =
   | "input"
+  | "assessing"
   | "link_intent"
   | "link_watch"
   | "link_suggestions_loading"
@@ -30,6 +31,13 @@ type Step =
   | "page"
   | "compiling"
   | "done";
+
+interface ClarificationChoice {
+  mode: "preset" | "custom";
+  text: string;
+}
+
+const EMPTY_CLARIFICATION: ClarificationChoice = { mode: "custom", text: "" };
 
 const MAX_CLARIFY_TURNS = 5;
 
@@ -47,13 +55,13 @@ export function WatchCreator({
   const [allowedSources, setAllowedSources] =
     useState<string[]>(initialSources);
   const [step, setStep] = useState<Step>(
-    initialBareUrl ? "link_intent" : initialInput ? "compiling" : "input",
+    initialBareUrl ? "link_intent" : initialInput ? "assessing" : "input",
   );
   const [vagueness, setVagueness] = useState<VaguenessResult | null>(null);
   const [clarifyTrail, setClarifyTrail] = useState<string[]>([]);
   const [clarifyTurns, setClarifyTurns] = useState(0);
-  const [selectedInterpretation, setSelectedInterpretation] = useState("");
-  const [customClarification, setCustomClarification] = useState("");
+  const [clarification, setClarification] =
+    useState<ClarificationChoice>(EMPTY_CLARIFICATION);
   const [error, setError] = useState("");
   const [upgradeUrl, setUpgradeUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -98,8 +106,7 @@ export function WatchCreator({
     setVagueness(null);
     setClarifyTrail([]);
     setClarifyTurns(0);
-    setSelectedInterpretation("");
-    setCustomClarification("");
+    setClarification(EMPTY_CLARIFICATION);
     setLinkCondition("");
     setPageSuggestions(null);
   }
@@ -123,8 +130,7 @@ export function WatchCreator({
   async function loadPageSuggestions(url: string) {
     setLoading(true);
     setError("");
-    setSelectedInterpretation("");
-    setCustomClarification("");
+    setClarification(EMPTY_CLARIFICATION);
     setStep("link_suggestions_loading");
     try {
       const res = await fetch("/api/watch/page-suggestions", {
@@ -166,7 +172,7 @@ export function WatchCreator({
   }
 
   function continueWithPageSuggestion() {
-    const chosen = customClarification.trim() || selectedInterpretation.trim();
+    const chosen = clarification.text.trim();
     if (!chosen) {
       setError("Pick a suggested alert or write a specific phrase.");
       return;
@@ -199,6 +205,7 @@ export function WatchCreator({
     setLoading(true);
     setError("");
     setUpgradeUrl(null);
+    setStep("assessing");
     try {
       const res = await fetch("/api/watch/create", {
         method: "POST",
@@ -224,8 +231,7 @@ export function WatchCreator({
       }
 
       setCurrentStatement(input);
-      setSelectedInterpretation("");
-      setCustomClarification("");
+      setClarification(EMPTY_CLARIFICATION);
 
       if (data.classification === "VAGUE") {
         const nextTurns = turns ?? (isOriginal ? 1 : clarifyTurns + 1);
@@ -330,12 +336,15 @@ export function WatchCreator({
   }
 
   function continueWithClarification() {
-    const clarified = customClarification.trim() || selectedInterpretation;
+    const clarified = clarification.text.trim();
     if (!clarified) {
       setError("Pick an option or write a clarification.");
       return;
     }
-    if (clarifyTurns >= MAX_CLARIFY_TURNS && !customClarification.trim()) {
+    if (
+      clarifyTurns >= MAX_CLARIFY_TURNS &&
+      clarification.mode !== "custom"
+    ) {
       setError(
         "Write a more specific phrase. A topic name alone is not enough for an alert.",
       );
@@ -386,11 +395,7 @@ export function WatchCreator({
     );
   }
 
-  if (
-    step === "compiling" ||
-    step === "done" ||
-    (loading && step !== "clarify" && step !== "link_suggestions")
-  ) {
+  if (step === "assessing" || step === "compiling" || step === "done") {
     const isSaving = step === "compiling" || step === "done";
     return (
       <div className="clarify-panel">
@@ -619,10 +624,9 @@ export function WatchCreator({
               <button
                 key={option}
                 type="button"
-                className={`clarify-option${selectedInterpretation === option ? " selected" : ""}`}
+                className={`clarify-option${clarification.mode === "preset" && clarification.text === option ? " selected" : ""}`}
                 onClick={() => {
-                  setSelectedInterpretation(option);
-                  setCustomClarification("");
+                  setClarification({ mode: "preset", text: option });
                 }}
               >
                 {option}
@@ -639,10 +643,9 @@ export function WatchCreator({
             id="custom-page-suggestion"
             className="clarify-custom"
             placeholder="Or write your own specific alert phrase…"
-            value={customClarification}
+            value={clarification.mode === "custom" ? clarification.text : ""}
             onChange={(e) => {
-              setCustomClarification(e.target.value);
-              setSelectedInterpretation("");
+              setClarification({ mode: "custom", text: e.target.value });
             }}
           />
           <VoiceMicButton
@@ -650,8 +653,13 @@ export function WatchCreator({
             disabled={loading}
             onError={(msg) => setError(msg)}
             onTranscript={(text) => {
-              setCustomClarification((prev) => appendTranscript(prev, text));
-              setSelectedInterpretation("");
+              setClarification((prev) => ({
+                mode: "custom",
+                text: appendTranscript(
+                  prev.mode === "custom" ? prev.text : "",
+                  text,
+                ),
+              }));
               clarifyTextareaRef.current?.focus();
             }}
           />
@@ -661,10 +669,7 @@ export function WatchCreator({
             <button
               className="btn btn-primary"
               type="button"
-              disabled={
-                loading ||
-                (!customClarification.trim() && !selectedInterpretation.trim())
-              }
+              disabled={loading || !clarification.text.trim()}
               onClick={continueWithPageSuggestion}
             >
               Continue
@@ -733,10 +738,9 @@ export function WatchCreator({
             <button
               key={option}
               type="button"
-              className={`clarify-option${selectedInterpretation === option ? " selected" : ""}`}
+              className={`clarify-option${clarification.mode === "preset" && clarification.text === option ? " selected" : ""}`}
               onClick={() => {
-                setSelectedInterpretation(option);
-                setCustomClarification("");
+                setClarification({ mode: "preset", text: option });
               }}
             >
               {option}
@@ -752,10 +756,9 @@ export function WatchCreator({
             id="custom-clarify"
             className="clarify-custom"
             placeholder="Or write a more specific phrase…"
-            value={customClarification}
+            value={clarification.mode === "custom" ? clarification.text : ""}
             onChange={(e) => {
-              setCustomClarification(e.target.value);
-              setSelectedInterpretation("");
+              setClarification({ mode: "custom", text: e.target.value });
             }}
           />
           <VoiceMicButton
@@ -763,8 +766,13 @@ export function WatchCreator({
             disabled={loading}
             onError={(msg) => setError(msg)}
             onTranscript={(text) => {
-              setCustomClarification((prev) => appendTranscript(prev, text));
-              setSelectedInterpretation("");
+              setClarification((prev) => ({
+                mode: "custom",
+                text: appendTranscript(
+                  prev.mode === "custom" ? prev.text : "",
+                  text,
+                ),
+              }));
               clarifyTextareaRef.current?.focus();
             }}
           />
@@ -820,13 +828,13 @@ export function WatchCreator({
           </div>
         )}
         <p className="clarify-current mono">{pagePreview.url}</p>
-        {pagePreview.already_true && !error && (
+        {pagePreview.status === "already_true" && !error && (
           <div className="error-banner">
             This page already says that. Rewrite the alert if you are waiting
             for a later change.
           </div>
         )}
-        {pagePreview.unreadable && !error && (
+        {pagePreview.status === "unreadable" && !error && (
           <div className="error-banner">
             We couldn&apos;t read that page. You can watch the open web for this
             phrase instead.
@@ -837,12 +845,12 @@ export function WatchCreator({
             {pagePreview.excerpt}
           </blockquote>
         )}
-        {pagePreview.already_true && pagePreview.quote && (
+        {pagePreview.status === "already_true" && pagePreview.quote && (
           <blockquote className="page-excerpt">{pagePreview.quote}</blockquote>
         )}
         <div className="form-actions">
           <div className="btn-group">
-            {pagePreview.unreadable && (
+            {pagePreview.status === "unreadable" && (
               <button
                 className="btn btn-primary"
                 type="button"
@@ -856,7 +864,7 @@ export function WatchCreator({
                 Watch the web instead
               </button>
             )}
-            {!pagePreview.unreadable && !pagePreview.already_true && (
+            {pagePreview.status === "ready" && (
               <button
                 className="btn btn-primary"
                 type="button"

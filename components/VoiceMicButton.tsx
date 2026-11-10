@@ -7,7 +7,7 @@
 import { useEffect, useRef, useState } from "react";
 import { MicIcon } from "@/components/BellIcons";
 
-type VoiceState = "idle" | "recording" | "transcribing";
+type VoiceState = "idle" | "requesting" | "recording" | "transcribing";
 
 const MAX_RECORDING_MS = 30_000;
 const TARGET_SAMPLE_RATE = 16_000;
@@ -172,6 +172,7 @@ export function VoiceMicButton({
 
     onError?.("");
     onStart?.();
+    setState("requesting");
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -233,7 +234,7 @@ export function VoiceMicButton({
   }
 
   function handleClick() {
-    if (state === "transcribing" || disabled) return;
+    if (state === "requesting" || state === "transcribing" || disabled) return;
     if (state === "recording") {
       stopRecording();
     } else {
@@ -244,16 +245,18 @@ export function VoiceMicButton({
   const label =
     state === "recording"
       ? "Stop recording and transcribe"
-      : state === "transcribing"
-        ? "Transcribing voice alert…"
-        : "Dictate alert with voice";
+      : state === "requesting"
+        ? "Requesting microphone access…"
+        : state === "transcribing"
+          ? "Transcribing voice alert…"
+          : "Dictate alert with voice";
 
   return (
     <button
       type="button"
       className={`voice-mic-btn${state === "recording" ? " is-recording" : ""}${state === "transcribing" ? " is-transcribing" : ""}${className ? ` ${className}` : ""}`}
       onClick={handleClick}
-      disabled={disabled || state === "transcribing"}
+      disabled={disabled || state === "requesting" || state === "transcribing"}
       aria-label={label}
       aria-pressed={state === "recording"}
       title={label}

@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, lte } from "drizzle-orm";
 import {
   isMasterAccount,
   PLUS_MONTHLY_PRICE_CENTS,
@@ -175,12 +175,24 @@ export async function downgradeUser(
 
   if (toPlan === "free") {
     await revokePaidPlan(userId);
+    await db
+      .update(subscriptions)
+      .set({ status: "expired", updatedAt: new Date() })
+      .where(
+        and(
+          eq(subscriptions.userId, userId),
+          eq(subscriptions.status, "active"),
+          lte(subscriptions.currentPeriodEnd, new Date()),
+        ),
+      );
   } else {
+    const mode =
+      user && user.billingMode !== "none" ? user.billingMode : "subscription";
     await grantPlan({
       userId,
       plan: "plus",
-      mode: "none",
-      periodEnd: null,
+      mode,
+      periodEnd: user?.planPeriodEnd ?? null,
     });
   }
   const paused = await pauseExcessWatches(userId, watchLimitForPlan(toPlan));

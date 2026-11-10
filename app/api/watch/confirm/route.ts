@@ -7,14 +7,12 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireUserId } from "@/lib/auth/session";
-import { getEffectivePlan, getUser } from "@/lib/billing/entitlements";
 import {
   applyAllowedSources,
   assessVagueness,
   compileWatchSpec,
 } from "@/lib/compiler";
 import { initDb } from "@/lib/db";
-import { checkFrequencyForPlan } from "@/lib/monitoring-plan";
 import { applyPageTarget, capturePage } from "@/lib/page-watch";
 import {
   MAX_ALLOWED_SOURCES,
@@ -100,16 +98,11 @@ export async function POST(request: Request) {
       if (captured.status === "ready") pageTarget = captured.target;
     }
 
-    const user = await getUser(userId);
-    const effectivePlan = user ? getEffectivePlan(user) : "free";
-
     const existingCategories = await listWatchCategories(userId);
 
     const compiled = await compileWatchSpec(body.raw_input, {
       clarifiedStatement: clarified,
-      userId,
       createdAt: new Date().toISOString(),
-      checkFrequency: checkFrequencyForPlan(effectivePlan),
       existingCategories,
       allowedSources,
     });

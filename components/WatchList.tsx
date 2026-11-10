@@ -111,7 +111,10 @@ export function WatchList({ watches }: { watches: WatchListItem[] }) {
   const [markingRead, setMarkingRead] = useState(false);
   const [starredById, setStarredById] = useState<Record<string, boolean>>({});
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-  const [pendingActionId, setPendingActionId] = useState<string | null>(null);
+  const [pendingAction, setPendingAction] = useState<{
+    id: string;
+    kind: "pause" | "resume" | "delete";
+  } | null>(null);
   const [actionError, setActionError] = useState<{
     message: string;
     upgradeUrl?: string;
@@ -215,7 +218,7 @@ export function WatchList({ watches }: { watches: WatchListItem[] }) {
     id: string,
     action: "pause" | "resume" | "delete",
   ) {
-    setPendingActionId(id);
+    setPendingAction({ id, kind: action });
     setActionError(null);
     try {
       const res = await fetch(`/api/watch/${id}`, {
@@ -239,7 +242,7 @@ export function WatchList({ watches }: { watches: WatchListItem[] }) {
       setConfirmDeleteId(null);
       router.refresh();
     } finally {
-      setPendingActionId(null);
+      setPendingAction(null);
     }
   }
 
@@ -607,12 +610,13 @@ export function WatchList({ watches }: { watches: WatchListItem[] }) {
                             <button
                               className="btn btn-ghost btn-small"
                               type="button"
-                              disabled={pendingActionId === watch.id}
+                              disabled={pendingAction?.id === watch.id}
                               onClick={() =>
                                 void updateStatus(watch.id, "resume")
                               }
                             >
-                              {pendingActionId === watch.id
+                              {pendingAction?.id === watch.id &&
+                              pendingAction.kind === "resume"
                                 ? "Resuming…"
                                 : "Resume"}
                             </button>
@@ -620,12 +624,13 @@ export function WatchList({ watches }: { watches: WatchListItem[] }) {
                             <button
                               className="btn btn-ghost btn-small"
                               type="button"
-                              disabled={pendingActionId === watch.id}
+                              disabled={pendingAction?.id === watch.id}
                               onClick={() =>
                                 void updateStatus(watch.id, "pause")
                               }
                             >
-                              {pendingActionId === watch.id
+                              {pendingAction?.id === watch.id &&
+                              pendingAction.kind === "pause"
                                 ? "Pausing…"
                                 : "Pause"}
                             </button>
@@ -651,19 +656,20 @@ export function WatchList({ watches }: { watches: WatchListItem[] }) {
                               <button
                                 className="btn btn-danger btn-small"
                                 type="button"
-                                disabled={pendingActionId === watch.id}
+                                disabled={pendingAction?.id === watch.id}
                                 onClick={() =>
                                   void updateStatus(watch.id, "delete")
                                 }
                               >
-                                {pendingActionId === watch.id
+                                {pendingAction?.id === watch.id &&
+                                pendingAction.kind === "delete"
                                   ? "Deleting…"
                                   : "Confirm"}
                               </button>
                               <button
                                 className="btn btn-ghost btn-small"
                                 type="button"
-                                disabled={pendingActionId === watch.id}
+                                disabled={pendingAction?.id === watch.id}
                                 onClick={() => setConfirmDeleteId(null)}
                               >
                                 Cancel
@@ -673,6 +679,7 @@ export function WatchList({ watches }: { watches: WatchListItem[] }) {
                             <button
                               className="btn btn-danger btn-small"
                               type="button"
+                              disabled={pendingAction?.id === watch.id}
                               onClick={() => setConfirmDeleteId(watch.id)}
                             >
                               Delete

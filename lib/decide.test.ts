@@ -19,8 +19,6 @@ function spec(overrides: Partial<WatchSpec> = {}): WatchSpec {
     search_queries: ["Trump wins 2024 election"],
     authoritative_domains: ["apnews.com", "reuters.com"],
     created_at: "2023-01-01T00:00:00-05:00",
-    check_frequency: "daily",
-    status: "watching",
     ...overrides,
   };
 }
