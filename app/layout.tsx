@@ -1,26 +1,40 @@
 import type { Metadata } from "next";
-import { DM_Sans, IBM_Plex_Mono, Lora } from "next/font/google";
+import localFont from "next/font/local";
 import { Nav } from "@/components/Nav";
 import { Footer } from "@/components/Footer";
 import "./globals.css";
 
-const dmSans = DM_Sans({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800"],
+const dmSans = localFont({
+  src: "../public/fonts/dm-sans-latin.woff2",
+  weight: "400 800",
+  style: "normal",
   variable: "--font-dm-sans",
+  display: "swap",
 });
 
-const lora = Lora({
-  subsets: ["latin"],
-  style: ["italic"],
-  weight: ["400", "500"],
+const lora = localFont({
+  src: "../public/fonts/lora-italic-latin.woff2",
+  weight: "400 500",
+  style: "italic",
   variable: "--font-lora",
+  display: "swap",
 });
 
-const ibmPlexMono = IBM_Plex_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500"],
+const ibmPlexMono = localFont({
+  src: [
+    {
+      path: "../public/fonts/ibm-plex-mono-400-latin.woff2",
+      weight: "400",
+      style: "normal",
+    },
+    {
+      path: "../public/fonts/ibm-plex-mono-500-latin.woff2",
+      weight: "500",
+      style: "normal",
+    },
+  ],
   variable: "--font-ibm-plex-mono",
+  display: "swap",
 });
 
 export const metadata: Metadata = {
