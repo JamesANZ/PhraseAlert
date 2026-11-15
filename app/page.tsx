@@ -80,7 +80,8 @@ const EXAMPLE_GROUPS = [
         imageAlt: "A close view of a computer circuit board",
       },
       {
-        sentence: "Notify me if this page announces a new AI course.",
+        sentence:
+          "Notify me if https://www.unsw.edu.au announces a new AI course.",
         tag: "Education & courses",
         image: "/examples/page.jpg",
         imageAlt: "A laptop open on a desk",
@@ -103,10 +104,10 @@ export default function HomePage() {
           happens.
         </h1>
         <p className="hero-sub">
-          Write or dictate any update, release, or price change in a single
-          sentence, or paste a link to watch a specific page or get alert
-          suggestions from it. We check for you and notify you as soon as it
-          happens.
+          Write or dictate a future update, release, or price change, or paste a
+          link to watch a page or get alert ideas from it. Vague phrases are
+          rewritten into one clear outcome before they are saved. Checks follow
+          your plan&apos;s schedule, then we email you when it happens.
         </p>
         <HeroWatchBox />
         <p className="hero-note">
@@ -116,7 +117,7 @@ export default function HomePage() {
           <span aria-hidden="true">·</span>
           <span>No credit card required</span>
           <span aria-hidden="true">·</span>
-          <span>Instant email &amp; SMS</span>
+          <span>Email on every plan</span>
         </p>
       </section>
 
@@ -184,8 +185,10 @@ export default function HomePage() {
           <h2>Stop refreshing pages and checking Google every week.</h2>
           <p className="section-sub">
             Traditional keyword alerts spam you every time a blog or forum
-            mentions a topic. PhraseAlert waits until the event actually
-            happens, then sends you one clear email with the source.
+            mentions a topic. PhraseAlert waits for credible evidence that the
+            event happened after you created the alert, then sends one email
+            with the quoted source. Related coverage that is not enough to
+            trigger still shows up under Findings.
           </p>
           <div className="inbox-preview reveal">
             <div className="inbox-preview-prompt">
@@ -269,9 +272,10 @@ export default function HomePage() {
                 <h3 className="feature-title">Watch a page or get ideas</h3>
               </div>
               <p className="feature-body">
-                Paste a link with the change you&apos;re waiting for to monitor
-                that page and site, or paste just a link to get specific alert
-                suggestions from what&apos;s on the page.
+                Paste a link with the change you&apos;re waiting for to watch
+                that page and new pages on the same site. We won&apos;t save a
+                condition the page already states. Paste a link on its own to
+                get specific alert ideas from the page.
               </p>
             </article>
             <article className="feature-card">
@@ -284,9 +288,11 @@ export default function HomePage() {
                 </h3>
               </div>
               <p className="feature-body">
-                Write or dictate a sentence to search news and official primary
-                feeds, or restrict your alert to specific domains and URL paths
-                like <span className="mono">sec.gov/edgar</span>.
+                Write or dictate a sentence. We search the news and, when the
+                phrase matches, live feeds for prices, race results, clinical
+                trials, drug approvals, federal rules, and bills. You can also
+                limit an alert to domains or paths such as{" "}
+                <span className="mono">sec.gov/edgar</span>.
               </p>
             </article>
             <article className="feature-card">
@@ -312,8 +318,9 @@ export default function HomePage() {
                 </h3>
               </div>
               <p className="feature-body">
-                Get instant email alerts and a weekly digest on every plan, SMS
-                texts on Plus and Max, and signed outbound webhooks on Max.
+                Email when an alert triggers, on every plan, plus a weekly digest
+                of your alerts and related public findings. SMS on Plus and Max
+                after you save a phone number, and signed webhooks on Max.
               </p>
             </article>
             <article className="feature-card">
@@ -325,7 +332,36 @@ export default function HomePage() {
               </div>
               <p className="feature-body">
                 Share an unlisted link so anyone can view the status and
-                findings, or copy the alert to their own account in one click.
+                findings. Copying it starts your own notification and counts
+                toward your active alerts. Everyone watching that shared alert
+                is checked together.
+              </p>
+            </article>
+            <article className="feature-card">
+              <div className="feature-card-top">
+                <span className="feature-icon-badge" aria-hidden="true">
+                  <BellIcon size={17} />
+                </span>
+                <h3 className="feature-title">Ask @PhraseAlert on X</h3>
+              </div>
+              <p className="feature-body">
+                Mention @PhraseAlert with what you&apos;re waiting for. We reply
+                on X, ask a follow-up if the phrase is vague, and reply again
+                when it happens. Sign in with X to manage those alerts here.
+              </p>
+            </article>
+            <article className="feature-card">
+              <div className="feature-card-top">
+                <span className="feature-icon-badge" aria-hidden="true">
+                  <BellIcon size={17} ringing />
+                </span>
+                <h3 className="feature-title">Daily trends</h3>
+              </div>
+              <p className="feature-body">
+                Browse{" "}
+                <Link href="/trends">today&apos;s suggested alerts</Link> from
+                Google searches, grouped by category or country. The same board
+                for everyone. Pick one to start an alert.
               </p>
             </article>
             <article className="feature-card">
@@ -338,9 +374,9 @@ export default function HomePage() {
                 </h3>
               </div>
               <p className="feature-body">
-                Run manual checks anytime, star or filter alerts by category,
-                pause or resume at will, and subscribe monthly or pay one month
-                at a time.
+                Run a check now, star alerts, filter by status or category, pause
+                or resume, and edit source limits later. Pay monthly, or pay
+                one month at a time by card.
               </p>
             </article>
           </div>
@@ -363,9 +399,10 @@ export default function HomePage() {
                 Describe what you&apos;re waiting for
               </p>
               <p className="step-body">
-                Write or dictate a plain-English sentence, paste a link to watch
-                a page or get alert ideas, and optionally restrict to specific
-                sources.
+                Write or dictate a plain-English sentence, paste a link, mention
+                @PhraseAlert on X, or start from a phrase on Trends. If the
+                phrase is vague, pick one clear outcome before it is saved. You
+                can also limit which sources count.
               </p>
             </div>
             <div className="step reveal">
@@ -379,8 +416,9 @@ export default function HomePage() {
               </div>
               <p className="step-label">We check for you</p>
               <p className="step-body">
-                PhraseAlert checks official pages and news sources on a regular
-                schedule and filters out false alarms.
+                PhraseAlert checks official feeds and the news on your plan&apos;s
+                schedule. Page alerts stay on that site. Guides, old articles,
+                and conditions that are already true do not trigger.
               </p>
             </div>
             <div className="step reveal">
@@ -397,8 +435,10 @@ export default function HomePage() {
               </div>
               <p className="step-label">Get notified when it happens</p>
               <p className="step-body">
-                Receive an email with a clear summary and source link, plus SMS
-                text messages or webhooks on paid plans.
+                Get an email with a summary and source link. Plus and Max can
+                also text you, and Max can send a signed webhook. Alerts that
+                started on X get a reply on that post. A weekly digest, which
+                you can pause, sums up your alerts and related public findings.
               </p>
             </div>
           </div>
@@ -461,6 +501,12 @@ export default function HomePage() {
               </Link>
             </div>
           </div>
+          <p className="section-sub">
+            Plus and Max can be a monthly card subscription or one prepaid
+            month. If a paid plan ends, the account returns to Free: the 3
+            oldest active alerts keep running and newer ones are paused. SMS
+            sends only after you save a phone number. Webhooks are Max only.
+          </p>
         </section>
 
         <section className="section final-cta">

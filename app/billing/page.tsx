@@ -81,9 +81,9 @@ export default async function BillingPage({
           <p>
             {isPaid
               ? status.effectivePlan === "max"
-                ? "Update your plan, add a phone for SMS, save a webhook URL, or change how you pay."
-                : "Update your plan, add a phone for SMS alerts, or change how you pay."
-              : "Choose a plan, then subscribe monthly or pay one month at a time by card."}
+                ? "Update your plan, add a phone for SMS, save a webhook URL, connect X, or change how you pay."
+                : "Update your plan, add a phone for SMS alerts, connect X, or change how you pay."
+              : "Choose a plan, then subscribe monthly or pay one month at a time by card. Connect X to sync alerts created from your posts."}
           </p>
         </div>
 
@@ -250,11 +250,15 @@ export default async function BillingPage({
           </div>
         </div>
 
+        <p className="billing-note">
+          Card checkout is a monthly subscription or one prepaid month. If a
+          paid plan ends, we pause your newest alerts down to{" "}
+          {FREE_TIER_MAX_WATCHES} and keep the oldest ones active. SMS sends
+          after you save a phone number. Webhooks are on Max.
+        </p>
         {isPaid && status.billingMode === "prepaid" && (
           <p className="billing-note">
-            Prepaid access must be topped up before it expires. If it lapses, we
-            pause your newest alerts down to {FREE_TIER_MAX_WATCHES} so your
-            oldest alerts stay active.
+            Prepaid access must be topped up before it expires.
           </p>
         )}
 

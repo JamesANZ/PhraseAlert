@@ -19,6 +19,7 @@ export function Footer() {
           <a href="/#features">Features</a>
           <a href="/#how">How it works</a>
           <a href="/#pricing">Pricing</a>
+          <Link href="/trends">Trends</Link>
           <Link href="/watches">My alerts</Link>
           <Link href="/watches/new">Create alert</Link>
         </nav>

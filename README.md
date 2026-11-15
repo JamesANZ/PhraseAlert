@@ -2,7 +2,7 @@
 
 **Write a phrase. Get alerted when it's true.**
 
-PhraseAlert monitors the web and official primary sources for specific future events. Write or dictate a phrase like `"Tell me if Australian partner visa fees increase"` or `"Notify me when Bitcoin passes $100,000"`, or paste a link to watch a specific page or generate alert ideas from it. PhraseAlert checks for credible evidence that the phrase has become true and notifies you by email (plus SMS on Plus/Max, signed webhooks on Max, and a weekly digest). When a check finds relevant coverage that has not yet met the trigger threshold, it highlights those early findings on **My alerts**.
+PhraseAlert monitors the web and official primary sources for specific future events. Write or dictate a phrase like `"Tell me if Australian partner visa fees increase"` or `"Notify me when Bitcoin passes $100,000"`, or paste a link to watch a specific page or generate alert ideas from it. PhraseAlert checks for credible evidence that the phrase has become true and notifies you by email (plus SMS on Plus/Max, signed webhooks on Max, and a weekly digest). When a check finds relevant coverage that has not yet met the trigger threshold, it highlights those early findings on **My alerts**. You can also mention @PhraseAlert on X and get a reply on that post when the event is confirmed, then claim the alert by signing in with X. A public Trends page turns the day's Google searches into suggested alerts.
 
 ## The problem
 
@@ -31,13 +31,15 @@ Each watch is timestamped at creation. Only information with a confirmed event d
 
 - **Plain-English & voice alerts** — Type or dictate (via Whisper ASR) any concrete future event, release, threshold, or policy change.
 - **Interactive clarification** — Vague inputs (e.g. `"Bitcoin"`) are rejected; PhraseAlert suggests concrete, verifiable rewrites and will not save until the outcome is unambiguous.
-- **Pinned-page watches & link suggestions** — Paste a URL with a condition to monitor that page (refusing conditions that are already true at creation) and new pages on the same site. Or paste a bare URL to extract and verify specific alert suggestions from the page content.
-- **Source restrictions** — Optionally restrict any alert (at creation or later on the detail page) to up to 10 domain stems (e.g. `sec.gov`, `fda.gov`) or URL path prefixes (e.g. `sec.gov/edgar`).
-- **Structured primary sources + web search** — Automatically queries structured feeds when relevant—CoinGecko (BTC/ETH thresholds with live-price veto over stale news), ESPN (Formula 1 results), ClinicalTrials.gov, openFDA Drugs@FDA, the Federal Register, and Congress.gov—alongside live web search and page extraction (TinyFish via Monid by default, or Tavily).
+- **Pinned-page watches & link suggestions** — Paste one public URL plus a condition to monitor that page and new pages on the same site. A condition the page already states is refused. If the page cannot be read, you can save the phrase as a normal web alert instead. Paste a bare URL to read the page and keep only alert ideas that pass the specificity check.
+- **Source restrictions** — Optionally restrict any alert (at creation, or later on the detail page) to up to 10 domains (for example `sec.gov` or `fda.gov`). An Advanced option keeps a URL path prefix (for example `sec.gov/edgar`) instead of the whole domain.
+- **Structured primary sources + web search** — Automatically queries up to two structured feeds when the phrase matches—CoinGecko for Bitcoin and Ethereum thresholds (a live price can veto stale news), ESPN for Formula 1 results, ClinicalTrials.gov, openFDA Drugs@FDA, the Federal Register, and Congress.gov when `CONGRESS_API_KEY` is set—alongside live web search and page extraction (TinyFish via Monid by default, or Tavily).
 - **Verified claims & early findings** — Extracts the exact quote, claimed value, and event date before judging with TypeSafe Jev (`jev-latest`). Checks that surface relevant post-watch coverage without triggering still save findings and pin them as unread on **My alerts**.
-- **Smart dashboard & personalized suggestions** — Filter by **Active**, **Starred**, **Inactive** (paused), **Findings**, or **Triggered**, search by text, filter by auto-assigned category, mark unread findings as read, run manual **Check now**, and pick from personalized or live-news alert suggestions.
-- **Unlisted share links & shared search groups** — Every alert has an unlisted link (`/a/[token]`) showing its status and findings. Signed-in visitors can copy the alert to their account in one click; copies share a single background search and judgment run while delivering independent notifications.
-- **Multi-channel notifications & weekly digest** — Instant HTML emails via Resend on all plans, Twilio SMS on Plus and Max, and HMAC-SHA256 signed outbound webhooks on Max. Users also receive an optional weekly digest email combining their personal weekly activity with anonymized, entity-matched public findings across PhraseAlert (with RFC 8058 one-click unsubscribe).
+- **Smart dashboard & personalized suggestions** — Filter by **Active**, **Starred**, **Inactive** (paused), **Findings**, or **Triggered**, search by text, and filter by auto-assigned category. Unread findings stay pinned until you open the alert or choose **Mark all as read**. **Check now** runs one check on an active alert. Suggestions are personalized from your alerts (starred first); an empty account uses a shared live-news set. Only phrases that pass the specificity check are shown.
+- **Ask on X** — Mention @PhraseAlert, or reply in a thread, with a future event. A one-minute cron reads the thread, turns it into a specific alert, and replies on X with a share link. Vague phrases get up to two clarification replies; answer "yes" or with a clearer phrase. The alert is stored on a shadow account until you sign in with X or connect that account on Billing or My alerts, which merges it into your account and counts it toward your plan limit. When it triggers, PhraseAlert replies on the original post. Unclaimed accounts are notified on X, not by email. An admin queue at `/admin/twitter` can also draft replies for clear future-event posts from a curated set of public accounts.
+- **Daily trends** — `/trends` is one public board of suggested alerts from Google's daily Trending Now lists. It covers 12 countries, grouped by category or by country, and keeps two specific phrases per category in each country. The board refreshes at 06:00 UTC and is shared by every visitor. Choosing a phrase opens the alert composer.
+- **Unlisted share links & shared search groups** — Every alert has an unlisted link (`/a/[token]`) showing its status, category, pinned page or source limits, and findings. Viewing the link does not notify anyone. Signed-in visitors can copy it in one click. A watching copy counts toward that person's active-alert limit and sends that person's own email, SMS, or webhook. Copies of one alert share a single search and judgment, run on the fastest plan in the group, and keep the original event window. Copying a paused alert starts it as watching. Copying a triggered alert saves it as already triggered, does not send a new notification, and does not use an active slot.
+- **Multi-channel notifications & weekly digest** — HTML email via Resend on every plan when a check triggers, Twilio SMS on Plus and Max when a phone number is saved, and HMAC-SHA256 signed outbound webhooks on Max. Alerts that started from an X post also get a reply on that post. A weekly digest is on by default and can be paused. It combines that person's weekly triggers and findings with anonymized, entity-matched public findings from other alerts (page-specific alerts stay out of the public section). Unsubscribe links follow RFC 8058.
 
 ## Example
 
@@ -56,12 +58,12 @@ Three keyword alerts. One mattered. PhraseAlert sent that one.
 1. **Describe it or paste a link.** Write or dictate a specific future event, or paste a URL to watch a page or generate alert ideas from it.
 2. **Clarify until clear.** If the phrase is vague, PhraseAlert proposes specific interpretations until there is one clear outcome to verify.
 3. **Compile.** The compiler builds a structured watch spec: trigger conditions, non-triggers, entities, category, search queries, authoritative domains, optional source restrictions or pinned-page baseline, and a monitoring plan.
-4. **Watch.** A 15-minute cron runs due checks based on the owner's plan. Each round queries matching primary sources and web search, filters out pre-watch and off-source results, extracts claims (quote, value, event date), judges candidates with TypeSafe Jev, and may dig deeper (follow-up queries or page revisits) when evidence is thin. Unchanged page extracts are skipped via a content-hash change gate.
-5. **Notify.** When a high-confidence source or two independent sources confirm the event occurred _after_ the alert was created, PhraseAlert sends email, SMS (Plus/Max), and a signed webhook (Max). Preliminary coverage is surfaced under **Findings** on the dashboard.
+4. **Watch.** A 15-minute cron runs due checks. Cadence follows the owner's plan, or the fastest plan when several people share one alert. Each round queries matching primary sources and web search, filters out pre-watch and off-source results, extracts claims (quote, value, event date), judges candidates with TypeSafe Jev, and may dig deeper (follow-up queries or page revisits) when evidence is thin. Unchanged page extracts are skipped via a content-hash change gate.
+5. **Notify.** A notification goes out only for evidence dated on or after the alert was created, and only when an authoritative source is confident, another source clears a higher bar, or two triggered sources come from different domains. PhraseAlert then sends email on every plan, SMS on Plus and Max when a phone number is saved, and a signed webhook on Max. Alerts created from an X post also get a reply on that post. Coverage that is relevant but does not clear that bar is saved under **Findings**. Shared copies of the same alert are searched once, on the fastest plan in the group, and each person is notified on their own channels.
 
 ## Billing (Free / Plus / Max)
 
-Three tiers with Stripe card checkout (recurring monthly subscription or 30-day one-time prepaid), Helio crypto prepaid via API, Twilio SMS on paid plans, Max outbound webhooks, and automatic pause-on-downgrade. Caps and cadences live in `lib/constants.ts`.
+Three tiers. The billing page checks out with Stripe only: a recurring monthly card subscription or a 30-day one-time card payment. `POST /api/billing/checkout` also accepts Helio crypto prepaid (`method: "helio"`), which is not shown as a button on the billing page. Plus and Max can save and test an SMS number. Max can save, test, and rotate a signed webhook. When a paid plan ends, the newest active alerts are paused until the free cap remains. Caps and cadences live in `lib/constants.ts`.
 
 | Plan | Active alerts | Quiet baseline | Fastest AI follow-up | Notifications                         | Price       |
 | ---- | ------------- | -------------- | -------------------- | ------------------------------------- | ----------- |
@@ -90,9 +92,32 @@ Max users can save an HTTPS URL on `/billing` (`PUT /api/billing/webhook`, with 
 ```json
 {
   "event": "watch.triggered",
-  "id": "<checkId>",
+  "id": "<checkId, or watchId when the check id is missing>",
   "created_at": "<ISO>",
-  "findings": { "watchId": "...", "summary": "...", "sources": [] }
+  "findings": {
+    "watchId": "...",
+    "checkId": "...",
+    "rawInput": "...",
+    "clarified": "...",
+    "summary": "...",
+    "decideReasoning": "...",
+    "confidence": 0.9,
+    "triggeredAt": "<ISO>",
+    "sources": [
+      {
+        "url": "https://example.gov/notice",
+        "domain": "example.gov",
+        "title": "...",
+        "snippet": "...",
+        "quote": "...",
+        "claimedValue": "...",
+        "eventDate": "2026-07-01",
+        "confidence": 0.9,
+        "reasoning": "...",
+        "publishedAt": "<ISO or null>"
+      }
+    ]
+  }
 }
 ```
 
@@ -103,12 +128,14 @@ Headers: `X-PhraseAlert-Signature: sha256=<hex>` (HMAC-SHA256 over `timestamp.ra
 ```
 app/
   page.tsx                        Landing page (composer, examples, features, pricing)
-  login/page.tsx                  Google sign-in
-  billing/page.tsx                Plan status, checkout, weekly digest toggle, SMS, Max webhook
+  login/page.tsx                  Google sign-in, and X when OAuth is configured
+  billing/page.tsx                Plan, checkout, digest, SMS, Max webhook, Connect X
+  trends/page.tsx                 Public daily Google Trends alert board
+  admin/twitter/page.tsx          Famous-profile X reply queue
   watches/page.tsx                My alerts dashboard (filters, categories, search, suggestions)
   watches/new/page.tsx            Create, link-intent, page-suggestions, and clarify flow
   watches/[id]/page.tsx           Alert detail, findings, manual check-now, source editor
-  a/[token]/page.tsx              Public unlisted shared alert view + one-click copy
+  a/[token]/page.tsx              Public share view, copy, and claim for X-origin alerts
   api/watch/create/               Specificity / vagueness check + pinned-page capture preview
   api/watch/confirm/              Compile + persist watch
   api/watch/page-suggestions/     Extract and verify alert ideas from a pasted URL
@@ -120,6 +147,11 @@ app/
   api/watch/[id]/check/           Manual check-now
   api/watch/[id]/share/           Ensure/return unlisted share link token
   api/checks/run/                 Scheduled checks cron every 15m
+  api/twitter/mentions/           Poll @PhraseAlert mentions and clarification replies (every minute)
+  api/twitter/connect/            Start linking an X account
+  api/twitter/connect/callback/   Finish the link and merge shadow alerts
+  api/twitter/discover/           Famous-profile discovery queue
+  api/trends/refresh/             Rebuild the shared trends board (daily 06:00 UTC)
   api/digest/run/                 Weekly personal + collective digest cron (Mondays 08:00 UTC)
   api/digest/preferences/         GET|PUT weekly digest opt-in/out
   api/digest/unsubscribe/         One-click HMAC-signed unsubscribe / re-subscribe
@@ -133,7 +165,7 @@ components/                       UI components (HeroWatchBox, WatchCreator, Wat
 lib/                              Compiler, claim, detector, decide, filter, findings,
                                   monitoring-plan, page-watch, page-suggestions, suggestions,
                                   source-restriction, retrieval (primary, tinyfish, tavily),
-                                  digest, billing, notifications, db
+                                  digest, billing, notifications, twitter, trends, db
 docs/                             Generated NatSpec user/dev docs (`npm run docs:extract`)
 evals/                            Judgment-layer eval harness (events, dialogues, revisit, claims)
 ```
@@ -160,6 +192,15 @@ NEXT_PUBLIC_APP_URL=http://localhost:3000
 # Google OAuth (add http://localhost:3000/api/auth/callback/google in Google Cloud Console)
 GOOGLE_CLIENT_ID=...
 GOOGLE_CLIENT_SECRET=...
+
+# X sign-in, Connect X, @PhraseAlert replies, and trigger replies (see .env.example)
+# TWITTER_CLIENT_ID=...
+# TWITTER_CLIENT_SECRET=...
+# TWITTER_BEARER_TOKEN=...
+# TWITTER_API_KEY=...
+# TWITTER_API_SECRET=...
+# TWITTER_ACCESS_TOKEN=...
+# TWITTER_ACCESS_TOKEN_SECRET=...
 
 # Live web retrieval (TinyFish via Monid by default; Tavily optional fallback)
 MONID_API_KEY=monid_live_...

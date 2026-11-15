@@ -57,8 +57,8 @@ export function WeeklyDigestToggle({
       <h3>{compact ? "Weekly digest" : "Weekly digest email"}</h3>
       <p className="sms-phone-hint">
         {enabled
-          ? "You'll receive a weekly summary of your triggered/findings alerts plus related public updates from other alerts matching your topics."
-          : "Weekly digest emails are turned off. Instant alert notifications are unchanged."}
+          ? "Each week you'll get a summary of alerts that triggered or recorded findings, plus related public updates from other alerts that match your topics. Page-specific alerts are not included in those public updates."
+          : "Weekly digest emails are turned off. Trigger emails, texts, and webhooks still send when an alert fires."}
       </p>
       {error && <p className="form-error">{error}</p>}
       <div className="sms-phone-row">
