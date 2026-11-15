@@ -142,7 +142,12 @@ export function formatClarificationReplyText(params: {
   proposedPhrase: string;
 }): string {
   const handle = normalizeTwitterHandle(params.authorHandle);
-  return `@${handle} Just to make sure I watch the right event — should I alert you when:\n\n"${params.proposedPhrase}"\n\nReply YES to confirm, or reply with the exact phrase you want me to watch.`;
+  const maxPhraseLen = Math.max(80, 175 - handle.length);
+  const clippedPhrase =
+    params.proposedPhrase.length > maxPhraseLen
+      ? `${params.proposedPhrase.slice(0, maxPhraseLen - 1)}…`
+      : params.proposedPhrase;
+  return `@${handle} Watch this event?\n\n"${clippedPhrase}"\n\nReply YES to confirm, or reply with your own phrase.`;
 }
 
 /**
@@ -183,6 +188,7 @@ export function isAutomatedBotReplyTweet(text: string): boolean {
     normalized.includes("Watching this (") ||
     normalized.includes("Set up a live alert for this") ||
     normalized.includes("Just to make sure I watch the right event") ||
+    normalized.includes("Watch this event?") ||
     normalized.includes(
       "Still needs one specific detail to track accurately",
     ) ||

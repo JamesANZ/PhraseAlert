@@ -383,7 +383,7 @@ export async function processSingleMention(
 }
 
 /**
- * @notice Poll recent `@PhraseAlert` mentions on X and process each one.
+ * @notice Poll recent `@PhraseAlert` mentions and replies to awaiting clarification tweets on X.
  */
 export async function pollAndProcessMentions(): Promise<{
   configured: boolean;
@@ -393,7 +393,29 @@ export async function pollAndProcessMentions(): Promise<{
     return { configured: false, processed: [] };
   }
 
-  const mentions = await searchRecentTweets("@PhraseAlert -is:retweet", 20);
+  // Also include `in_reply_to_tweet_id:<botReplyTweetId>` for any awaiting clarifications
+  // so replies from @PhraseAlert itself (where X omits @PhraseAlert from the reply text) are found.
+  const awaitingRows = await db
+    .select({ botReplyTweetId: twitterClarifications.botReplyTweetId })
+    .from(twitterClarifications)
+    .where(eq(twitterClarifications.status, "awaiting_user"))
+    .limit(10);
+
+  const replyClauses = awaitingRows
+    .map((r) => r.botReplyTweetId)
+    .filter((id) => /^\d+$/.test(id))
+    .map((id) => `in_reply_to_tweet_id:${id}`);
+
+  const searchTerms = [
+    "@PhraseAlert",
+    "to:PhraseAlert",
+    ...replyClauses,
+  ].join(" OR ");
+
+  const mentions = await searchRecentTweets(
+    `(${searchTerms}) -is:retweet`,
+    25,
+  );
   const results: MentionProcessResult[] = [];
 
   for (const mention of mentions) {

@@ -57,6 +57,7 @@ describe("lib/twitter/ingest helpers", () => {
       '"Notify me when the Federal Reserve cuts interest rates"',
     );
     expect(clarify).toContain("Reply YES to confirm");
+    expect(clarify.length).toBeLessThanOrEqual(280);
 
     const quota = formatQuotaReachedReplyText({
       authorHandle: "bob",
