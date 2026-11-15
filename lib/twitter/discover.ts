@@ -1,10 +1,11 @@
 /**
- * @title Famous-profile X (Twitter) discovery and 1-click reply queue
+ * @title Famous-profile X (Twitter) discovery, reply queue, and capped autopost
  * @notice Discovers future-wish tweets from curated high-profile accounts (or manual tweet URLs),
  *         assembles full thread context, requires `CLEAR` specificity on the first pass (silently
  *         skipping vague tweets), pre-creates the shared alert `/a/<token>`, and queues a draft reply.
+ *         A scheduled run posts only drafts created on that run, up to a per-run and per-UTC-day cap.
  */
-import { desc, eq } from "drizzle-orm";
+import { and, count, desc, eq, gte } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { twitterCandidates } from "@/lib/db/schema";
 import {
@@ -46,6 +47,51 @@ export const DEFAULT_FAMOUS_HANDLES = [
 
 export type TwitterCandidateRow = typeof twitterCandidates.$inferSelect;
 
+/** @notice Maximum famous-account replies posted by one autopost run. */
+export const FAMOUS_AUTOPOST_PER_RUN = 2;
+
+/** @notice Maximum famous-account replies posted across a UTC day. */
+export const FAMOUS_AUTOPOST_PER_DAY = 8;
+
+export type AutopostCandidate = {
+  tweetId: string;
+  status: string;
+};
+
+/**
+ * @notice Midnight UTC for the day that contains `now`.
+ */
+export function startOfUtcDay(now: Date = new Date()): Date {
+  return new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
+  );
+}
+
+/**
+ * @notice Choose which new pending drafts may be posted given how many replies already went out today.
+ * @dev Synthetic `manual_` ids are never auto-posted. Rows past the per-run or per-day cap are returned separately.
+ */
+export function selectCandidatesToAutopost<T extends AutopostCandidate>(
+  candidates: readonly T[],
+  postedToday: number,
+  caps: { perRun: number; perDay: number } = {
+    perRun: FAMOUS_AUTOPOST_PER_RUN,
+    perDay: FAMOUS_AUTOPOST_PER_DAY,
+  },
+): { toPost: T[]; skippedForCap: T[] } {
+  const eligible = candidates.filter(
+    (candidate) =>
+      candidate.status === "pending" &&
+      !candidate.tweetId.startsWith("manual_"),
+  );
+  const remainingToday = Math.max(0, caps.perDay - postedToday);
+  const allowed = Math.min(caps.perRun, remainingToday);
+  return {
+    toPost: eligible.slice(0, allowed),
+    skippedForCap: eligible.slice(allowed),
+  };
+}
+
 /**
  * @notice List candidates in the 1-click queue, newest first.
  */
@@ -79,6 +125,7 @@ export async function evaluateTweetForDiscoveryQueue(params: {
   manualTweetTextOverride?: string;
 }): Promise<
   | { status: "queued"; candidate: TwitterCandidateRow }
+  | { status: "existing"; candidate: TwitterCandidateRow }
   | { status: "skipped"; reason: string }
 > {
   const targetId = params.tweetId ?? params.tweetNode?.id;
@@ -89,7 +136,7 @@ export async function evaluateTweetForDiscoveryQueue(params: {
       .where(eq(twitterCandidates.tweetId, targetId))
       .limit(1);
     if (existing[0]) {
-      return { status: "queued", candidate: existing[0] };
+      return { status: "existing", candidate: existing[0] };
     }
   }
 
@@ -217,6 +264,7 @@ export async function discoverFamousProfileWishes(
 ): Promise<{
   searched: number;
   queued: TwitterCandidateRow[];
+  existing: TwitterCandidateRow[];
   skipped: Array<{ tweetId: string; handle: string; reason: string }>;
 }> {
   if (!isTwitterReadConfigured()) {
@@ -236,6 +284,7 @@ export async function discoverFamousProfileWishes(
 
   const tweets = await searchRecentTweets(query, 20);
   const queued: TwitterCandidateRow[] = [];
+  const existing: TwitterCandidateRow[] = [];
   const skipped: Array<{ tweetId: string; handle: string; reason: string }> =
     [];
 
@@ -247,6 +296,8 @@ export async function discoverFamousProfileWishes(
       });
       if (res.status === "queued") {
         queued.push(res.candidate);
+      } else if (res.status === "existing") {
+        existing.push(res.candidate);
       } else {
         skipped.push({
           tweetId: tweet.id,
@@ -266,7 +317,76 @@ export async function discoverFamousProfileWishes(
   return {
     searched: tweets.length,
     queued,
+    existing,
     skipped,
+  };
+}
+
+/**
+ * @notice Count famous-account replies already posted since `since`.
+ */
+async function countPostedSince(since: Date): Promise<number> {
+  const [row] = await db
+    .select({ value: count() })
+    .from(twitterCandidates)
+    .where(
+      and(
+        eq(twitterCandidates.status, "posted"),
+        gte(twitterCandidates.postedAt, since),
+      ),
+    );
+  return Number(row?.value ?? 0);
+}
+
+/**
+ * @notice Search famous accounts and post new specific drafts, within the per-run and daily caps.
+ * @dev Older pending drafts stay in the admin queue. Already stored tweets are not replied to again.
+ */
+export async function runFamousDiscoveryAutopost(): Promise<{
+  searched: number;
+  newlyQueued: number;
+  posted: TwitterCandidateRow[];
+  skippedForCap: number;
+  skipped: Array<{ tweetId: string; handle: string; reason: string }>;
+  errors: Array<{ id: string; tweetId: string; error: string }>;
+}> {
+  const crawl = await discoverFamousProfileWishes();
+  const postedToday = await countPostedSince(startOfUtcDay());
+  const selection = selectCandidatesToAutopost(crawl.queued, postedToday);
+  const posted: TwitterCandidateRow[] = [];
+  const errors: Array<{ id: string; tweetId: string; error: string }> = [];
+
+  for (const candidate of selection.toPost) {
+    try {
+      const updated = await actOnTwitterCandidate({
+        id: candidate.id,
+        action: "post",
+      });
+      if (updated) {
+        posted.push(updated);
+      } else {
+        errors.push({
+          id: candidate.id,
+          tweetId: candidate.tweetId,
+          error: "Candidate not found",
+        });
+      }
+    } catch (err) {
+      errors.push({
+        id: candidate.id,
+        tweetId: candidate.tweetId,
+        error: err instanceof Error ? err.message : "Post failed",
+      });
+    }
+  }
+
+  return {
+    searched: crawl.searched,
+    newlyQueued: crawl.queued.length,
+    posted,
+    skippedForCap: selection.skippedForCap.length,
+    skipped: crawl.skipped,
+    errors,
   };
 }
 
