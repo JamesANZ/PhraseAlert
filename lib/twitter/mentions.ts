@@ -4,6 +4,7 @@
  *         clarification replies in `twitterClarifications`, compiles watches, and posts replies.
  */
 import { and, eq } from "drizzle-orm";
+import { runCheckForWatch } from "@/lib/check";
 import { db } from "@/lib/db";
 import { twitterClarifications } from "@/lib/db/schema";
 import {
@@ -110,6 +111,7 @@ export async function processSingleMention(
           sourceTweetId: mention.id,
           sourceTweetUrl: buildTweetUrl(authorHandle, mention.id),
           phrase: activeClarification.proposedPhrase,
+          runInitialCheck: false,
         });
 
         await db
@@ -132,6 +134,17 @@ export async function processSingleMention(
             text: outcome.replyText,
           });
           replyTweetId = posted.id;
+        }
+
+        if (outcome.status === "created" && !outcome.alreadyExisted) {
+          try {
+            await runCheckForWatch(outcome.watch);
+          } catch (err) {
+            console.warn("[twitter-mentions] initial check failed (non-fatal)", {
+              watchId: outcome.watch.id,
+              err,
+            });
+          }
         }
 
         return {
@@ -163,6 +176,7 @@ export async function processSingleMention(
         threadContext: activeClarification.threadContext,
         clarificationTrail: nextTrail,
         latestUserReply: cleanedCustom,
+        runInitialCheck: false,
       });
 
       if (outcome.status === "created" || outcome.status === "quota_reached") {
@@ -183,6 +197,17 @@ export async function processSingleMention(
             text: outcome.replyText,
           });
           replyTweetId = posted.id;
+        }
+
+        if (outcome.status === "created" && !outcome.alreadyExisted) {
+          try {
+            await runCheckForWatch(outcome.watch);
+          } catch (err) {
+            console.warn("[twitter-mentions] initial check failed (non-fatal)", {
+              watchId: outcome.watch.id,
+              err,
+            });
+          }
         }
 
         return {
@@ -279,6 +304,7 @@ export async function processSingleMention(
     sourceTweetId: mention.id,
     sourceTweetUrl: buildTweetUrl(authorHandle, mention.id),
     threadContext,
+    runInitialCheck: false,
   });
 
   if (outcome.status === "skipped_no_intent") {
@@ -333,6 +359,17 @@ export async function processSingleMention(
       text: outcome.replyText,
     });
     replyTweetId = posted.id;
+  }
+
+  if (outcome.status === "created" && !outcome.alreadyExisted) {
+    try {
+      await runCheckForWatch(outcome.watch);
+    } catch (err) {
+      console.warn("[twitter-mentions] initial check failed (non-fatal)", {
+        watchId: outcome.watch.id,
+        err,
+      });
+    }
   }
 
   return {
