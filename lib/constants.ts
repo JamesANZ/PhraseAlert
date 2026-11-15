@@ -69,11 +69,11 @@ export function isUnlimitedWatchLimit(limit: number): boolean {
   return limit >= UNLIMITED_WATCH_LIMIT;
 }
 
-/** @notice Plus subscription price in US cents ($9.99/month). */
-export const PLUS_MONTHLY_PRICE_CENTS = 999;
+/** @notice Plus subscription price in US cents ($3.99/month). */
+export const PLUS_MONTHLY_PRICE_CENTS = 399;
 
-/** @notice Max subscription price in US cents ($29.99/month). */
-export const MAX_MONTHLY_PRICE_CENTS = 2999;
+/** @notice Max subscription price in US cents ($8.99/month). */
+export const MAX_MONTHLY_PRICE_CENTS = 899;
 
 /** @dev Prepaid Helio/Stripe period duration in milliseconds (30 days). */
 export const PREPAID_PERIOD_MS = 30 * 24 * 60 * 60 * 1000;

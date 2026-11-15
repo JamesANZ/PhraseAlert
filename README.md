@@ -63,11 +63,11 @@ Three keyword alerts. One mattered. PhraseAlert sent that one.
 
 Three tiers with Stripe card checkout (recurring monthly subscription or 30-day one-time prepaid), Helio crypto prepaid via API, Twilio SMS on paid plans, Max outbound webhooks, and automatic pause-on-downgrade. Caps and cadences live in `lib/constants.ts`.
 
-| Plan | Active alerts | Quiet baseline | Fastest AI follow-up | Notifications                         | Price        |
-| ---- | ------------- | -------------- | -------------------- | ------------------------------------- | ------------ |
-| Free | 3             | ~daily (23h)   | ~daily (23h)         | Email + weekly digest                 | $0           |
-| Plus | 25            | Every 6h       | Hourly               | Email + SMS + weekly digest           | $9.99/month  |
-| Max  | 100           | Hourly         | Every 15 minutes     | Email + SMS + webhook + weekly digest | $29.99/month |
+| Plan | Active alerts | Quiet baseline | Fastest AI follow-up | Notifications                         | Price       |
+| ---- | ------------- | -------------- | -------------------- | ------------------------------------- | ----------- |
+| Free | 3             | ~daily (23h)   | ~daily (23h)         | Email + weekly digest                 | $0          |
+| Plus | 25            | Every 6h       | Hourly               | Email + SMS + weekly digest           | $3.99/month |
+| Max  | 100           | Hourly         | Every 15 minutes     | Email + SMS + webhook + weekly digest | $8.99/month |
 
 Only alerts with status `watching` count toward the limit. Triggered and paused alerts do not.
 
