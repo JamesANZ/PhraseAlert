@@ -19,10 +19,12 @@ function base64Url(buf: Buffer): string {
 }
 
 export async function GET(request: Request) {
+  const reqUrl = new URL(request.url);
+  const origin = reqUrl.origin;
   const session = await auth();
   if (!session?.user?.id) {
     return NextResponse.redirect(
-      new URL("/login?callbackUrl=/billing", getPublicAppUrl()),
+      new URL("/login?callbackUrl=/billing", origin),
     );
   }
 
@@ -30,11 +32,10 @@ export async function GET(request: Request) {
   const clientSecret = process.env.TWITTER_CLIENT_SECRET;
   if (!clientId || !clientSecret) {
     return NextResponse.redirect(
-      new URL("/billing?twitter_error=unconfigured", getPublicAppUrl()),
+      new URL("/billing?twitter_error=unconfigured", origin),
     );
   }
 
-  const reqUrl = new URL(request.url);
   const returnTo = reqUrl.searchParams.get("returnTo")?.startsWith("/")
     ? reqUrl.searchParams.get("returnTo")!
     : "/billing";
@@ -45,7 +46,7 @@ export async function GET(request: Request) {
     crypto.createHash("sha256").update(codeVerifier).digest(),
   );
 
-  const redirectUri = `${getPublicAppUrl()}/api/twitter/connect/callback`;
+  const redirectUri = `${origin}/api/twitter/connect/callback`;
 
   const cookieStore = await cookies();
   cookieStore.set(
@@ -65,7 +66,7 @@ export async function GET(request: Request) {
     },
   );
 
-  const authorizeUrl = new URL("https://twitter.com/i/oauth2/authorize");
+  const authorizeUrl = new URL("https://x.com/i/oauth2/authorize");
   authorizeUrl.searchParams.set("response_type", "code");
   authorizeUrl.searchParams.set("client_id", clientId);
   authorizeUrl.searchParams.set("redirect_uri", redirectUri);

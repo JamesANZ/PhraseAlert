@@ -11,8 +11,8 @@ import { mergeTwitterIntoUser } from "@/lib/twitter/users";
 import { TWITTER_OAUTH_COOKIE } from "../route";
 
 export async function GET(request: Request) {
-  const appUrl = getPublicAppUrl();
   const reqUrl = new URL(request.url);
+  const appUrl = reqUrl.origin;
   const code = reqUrl.searchParams.get("code");
   const state = reqUrl.searchParams.get("state");
   const error = reqUrl.searchParams.get("error");
