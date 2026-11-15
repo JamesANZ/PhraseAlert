@@ -140,10 +140,13 @@ export async function processSingleMention(
           try {
             await runCheckForWatch(outcome.watch);
           } catch (err) {
-            console.warn("[twitter-mentions] initial check failed (non-fatal)", {
-              watchId: outcome.watch.id,
-              err,
-            });
+            console.warn(
+              "[twitter-mentions] initial check failed (non-fatal)",
+              {
+                watchId: outcome.watch.id,
+                err,
+              },
+            );
           }
         }
 
@@ -203,10 +206,13 @@ export async function processSingleMention(
           try {
             await runCheckForWatch(outcome.watch);
           } catch (err) {
-            console.warn("[twitter-mentions] initial check failed (non-fatal)", {
-              watchId: outcome.watch.id,
-              err,
-            });
+            console.warn(
+              "[twitter-mentions] initial check failed (non-fatal)",
+              {
+                watchId: outcome.watch.id,
+                err,
+              },
+            );
           }
         }
 
@@ -406,16 +412,11 @@ export async function pollAndProcessMentions(): Promise<{
     .filter((id) => /^\d+$/.test(id))
     .map((id) => `in_reply_to_tweet_id:${id}`);
 
-  const searchTerms = [
-    "@PhraseAlert",
-    "to:PhraseAlert",
-    ...replyClauses,
-  ].join(" OR ");
-
-  const mentions = await searchRecentTweets(
-    `(${searchTerms}) -is:retweet`,
-    25,
+  const searchTerms = ["@PhraseAlert", "to:PhraseAlert", ...replyClauses].join(
+    " OR ",
   );
+
+  const mentions = await searchRecentTweets(`(${searchTerms}) -is:retweet`, 25);
   const results: MentionProcessResult[] = [];
 
   for (const mention of mentions) {

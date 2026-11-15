@@ -45,10 +45,7 @@ export function TwitterAdminQueueClient({
         throw new Error(data.error ?? "Could not ingest tweet");
       }
       const next = data.candidate as TwitterCandidateRow;
-      setCandidates((prev) => [
-        next,
-        ...prev.filter((c) => c.id !== next.id),
-      ]);
+      setCandidates((prev) => [next, ...prev.filter((c) => c.id !== next.id)]);
       setTweetUrlOrId("");
       setTweetText("");
       setPhraseOverride("");

@@ -378,7 +378,10 @@ export async function assembleTweetContextViaSyndication(
     let cursorParent = raw.parent;
     let cursorId = targetTweet.inReplyToTweetId;
 
-    while ((cursorParent || cursorId) && ancestorsNewestFirst.length < maxAncestors) {
+    while (
+      (cursorParent || cursorId) &&
+      ancestorsNewestFirst.length < maxAncestors
+    ) {
       if (cursorParent?.id_str && cursorParent.text) {
         const node = syndicationToNode(cursorParent);
         ancestorsNewestFirst.push(node);
