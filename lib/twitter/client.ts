@@ -215,8 +215,13 @@ async function xGet<T>(pathWithQuery: string): Promise<T> {
   });
   if (!res.ok) {
     const body = await res.text().catch(() => "");
+    if (res.status === 402 || body.includes("credits-depleted")) {
+      throw new Error(
+        "X API search returned 402 (Credits Depleted). Add API credits under Billing -> Credits in console.x.com to use bulk search, or paste any Tweet URL directly above (which works for free without API credits).",
+      );
+    }
     throw new Error(
-      `X API GET ${pathWithQuery} failed (${res.status}): ${body}`,
+      `X API request failed (${res.status}): ${body.slice(0, 200)}`,
     );
   }
   return (await res.json()) as T;
@@ -303,15 +308,133 @@ export function formatThreadContextForPrompt(ctx: {
   return lines.join("\n");
 }
 
+interface RawSyndicationTweet {
+  id_str?: string;
+  text?: string;
+  created_at?: string;
+  in_reply_to_status_id_str?: string;
+  user?: {
+    id_str?: string;
+    name?: string;
+    screen_name?: string;
+  };
+  entities?: {
+    urls?: Array<{
+      url?: string;
+      expanded_url?: string;
+    }>;
+  };
+  parent?: RawSyndicationTweet;
+  quoted_tweet?: RawSyndicationTweet;
+}
+
+function syndicationToNode(raw: RawSyndicationTweet): TwitterTweetNode {
+  const id = raw.id_str ?? "";
+  const expandedUrls = (raw.entities?.urls ?? [])
+    .map((u) => ({ url: u.expanded_url || u.url || "" }))
+    .filter(
+      (u) =>
+        Boolean(u.url) &&
+        !u.url.includes("twitter.com/") &&
+        !u.url.includes("x.com/"),
+    );
+
+  return {
+    id,
+    text: raw.text ?? "",
+    authorId: raw.user?.id_str ?? "",
+    authorHandle: raw.user?.screen_name ?? "unknown",
+    authorName: raw.user?.name,
+    conversationId: raw.parent?.id_str ?? id,
+    createdAt: raw.created_at,
+    inReplyToTweetId: raw.in_reply_to_status_id_str ?? raw.parent?.id_str,
+    quotedTweetId: raw.quoted_tweet?.id_str,
+    expandedUrls,
+  };
+}
+
+/**
+ * @notice Free fallback that fetches a tweet, its parent reply chain, and quoted tweet
+ *         from X's public syndication endpoint without consuming X API v2 credits.
+ */
+export async function assembleTweetContextViaSyndication(
+  tweetId: string,
+  maxAncestors = 5,
+): Promise<AssembledTweetContext | null> {
+  try {
+    const res = await fetch(
+      `https://cdn.syndication.twimg.com/tweet-result?id=${encodeURIComponent(tweetId)}&token=x`,
+    );
+    if (!res.ok) return null;
+    const raw = (await res.json()) as RawSyndicationTweet;
+    if (!raw?.id_str || !raw?.text) return null;
+
+    const targetTweet = syndicationToNode(raw);
+    const quotedTweet = raw.quoted_tweet?.text
+      ? syndicationToNode(raw.quoted_tweet)
+      : null;
+
+    const ancestorsNewestFirst: TwitterTweetNode[] = [];
+    let cursorParent = raw.parent;
+    let cursorId = targetTweet.inReplyToTweetId;
+
+    while ((cursorParent || cursorId) && ancestorsNewestFirst.length < maxAncestors) {
+      if (cursorParent?.id_str && cursorParent.text) {
+        const node = syndicationToNode(cursorParent);
+        ancestorsNewestFirst.push(node);
+        cursorId = node.inReplyToTweetId;
+        cursorParent = cursorParent.parent;
+      } else if (cursorId) {
+        const parentRes = await fetch(
+          `https://cdn.syndication.twimg.com/tweet-result?id=${encodeURIComponent(cursorId)}&token=x`,
+        ).catch(() => null);
+        if (!parentRes || !parentRes.ok) break;
+        const parentRaw = (await parentRes.json()) as RawSyndicationTweet;
+        if (!parentRaw?.id_str || !parentRaw.text) break;
+        const node = syndicationToNode(parentRaw);
+        ancestorsNewestFirst.push(node);
+        cursorId = node.inReplyToTweetId;
+        cursorParent = parentRaw.parent;
+      } else {
+        break;
+      }
+    }
+
+    const parentChain = ancestorsNewestFirst.reverse();
+    const rootTweet = parentChain[0] ?? targetTweet;
+
+    return {
+      targetTweet,
+      rootTweet,
+      parentChain,
+      quotedTweet,
+      formattedContext: formatThreadContextForPrompt({
+        targetTweet,
+        rootTweet,
+        parentChain,
+        quotedTweet,
+      }),
+    };
+  } catch {
+    return null;
+  }
+}
+
 /**
  * @notice Walk up the parent reply chain (up to 5 ancestors + root tweet) and include quoted tweets.
+ * @dev Uses X API v2 when available and falls back to X's public syndication endpoint if credits are depleted.
  */
 export async function assembleTweetContext(
   tweetId: string,
   maxAncestors = 5,
 ): Promise<AssembledTweetContext | null> {
-  const initial = await fetchTweetWithReferences(tweetId);
-  if (!initial) return null;
+  if (!isTwitterReadConfigured()) {
+    return assembleTweetContextViaSyndication(tweetId, maxAncestors);
+  }
+  const initial = await fetchTweetWithReferences(tweetId).catch(() => null);
+  if (!initial) {
+    return assembleTweetContextViaSyndication(tweetId, maxAncestors);
+  }
 
   const { tweet: targetTweet, referencedById } = initial;
   const quotedTweet = targetTweet.quotedTweetId

@@ -28,16 +28,17 @@ export default async function TwitterAdminPage() {
   const candidates = await listTwitterCandidates();
 
   return (
-    <main className="page-shell page-shell-app">
+    <main className="page-shell page-shell-app billing-page">
       <div className="app-page app-page-wide">
-        <header className="app-page-head">
+        <div className="page-header">
           <p className="eyebrow">Admin · @PhraseAlert</p>
           <h1>X (Twitter) Discovery &amp; 1-Click Reply Queue</h1>
-          <p className="app-page-lede">
-            Pre-compile shared alerts for famous profiles and post replies with
-            live <code>/a/&lt;token&gt;</code> links.
+          <p>
+            Paste any X post URL to fetch its full thread + quoted post for
+            free, pre-compile a shared alert, and post the{" "}
+            <code>/a/&lt;token&gt;</code> reply in one click.
           </p>
-        </header>
+        </div>
 
         <TwitterAdminQueueClient
           initialCandidates={candidates}

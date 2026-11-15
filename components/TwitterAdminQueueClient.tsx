@@ -45,7 +45,10 @@ export function TwitterAdminQueueClient({
         throw new Error(data.error ?? "Could not ingest tweet");
       }
       const next = data.candidate as TwitterCandidateRow;
-      setCandidates((prev) => [next, ...prev.filter((c) => c.id !== next.id)]);
+      setCandidates((prev) => [
+        next,
+        ...prev.filter((c) => c.id !== next.id),
+      ]);
       setTweetUrlOrId("");
       setTweetText("");
       setPhraseOverride("");
@@ -154,126 +157,141 @@ export function TwitterAdminQueueClient({
   }
 
   return (
-    <div style={{ display: "grid", gap: 24 }}>
+    <div style={{ display: "grid", gap: 24, marginTop: 20 }}>
       {statusMsg && (
         <p className="billing-banner billing-banner-success" role="status">
           {statusMsg}
         </p>
       )}
       {errorMsg && (
-        <div className="error-banner" role="alert">
+        <div
+          className="error-banner"
+          role="alert"
+          style={{ overflowWrap: "anywhere", wordBreak: "break-word" }}
+        >
           {errorMsg}
         </div>
       )}
 
-      <section className="sms-phone-card">
-        <h3 className="sms-phone-title">1. Paste a Tweet URL or Text</h3>
-        <p className="sms-phone-sub">
-          Fetches the full thread context, verifies specificity via Jev, creates
-          a shadow alert for the author, runs the first check, and prepares the
-          reply link.
-        </p>
-        <form
-          onSubmit={handleManualSubmit}
-          style={{ display: "grid", gap: 12, marginTop: 14 }}
-        >
-          <input
-            className="watch-input"
-            placeholder="Tweet URL (e.g. https://x.com/naval/status/189...)"
-            value={tweetUrlOrId}
-            onChange={(e) => setTweetUrlOrId(e.target.value)}
-          />
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "1fr 2fr",
-              gap: 12,
-            }}
+      <section className="subscription-panel" style={{ marginTop: 0 }}>
+        <div className="sms-phone-form">
+          <h3>1. Paste a Tweet URL (Free — No X API Credits Needed)</h3>
+          <p className="sms-phone-hint">
+            Fetches the post, parent reply chain, and quoted post automatically,
+            verifies specificity via Jev, creates the shadow alert, runs the
+            first check, and prepares the reply link.
+          </p>
+          <form
+            onSubmit={handleManualSubmit}
+            style={{ display: "grid", gap: 12 }}
           >
             <input
-              className="watch-input"
-              placeholder="@handle (optional if URL set)"
-              value={handle}
-              onChange={(e) => setHandle(e.target.value)}
+              className="sms-phone-input"
+              placeholder="Tweet URL (e.g. https://x.com/elonmusk/status/2121493331528056887)"
+              value={tweetUrlOrId}
+              onChange={(e) => setTweetUrlOrId(e.target.value)}
             />
             <input
-              className="watch-input"
-              placeholder="Tweet text (optional if X Bearer Token is configured)"
-              value={tweetText}
-              onChange={(e) => setTweetText(e.target.value)}
+              className="sms-phone-input"
+              placeholder="Optional explicit watch phrase override (e.g. Notify me when SpaceX launches Starship Flight 16)"
+              value={phraseOverride}
+              onChange={(e) => setPhraseOverride(e.target.value)}
             />
-          </div>
-          <input
-            className="watch-input"
-            placeholder="Optional explicit watch phrase override"
-            value={phraseOverride}
-            onChange={(e) => setPhraseOverride(e.target.value)}
-          />
-          <div>
-            <button
-              className="btn btn-primary btn-small"
-              type="submit"
-              disabled={loading}
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "1fr 2fr",
+                gap: 12,
+              }}
             >
-              {loading ? "Processing…" : "Create Shadow Alert & Queue Reply"}
-            </button>
-          </div>
-        </form>
+              <input
+                className="sms-phone-input"
+                placeholder="@handle override (optional)"
+                value={handle}
+                onChange={(e) => setHandle(e.target.value)}
+              />
+              <input
+                className="sms-phone-input"
+                placeholder="Tweet text override (optional — auto-fetched from URL)"
+                value={tweetText}
+                onChange={(e) => setTweetText(e.target.value)}
+              />
+            </div>
+            <div>
+              <button
+                className="btn btn-primary btn-small"
+                type="submit"
+                disabled={loading}
+              >
+                {loading ? "Processing…" : "Create Shadow Alert & Queue Reply"}
+              </button>
+            </div>
+          </form>
+        </div>
       </section>
 
-      <section className="sms-phone-card">
-        <h3 className="sms-phone-title">
-          2. Crawl Famous Profiles &amp; @PhraseAlert Mentions
-        </h3>
-        <p className="sms-phone-sub">
-          Scans curated accounts for future-event wishes (&ldquo;wonder
-          when&rdquo;, &ldquo;waiting for&rdquo;, &ldquo;wake me up
-          when&rdquo;). Only tweets that pass Jev as CLEAR on the first pass are
-          queued.
-        </p>
-        <div style={{ display: "grid", gap: 12, marginTop: 12 }}>
-          <input
-            className="watch-input"
-            value={handlesInput}
-            onChange={(e) => setHandlesInput(e.target.value)}
-            placeholder="Comma-separated @handles"
-          />
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-            <button
-              className="btn btn-primary btn-small"
-              type="button"
-              disabled={loading}
-              onClick={() => void handleCrawlFamous()}
-            >
-              Crawl Famous Profiles Now
-            </button>
-            <button
-              className="btn btn-ghost btn-small"
-              type="button"
-              disabled={loading}
-              onClick={() => void handlePollMentions()}
-            >
-              Poll @PhraseAlert Mentions Now
-            </button>
+      <section className="subscription-panel" style={{ marginTop: 0 }}>
+        <div className="sms-phone-form">
+          <h3>
+            2. Bulk Crawl Famous Profiles &amp; @PhraseAlert Mentions (Requires
+            X API Credits)
+          </h3>
+          <p className="sms-phone-hint">
+            Scans curated accounts via X Search API for future-event wishes
+            (&ldquo;wonder when&rdquo;, &ldquo;waiting for&rdquo;, &ldquo;wake
+            me up when&rdquo;). Only tweets that pass Jev as CLEAR on the first
+            pass are queued.
+          </p>
+          <div style={{ display: "grid", gap: 12 }}>
+            <input
+              className="sms-phone-input"
+              value={handlesInput}
+              onChange={(e) => setHandlesInput(e.target.value)}
+              placeholder="Comma-separated @handles"
+            />
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+              <button
+                className="btn btn-primary btn-small"
+                type="button"
+                disabled={loading}
+                onClick={() => void handleCrawlFamous()}
+              >
+                Crawl Famous Profiles Now
+              </button>
+              <button
+                className="btn btn-ghost btn-small"
+                type="button"
+                disabled={loading}
+                onClick={() => void handlePollMentions()}
+              >
+                Poll @PhraseAlert Mentions Now
+              </button>
+            </div>
           </div>
         </div>
       </section>
 
       <section style={{ display: "grid", gap: 14 }}>
-        <h2>Queued Replies ({candidates.length})</h2>
+        <h2 style={{ fontSize: "1.25rem" }}>
+          Queued Replies ({candidates.length})
+        </h2>
         {candidates.length === 0 ? (
           <div className="findings-empty">
             <p className="findings-empty-title">No queued tweets yet</p>
             <p>
-              Paste a tweet above or run the famous-profile crawler to populate
-              the 1-click outreach queue.
+              Paste any tweet URL in box #1 above to create a live shared alert
+              and queue a 1-click reply.
             </p>
           </div>
         ) : (
           candidates.map((c) => {
             const draft = draftEdits[c.id] ?? c.draftReply;
             return (
-              <div key={c.id} className="sms-phone-card">
+              <div
+                key={c.id}
+                className="subscription-panel"
+                style={{ marginTop: 0 }}
+              >
                 <div
                   style={{
                     display: "flex",
@@ -283,11 +301,11 @@ export function TwitterAdminQueueClient({
                     flexWrap: "wrap",
                   }}
                 >
-                  <div>
-                    <strong>@{c.authorHandle}</strong>{" "}
-                    <span className="mono" style={{ color: "var(--muted)" }}>
-                      · {c.status.toUpperCase()}
+                  <div className="subscription-plan-badge-row">
+                    <span className="subscription-plan-pill">
+                      {c.status.toUpperCase()}
                     </span>
+                    <strong>@{c.authorHandle}</strong>
                   </div>
                   <div style={{ display: "flex", gap: 10 }}>
                     {c.shareToken && (
@@ -305,21 +323,21 @@ export function TwitterAdminQueueClient({
                       target="_blank"
                       rel="noopener noreferrer"
                     >
-                      Open Tweet on X ↗
+                      Open Post on X ↗
                     </a>
                   </div>
                 </div>
 
-                <p style={{ marginTop: 10, color: "var(--muted)" }}>
+                <p style={{ color: "var(--muted)", fontSize: "0.95rem" }}>
                   &ldquo;{c.tweetText}&rdquo;
                 </p>
-                <p style={{ marginTop: 6 }}>
+                <p style={{ fontSize: "0.95rem" }}>
                   <strong>Compiled Watch:</strong> {c.extractedPhrase}
                 </p>
 
                 <textarea
                   className="clarify-custom"
-                  style={{ marginTop: 10, minHeight: 88 }}
+                  style={{ minHeight: 92 }}
                   value={draft}
                   onChange={(e) =>
                     setDraftEdits((prev) => ({
@@ -333,7 +351,6 @@ export function TwitterAdminQueueClient({
                   style={{
                     display: "flex",
                     gap: 10,
-                    marginTop: 12,
                     flexWrap: "wrap",
                   }}
                 >

@@ -16,7 +16,11 @@ import {
   searchRecentTweets,
   type TwitterTweetNode,
 } from "@/lib/twitter/client";
-import { ingestTweetAsWatch } from "@/lib/twitter/ingest";
+import {
+  createClearedWatchForTwitterUser,
+  ingestTweetAsWatch,
+} from "@/lib/twitter/ingest";
+import { assessVagueness } from "@/lib/compiler";
 import { normalizeTwitterHandle } from "@/lib/twitter/users";
 
 /**
@@ -92,7 +96,7 @@ export async function evaluateTweetForDiscoveryQueue(params: {
   let node = params.tweetNode ?? null;
   let threadContext = "";
 
-  if (targetId && isTwitterReadConfigured()) {
+  if (targetId && !node) {
     const assembled = await assembleTweetContext(targetId);
     if (assembled) {
       node = assembled.targetTweet;
@@ -101,18 +105,21 @@ export async function evaluateTweetForDiscoveryQueue(params: {
   }
 
   if (!node) {
-    if (!params.manualHandleOverride || !params.manualTweetTextOverride) {
+    const fallbackText =
+      params.manualTweetTextOverride?.trim() ||
+      params.manualPhraseOverride?.trim();
+    if (!params.manualHandleOverride || !fallbackText) {
       return {
         status: "skipped",
         reason:
-          "Could not fetch tweet from X API. Provide tweet text and @handle or configure TWITTER_BEARER_TOKEN.",
+          "Could not fetch tweet automatically. Provide a valid Tweet URL or enter @handle and a watch phrase.",
       };
     }
     const syntheticId = targetId || `manual_${Date.now()}`;
     const cleanHandle = normalizeTwitterHandle(params.manualHandleOverride);
     node = {
       id: syntheticId,
-      text: params.manualTweetTextOverride.trim(),
+      text: fallbackText,
       authorId: `handle_${cleanHandle}`,
       authorHandle: cleanHandle,
       conversationId: syntheticId,
@@ -123,20 +130,41 @@ export async function evaluateTweetForDiscoveryQueue(params: {
     threadContext = `CURRENT TWEET by @${node.authorHandle}: "${node.text}"`;
   }
 
-  const authorHandle = normalizeTwitterHandle(node.authorHandle);
+  const authorHandle = normalizeTwitterHandle(
+    params.manualHandleOverride || node.authorHandle,
+  );
   const tweetUrl = buildTweetUrl(authorHandle, node.id);
 
-  const outcome = await ingestTweetAsWatch({
-    twitterId: node.authorId || `handle_${authorHandle}`,
-    twitterHandle: authorHandle,
-    twitterName: node.authorName,
-    sourceTweetId: node.id,
-    sourceTweetUrl: tweetUrl,
-    threadContext: params.manualPhraseOverride
-      ? `${threadContext}\n\nUSER'S SPECIFIC PHRASE: "${params.manualPhraseOverride}"`
-      : threadContext,
-    isFamousDiscovery: true,
-  });
+  let outcome;
+  if (params.manualPhraseOverride?.trim()) {
+    const explicitPhrase = params.manualPhraseOverride.trim();
+    const vagueness = await assessVagueness(explicitPhrase);
+    if (vagueness.classification !== "CLEAR") {
+      return {
+        status: "skipped",
+        reason: `Explicit phrase did not pass specificity check: ${vagueness.reasoning ?? "Make it more specific."}`,
+      };
+    }
+    outcome = await createClearedWatchForTwitterUser({
+      twitterId: node.authorId || `handle_${authorHandle}`,
+      twitterHandle: authorHandle,
+      twitterName: node.authorName,
+      sourceTweetId: node.id,
+      sourceTweetUrl: tweetUrl,
+      phrase: explicitPhrase,
+      isFamousDiscovery: true,
+    });
+  } else {
+    outcome = await ingestTweetAsWatch({
+      twitterId: node.authorId || `handle_${authorHandle}`,
+      twitterHandle: authorHandle,
+      twitterName: node.authorName,
+      sourceTweetId: node.id,
+      sourceTweetUrl: tweetUrl,
+      threadContext,
+      isFamousDiscovery: true,
+    });
+  }
 
   // Famous profile passive discovery must pass specificity as CLEAR on the first pass!
   if (outcome.status === "skipped_no_intent") {
