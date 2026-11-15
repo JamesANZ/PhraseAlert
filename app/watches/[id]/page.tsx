@@ -156,8 +156,8 @@ export default async function WatchDetailPage({
             <p>
               {watch.status === "watching"
                 ? pageTarget
-                  ? `We're watching ${pageTarget.site_domain} and this linked page for changes matching your phrase. New findings show up here and on My alerts. As soon as it happens, we'll email or text you.`
-                  : "We're watching the web for this phrase. New findings show up here and on My alerts. As soon as it happens, we'll email or text you."
+                  ? `We're watching ${pageTarget.site_domain} and new pages on that site for changes matching your phrase. New findings show up here and on My alerts. When it happens, we'll email you. Plus and Max can also text you, and Max can send a webhook.`
+                  : "We're watching the web for this phrase. New findings show up here and on My alerts. When it happens, we'll email you. Plus and Max can also text you, and Max can send a webhook."
                 : watch.status === "paused"
                   ? "This alert is paused. Resume it from My alerts to keep checking."
                   : "This alert is marked triggered, but no check evidence was stored."}

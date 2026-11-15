@@ -40,7 +40,7 @@ const ibmPlexMono = localFont({
 export const metadata: Metadata = {
   title: "PhraseAlert | Get alerted for anything",
   description:
-    "Write or dictate what you're waiting for in plain English, or paste a link to watch a page or get alert ideas. We check official sources and the web and notify you by email, SMS, or webhook when it happens.",
+    "Write or dictate what you're waiting for, paste a link, mention @PhraseAlert on X, or pick a daily trend. We check official sources and the web on your plan's schedule and email you when it happens. SMS is on Plus and Max. Signed webhooks are on Max.",
 };
 
 export default function RootLayout({

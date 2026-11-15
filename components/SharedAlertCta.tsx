@@ -32,8 +32,8 @@ export function SharedAlertCta({
         <p className="share-cta-title">This is your alert</p>
         <p>
           Anyone with this link can see the findings and whether it has
-          triggered. They will not get email or SMS unless they copy it to their
-          own account.
+          triggered. They are not notified unless they copy it to their own
+          account.
         </p>
         {manageHref ? (
           <div className="share-cta-actions">
@@ -53,7 +53,7 @@ export function SharedAlertCta({
         <p>
           {status === "triggered"
             ? "It's on My alerts with the same findings. This event already came true, so there is no further notification."
-            : "You will get email or SMS if it triggers. PhraseAlert runs one search for everyone watching this phrase, and a watching copy counts toward your active alert limit."}
+            : "You'll get an email if it triggers, and a text on Plus or Max when a phone number is saved. Everyone watching this phrase shares one check, run on the fastest plan in the group. A watching copy counts toward your active alert limit."}
         </p>
         {manageHref ? (
           <div className="share-cta-actions">
@@ -79,10 +79,12 @@ export function SharedAlertCta({
       </p>
       <p>
         {sourceTwitterHandle
-          ? `Sign in with X (or connect @${sourceTwitterHandle} on Billing) to claim and sync this alert, get email/SMS notifications, or unlock up to 100 alerts. Anyone else can also copy this alert onto their own account.`
+          ? triggered
+            ? `This alert was created from a post by @${sourceTwitterHandle}. You can read the findings here. Claiming or copying it keeps it on your account and does not send a new notification for this past event.`
+            : `Sign in with X, or connect @${sourceTwitterHandle} on Billing, to claim this alert. You'll get an email when it triggers, and a text on Plus or Max after you save a phone number. Anyone else can copy it too. A watching copy counts toward your active alert limit. Everyone watching this phrase shares one check, on the fastest plan in the group.`
           : triggered
             ? "You can read the findings here. Add the alert to your account to keep it on My alerts. You will not get a new notification for this past event."
-            : "Copy this alert to your account to get email and SMS. PhraseAlert runs one search for everyone watching this phrase; a watching copy counts toward your active alert limit."}
+            : "Copy this alert to your account to get an email when it triggers, and a text on Plus or Max when a phone number is saved. Everyone watching this phrase shares one check, run on the fastest plan in the group. A watching copy counts toward your active alert limit."}
       </p>
       <div className="share-cta-actions">
         {signedIn ? (

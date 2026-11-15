@@ -62,8 +62,11 @@ export default async function LoginPage({
         <div className="page-header">
           <h1>Sign in to your account</h1>
           <p>
-            Save what you&apos;re waiting for. We&apos;ll check for you and
-            alert you the moment it happens.
+            Save what you&apos;re waiting for. We&apos;ll check official sources
+            and the web, then email you when it happens.
+            {twitterEnabled
+              ? " Sign in with X to sync alerts created from your posts."
+              : ""}
           </p>
         </div>
 
@@ -96,7 +99,7 @@ export default async function LoginPage({
           <span aria-hidden="true">·</span>
           <span>No credit card</span>
           <span aria-hidden="true">·</span>
-          <span>Cancel anytime</span>
+          <span>Email included</span>
         </div>
 
         <p className="login-back">
@@ -130,7 +133,7 @@ function GoogleIcon() {
       />
       <path
         fill="#34A853"
-        d="M9 18c2.43 0 4.467-.806 5.956-2.18l-2.908-2.259c-.806.54-1.837.86-3.048.86-2.344 0 4.328-1.584-5.036-3.711H.957v2.332A8.997 8.997 0 0 0 9 18z"
+        d="M9 18c2.43 0 4.467-.806 5.956-2.18l-2.908-2.259c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332A8.997 8.997 0 0 0 9 18z"
       />
       <path
         fill="#FBBC05"
