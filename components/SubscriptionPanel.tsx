@@ -6,6 +6,7 @@
  */
 import Link from "next/link";
 import { useState } from "react";
+import { RedditConnectCard } from "@/components/RedditConnectCard";
 import { SmsPhoneForm } from "@/components/SmsPhoneForm";
 import type { BillingMode, Plan } from "@/lib/billing/entitlements";
 import { isUnlimitedWatchLimit } from "@/lib/constants";
@@ -20,6 +21,7 @@ interface SubscriptionPanelProps {
   periodLabel: string | null;
   weeklyDigestEnabled?: boolean;
   twitterHandle?: string | null;
+  redditUsername?: string | null;
 }
 
 function planTitle(plan: Plan): string {
@@ -46,6 +48,7 @@ export function SubscriptionPanel({
   periodLabel,
   weeklyDigestEnabled = true,
   twitterHandle = null,
+  redditUsername = null,
 }: SubscriptionPanelProps) {
   const smsAllowed = effectivePlan === "plus" || effectivePlan === "max";
   const smsNeeded = smsAllowed && !phoneE164;
@@ -80,6 +83,7 @@ export function SubscriptionPanel({
             {email ? ` · ${email}` : ""}
             {smsAllowed && phoneE164 ? ` · SMS ${phoneE164}` : ""}
             {twitterHandle ? ` · X @${twitterHandle}` : ""}
+            {redditUsername ? ` · Reddit u/${redditUsername}` : ""}
             {` · Weekly digest ${weeklyDigestEnabled ? "on" : "off"}`}
             {periodLabel
               ? ` · ${billingMode === "prepaid" ? "Expires" : "Renews"} ${periodLabel}`
@@ -138,6 +142,11 @@ export function SubscriptionPanel({
           alerts.
         </p>
       ) : null}
+      <RedditConnectCard
+        redditUsername={redditUsername}
+        returnTo="/watches"
+        compact
+      />
       {effectivePlan === "max" && (
         <p className="subscription-panel-sms-hint">
           Max includes signed outbound webhooks.{" "}

@@ -55,6 +55,12 @@ export const authUsers = pgTable("user", {
   twitterHandle: text("twitter_handle"),
   /** @dev Timestamp when the user explicitly linked or signed in with X on the web. */
   twitterLinkedAt: timestamp("twitter_linked_at", { mode: "date" }),
+  /** @dev Reddit account id (`/api/v1/me` id). Unique merge key for shadow users. */
+  redditId: text("reddit_id").unique(),
+  /** @dev Normalized Reddit username without a leading `u/`. */
+  redditUsername: text("reddit_username"),
+  /** @dev Timestamp when the user explicitly linked or signed in with Reddit on the web. */
+  redditLinkedAt: timestamp("reddit_linked_at", { mode: "date" }),
 });
 
 /** @dev Stripe or Helio subscription/prepaid records linked to user. */
@@ -183,6 +189,12 @@ export const watches = pgTable(
     sourceTweetUrl: text("source_tweet_url"),
     /** @dev Normalized X handle that authored or requested this alert. */
     sourceTwitterHandle: text("source_twitter_handle"),
+    /** @dev Originating Reddit fullname (`t1_…` or `t3_…`) when created from a summon. */
+    sourceRedditCommentId: text("source_reddit_comment_id"),
+    /** @dev Permalink of the originating Reddit comment or post. */
+    sourceRedditUrl: text("source_reddit_url"),
+    /** @dev Normalized Reddit username that requested this alert. */
+    sourceRedditUsername: text("source_reddit_username"),
   },
   (table) => ({
     shareTokenUnique: uniqueIndex("watches_share_token_unique").on(
@@ -191,6 +203,9 @@ export const watches = pgTable(
     sourceTweetIdUnique: uniqueIndex("watches_source_tweet_id_unique").on(
       table.sourceTweetId,
     ),
+    sourceRedditCommentIdUnique: uniqueIndex(
+      "watches_source_reddit_comment_id_unique",
+    ).on(table.sourceRedditCommentId),
     searchGroupIdx: index("watches_search_group_id_idx").on(
       table.searchGroupId,
     ),
@@ -404,3 +419,92 @@ export const trendBoards = pgTable("trend_boards", {
   fetchedAt: timestamp("fetched_at", { mode: "date" }).notNull(),
   expiresAt: timestamp("expires_at", { mode: "date" }).notNull(),
 });
+
+/**
+ * @title reddit_candidates
+ * @notice Discovered Reddit comments with pre-created shared alerts for the 1-click reply queue.
+ */
+export const redditCandidates = pgTable(
+  "reddit_candidates",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    thingId: text("thing_id").notNull().unique(),
+    permalink: text("permalink").notNull(),
+    authorRedditId: text("author_reddit_id").notNull(),
+    authorUsername: text("author_username").notNull(),
+    body: text("body").notNull(),
+    threadContext: text("thread_context"),
+    extractedPhrase: text("extracted_phrase").notNull(),
+    watchId: text("watch_id").references(() => watches.id, {
+      onDelete: "set null",
+    }),
+    shareToken: text("share_token"),
+    draftReply: text("draft_reply").notNull(),
+    status: text("status", { enum: ["pending", "posted", "dismissed"] })
+      .notNull()
+      .default("pending"),
+    replyId: text("reply_id"),
+    createdAt: timestamp("created_at", { mode: "date" })
+      .notNull()
+      .$defaultFn(() => new Date()),
+    postedAt: timestamp("posted_at", { mode: "date" }),
+  },
+  (table) => ({
+    statusCreatedIdx: index("reddit_candidates_status_created_idx").on(
+      table.status,
+      table.createdAt,
+    ),
+  }),
+);
+
+/**
+ * @title reddit_clarifications
+ * @notice Multi-turn clarification threads for vague u/PhraseAlertBot summons.
+ * @dev `delivery` is `comment` or `pm` so a private-message "yes" can be matched.
+ */
+export const redditClarifications = pgTable(
+  "reddit_clarifications",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    conversationId: text("conversation_id").notNull(),
+    triggerCommentId: text("trigger_comment_id").notNull(),
+    botReplyId: text("bot_reply_id").notNull().unique(),
+    userRedditId: text("user_reddit_id").notNull(),
+    userRedditUsername: text("user_reddit_username").notNull(),
+    rootThingId: text("root_thing_id").notNull(),
+    permalink: text("permalink").notNull(),
+    threadContext: text("thread_context").notNull(),
+    proposedPhrase: text("proposed_phrase").notNull(),
+    trail: jsonb("trail").$type<string[]>().notNull(),
+    turnCount: integer("turn_count").notNull().default(1),
+    delivery: text("delivery", { enum: ["comment", "pm"] })
+      .notNull()
+      .default("comment"),
+    status: text("status", {
+      enum: ["awaiting_user", "resolved", "expired"],
+    })
+      .notNull()
+      .default("awaiting_user"),
+    resolvedWatchId: text("resolved_watch_id").references(() => watches.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { mode: "date" })
+      .notNull()
+      .$defaultFn(() => new Date()),
+    updatedAt: timestamp("updated_at", { mode: "date" })
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (table) => ({
+    botReplyIdx: uniqueIndex("reddit_clarifications_bot_reply_unique").on(
+      table.botReplyId,
+    ),
+    conversationUserIdx: index(
+      "reddit_clarifications_conversation_user_idx",
+    ).on(table.conversationId, table.userRedditId),
+  }),
+);

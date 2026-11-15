@@ -16,6 +16,8 @@ export function SharedAlertCta({
   manageHref,
   sourceTwitterHandle,
   sourceTweetUrl,
+  sourceRedditUsername,
+  sourceRedditUrl,
 }: {
   signedIn: boolean;
   isOwner: boolean;
@@ -25,6 +27,8 @@ export function SharedAlertCta({
   manageHref?: string;
   sourceTwitterHandle?: string | null;
   sourceTweetUrl?: string | null;
+  sourceRedditUsername?: string | null;
+  sourceRedditUrl?: string | null;
 }) {
   if (isOwner) {
     return (
@@ -71,25 +75,37 @@ export function SharedAlertCta({
   return (
     <aside className="share-cta">
       <p className="share-cta-title">
-        {sourceTwitterHandle
-          ? `Created for @${sourceTwitterHandle} on X`
-          : triggered
-            ? "This phrase already came true"
-            : "Viewing does not notify you"}
+        {sourceRedditUsername
+          ? `Created for u/${sourceRedditUsername} on Reddit`
+          : sourceTwitterHandle
+            ? `Created for @${sourceTwitterHandle} on X`
+            : triggered
+              ? "This phrase already came true"
+              : "Viewing does not notify you"}
       </p>
       <p>
-        {sourceTwitterHandle
-          ? triggered
-            ? `This alert was created from a post by @${sourceTwitterHandle}. You can read the findings here. Claiming or copying it keeps it on your account and does not send a new notification for this past event.`
-            : `Sign in with X, or connect @${sourceTwitterHandle} on Billing, to claim this alert. You'll get an email when it triggers, and a text on Plus or Max after you save a phone number. Anyone else can copy it too. A watching copy counts toward your active alert limit. Everyone watching this phrase shares one check, on the fastest plan in the group.`
-          : triggered
-            ? "You can read the findings here. Add the alert to your account to keep it on My alerts. You will not get a new notification for this past event."
-            : "Copy this alert to your account to get an email when it triggers, and a text on Plus or Max when a phone number is saved. Everyone watching this phrase shares one check, run on the fastest plan in the group. A watching copy counts toward your active alert limit."}
+        {sourceRedditUsername
+          ? `Sign in and connect Reddit to claim this alert as u/${sourceRedditUsername}, get email or SMS, or upgrade. Anyone else can also click through and copy it to get notified.`
+          : sourceTwitterHandle
+            ? triggered
+              ? `This alert was created from a post by @${sourceTwitterHandle}. You can read the findings here. Claiming or copying it keeps it on your account and does not send a new notification for this past event.`
+              : `Sign in with X, or connect @${sourceTwitterHandle} on Billing, to claim this alert. You'll get an email when it triggers, and a text on Plus or Max after you save a phone number. Anyone else can copy it too. A watching copy counts toward your active alert limit. Everyone watching this phrase shares one check, on the fastest plan in the group.`
+            : triggered
+              ? "You can read the findings here. Add the alert to your account to keep it on My alerts. You will not get a new notification for this past event."
+              : "Copy this alert to your account to get an email when it triggers, and a text on Plus or Max when a phone number is saved. Everyone watching this phrase shares one check, run on the fastest plan in the group. A watching copy counts toward your active alert limit."}
       </p>
       <div className="share-cta-actions">
         {signedIn ? (
           <>
             <CopySharedAlertButton token={shareToken} status={status} />
+            {sourceRedditUsername && (
+              <Link
+                className="btn btn-ghost btn-small"
+                href={`/api/reddit/connect?returnTo=${encodeURIComponent(`/a/${shareToken}`)}`}
+              >
+                Claim as u/{sourceRedditUsername}
+              </Link>
+            )}
             {sourceTwitterHandle && (
               <Link
                 className="btn btn-ghost btn-small"
@@ -104,14 +120,25 @@ export function SharedAlertCta({
             className="btn btn-primary btn-small"
             href={loginToShareHref(shareToken)}
           >
-            {sourceTwitterHandle
-              ? `Sign in to claim or get notified`
-              : triggered
-                ? "Sign in to add this alert"
-                : "Sign in to get notified"}
+            {sourceRedditUsername
+              ? `Sign in to claim as u/${sourceRedditUsername}`
+              : sourceTwitterHandle
+                ? `Sign in to claim or get notified`
+                : triggered
+                  ? "Sign in to add this alert"
+                  : "Sign in to get notified"}
           </Link>
         )}
-        {sourceTweetUrl ? (
+        {sourceRedditUrl ? (
+          <a
+            className="btn btn-ghost btn-small"
+            href={sourceRedditUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            View on Reddit
+          </a>
+        ) : sourceTweetUrl ? (
           <a
             className="btn btn-ghost btn-small"
             href={sourceTweetUrl}

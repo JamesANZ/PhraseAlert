@@ -59,6 +59,7 @@ import {
   recordRevisits,
 } from "@/lib/monitoring-plan";
 import { sendWatchTriggeredEmail } from "@/lib/notifications/email";
+import { sendWatchTriggeredRedditReply } from "@/lib/notifications/reddit";
 import { sendWatchTriggeredSms } from "@/lib/notifications/sms";
 import { sendWatchTriggeredTweetReply } from "@/lib/notifications/twitter";
 import { sendWatchTriggeredWebhook } from "@/lib/notifications/webhook";
@@ -801,7 +802,7 @@ async function persistMemberOutcome(
   if (decision.should_notify && watch.status === "watching" && findings) {
     const user = await getUser(watch.userId);
     const deliveries: Array<{
-      channel: "email" | "SMS" | "webhook" | "twitter";
+      channel: "email" | "SMS" | "webhook" | "twitter" | "reddit";
       pending: Promise<void>;
     }> = [];
     if (user?.email && !isUnclaimedTwitterEmail(user.email)) {
@@ -809,7 +810,7 @@ async function persistMemberOutcome(
         channel: "email",
         pending: sendWatchTriggeredEmail(user.email, findings),
       });
-    } else if (!watch.sourceTweetId) {
+    } else if (!watch.sourceTweetId && !watch.sourceRedditCommentId) {
       console.warn("[notify] no claimable email for user; skip watch email", {
         watchId: watch.id,
         userId: watch.userId,
@@ -823,6 +824,19 @@ async function persistMemberOutcome(
           sourceTweetId: watch.sourceTweetId,
           twitterHandle:
             watch.sourceTwitterHandle ?? user?.twitterHandle ?? null,
+          shareToken: watch.shareToken,
+          findings,
+        }),
+      });
+    }
+
+    if (watch.sourceRedditCommentId) {
+      deliveries.push({
+        channel: "reddit",
+        pending: sendWatchTriggeredRedditReply({
+          sourceRedditCommentId: watch.sourceRedditCommentId,
+          redditUsername:
+            watch.sourceRedditUsername ?? user?.redditUsername ?? null,
           shareToken: watch.shareToken,
           findings,
         }),

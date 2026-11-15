@@ -31,6 +31,9 @@ export interface WatchRow {
   sourceTweetId?: string | null;
   sourceTweetUrl?: string | null;
   sourceTwitterHandle?: string | null;
+  sourceRedditCommentId?: string | null;
+  sourceRedditUrl?: string | null;
+  sourceRedditUsername?: string | null;
 }
 
 /** @dev Maps Drizzle row to WatchRow. */
@@ -51,6 +54,9 @@ function mapWatch(row: typeof watches.$inferSelect): WatchRow {
     sourceTweetId: row.sourceTweetId ?? null,
     sourceTweetUrl: row.sourceTweetUrl ?? null,
     sourceTwitterHandle: row.sourceTwitterHandle ?? null,
+    sourceRedditCommentId: row.sourceRedditCommentId ?? null,
+    sourceRedditUrl: row.sourceRedditUrl ?? null,
+    sourceRedditUsername: row.sourceRedditUsername ?? null,
   };
 }
 
@@ -137,6 +143,23 @@ export async function getWatchBySourceTweetId(
 }
 
 /**
+ * @notice Fetch one watch by its originating Reddit comment or post fullname.
+ */
+export async function getWatchBySourceRedditCommentId(
+  sourceRedditCommentId: string,
+): Promise<WatchRow | null> {
+  const trimmed = sourceRedditCommentId.trim();
+  if (!trimmed) return null;
+  const rows = await db
+    .select()
+    .from(watches)
+    .where(eq(watches.sourceRedditCommentId, trimmed))
+    .limit(1);
+  const row = rows[0];
+  return row ? mapWatch(row) : null;
+}
+
+/**
  * @notice Fetch one watch by its unlisted share token.
  * @dev Not scoped to owner. Returns null for missing or malformed tokens.
  */
@@ -217,6 +240,9 @@ export interface CreateWatchSourceOptions {
   sourceTweetId?: string | null;
   sourceTweetUrl?: string | null;
   sourceTwitterHandle?: string | null;
+  sourceRedditCommentId?: string | null;
+  sourceRedditUrl?: string | null;
+  sourceRedditUsername?: string | null;
 }
 
 export async function createWatch(
@@ -258,6 +284,9 @@ export async function createWatch(
       sourceTweetId: sourceOptions?.sourceTweetId ?? null,
       sourceTweetUrl: sourceOptions?.sourceTweetUrl ?? null,
       sourceTwitterHandle: sourceOptions?.sourceTwitterHandle ?? null,
+      sourceRedditCommentId: sourceOptions?.sourceRedditCommentId ?? null,
+      sourceRedditUrl: sourceOptions?.sourceRedditUrl ?? null,
+      sourceRedditUsername: sourceOptions?.sourceRedditUsername ?? null,
     })
     .returning();
 
@@ -390,6 +419,7 @@ export async function copySharedWatch(
       shareToken: generateShareToken(),
       searchGroupId: groupId,
       starred: false,
+      // Copies do not inherit the original X or Reddit source columns.
     });
   } catch (err) {
     const raced = await getUserWatchInSearchGroup(userId, groupId);

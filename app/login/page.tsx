@@ -2,7 +2,10 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { BellIcon } from "@/components/BellIcons";
 import { auth, signIn } from "@/lib/auth";
-import { isTwitterAuthConfigured } from "@/lib/auth.config";
+import {
+  isRedditAuthConfigured,
+  isTwitterAuthConfigured,
+} from "@/lib/auth.config";
 
 async function googleSignInAction(formData: FormData) {
   "use server";
@@ -28,6 +31,18 @@ async function twitterSignInAction(formData: FormData) {
   await signIn("twitter", { redirectTo });
 }
 
+async function redditSignInAction(formData: FormData) {
+  "use server";
+
+  const callbackUrl = formData.get("callbackUrl");
+  const redirectTo =
+    typeof callbackUrl === "string" && callbackUrl.startsWith("/")
+      ? callbackUrl
+      : "/watches";
+
+  await signIn("reddit", { redirectTo });
+}
+
 const errorMessages: Record<string, string> = {
   OAuthSignin: "Could not start sign-in. Try again.",
   OAuthCallback: "Sign-in failed. Try again.",
@@ -51,6 +66,7 @@ export default async function LoginPage({
   const callbackUrl = params.callbackUrl ?? "/watches";
   const errorMessage = params.error ? errorMessages[params.error] : undefined;
   const twitterEnabled = isTwitterAuthConfigured();
+  const redditEnabled = isRedditAuthConfigured();
 
   return (
     <main className="page-shell page-shell-app login-shell">
@@ -90,6 +106,19 @@ export default async function LoginPage({
             <button className="btn btn-google" type="submit">
               <XIcon />
               Continue with X (sync tweet alerts)
+            </button>
+          </form>
+        )}
+
+        {redditEnabled && (
+          <form
+            action={redditSignInAction}
+            className="login-form"
+            style={{ marginTop: 10 }}
+          >
+            <input type="hidden" name="callbackUrl" value={callbackUrl} />
+            <button className="btn btn-google" type="submit">
+              Continue with Reddit
             </button>
           </form>
         )}

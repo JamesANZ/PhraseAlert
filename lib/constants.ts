@@ -23,6 +23,7 @@ export const UNLIMITED_WATCH_LIMIT = 1_000_000;
 export const MASTER_ACCOUNT_EMAILS = [
   "j.l.sangalli@gmail.com",
   "x_2120293770780647424@unclaimed.phrasealert.internal",
+  "reddit_phrasealertbot@unclaimed.phrasealert.internal",
 ] as const;
 
 /** @notice Official X handles that keep Max features and an unlimited alert cap. */
@@ -30,6 +31,9 @@ export const MASTER_TWITTER_HANDLES = ["phrasealert"] as const;
 
 /** @notice Official X numeric user IDs that keep Max features and an unlimited alert cap. */
 export const MASTER_TWITTER_IDS = ["2120293770780647424"] as const;
+
+/** @notice Official Reddit usernames that keep Max features and an unlimited alert cap. */
+export const MASTER_REDDIT_USERNAMES = ["phrasealertbot"] as const;
 
 /** @notice True when the email is a comped master account. */
 export function isMasterAccount(email: string | null | undefined): boolean {
@@ -62,6 +66,25 @@ export function isMasterTwitterAccount(
     if (MASTER_TWITTER_HANDLES.some((h) => h === cleanHandle)) return true;
   }
   return false;
+}
+
+/** @notice True when the Reddit username belongs to the official u/PhraseAlertBot account. */
+export function isMasterRedditAccount(
+  account:
+    | {
+        redditUsername?: string | null;
+        redditId?: string | null;
+      }
+    | null
+    | undefined,
+): boolean {
+  if (!account?.redditUsername) return false;
+  const clean = account.redditUsername
+    .trim()
+    .replace(/^\/?u\//i, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]/g, "");
+  return MASTER_REDDIT_USERNAMES.some((name) => name === clean);
 }
 
 /** @notice True when a watch cap should be shown as unlimited. */

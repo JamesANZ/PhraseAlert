@@ -24,6 +24,8 @@ export interface PublicWatchView {
   pageTargetSite?: string;
   sourceTwitterHandle?: string | null;
   sourceTweetUrl?: string | null;
+  sourceRedditUsername?: string | null;
+  sourceRedditUrl?: string | null;
 }
 
 /**
@@ -106,6 +108,12 @@ export function toPublicWatch(watch: WatchRow): PublicWatchView {
       ? { sourceTwitterHandle: watch.sourceTwitterHandle }
       : {}),
     ...(watch.sourceTweetUrl ? { sourceTweetUrl: watch.sourceTweetUrl } : {}),
+    ...(watch.sourceRedditUsername
+      ? { sourceRedditUsername: watch.sourceRedditUsername }
+      : {}),
+    ...(watch.sourceRedditUrl
+      ? { sourceRedditUrl: watch.sourceRedditUrl }
+      : {}),
   };
 }
 

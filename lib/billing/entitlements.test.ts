@@ -33,6 +33,9 @@ function user(overrides: Partial<DbUser> = {}): DbUser {
     twitterId: null,
     twitterHandle: null,
     twitterLinkedAt: null,
+    redditId: null,
+    redditUsername: null,
+    redditLinkedAt: null,
     ...overrides,
   };
 }
@@ -166,6 +169,29 @@ describe("master account", () => {
     });
     expect(getEffectivePlan(regularXUser, NOW)).toBe("free");
     expect(getWatchLimitForUser(regularXUser, NOW)).toBe(3);
+  });
+
+  it("gives u/PhraseAlertBot an unlimited alert cap and Max plan", () => {
+    const bot = user({
+      email: "reader@example.com",
+      redditId: "abc123",
+      redditUsername: "PhraseAlertBot",
+      plan: "free",
+      billingMode: "none",
+      planPeriodEnd: null,
+    });
+    expect(getEffectivePlan(bot, NOW)).toBe("max");
+    expect(getWatchLimitForUser(bot, NOW)).toBe(UNLIMITED_WATCH_LIMIT);
+
+    const shadow = user({
+      email: "reddit_phrasealertbot@unclaimed.phrasealert.internal",
+      redditUsername: "phrasealertbot",
+      plan: "free",
+      billingMode: "none",
+      planPeriodEnd: null,
+    });
+    expect(getEffectivePlan(shadow, NOW)).toBe("max");
+    expect(getWatchLimitForUser(shadow, NOW)).toBe(UNLIMITED_WATCH_LIMIT);
   });
 });
 

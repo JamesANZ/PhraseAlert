@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { BillingActions } from "@/components/BillingActions";
 import { SmsPhoneForm } from "@/components/SmsPhoneForm";
+import { RedditConnectCard } from "@/components/RedditConnectCard";
 import { TwitterConnectCard } from "@/components/TwitterConnectCard";
 import { WebhookUrlForm } from "@/components/WebhookUrlForm";
 import { WeeklyDigestToggle } from "@/components/WeeklyDigestToggle";
@@ -37,6 +38,8 @@ export default async function BillingPage({
     twitter?: string;
     synced?: string;
     twitter_error?: string;
+    reddit?: string;
+    reddit_error?: string;
   }>;
 }) {
   const session = await auth();
@@ -116,6 +119,24 @@ export default async function BillingPage({
                 : "Could not link your X account. Please try again."}
           </p>
         )}
+        {params.reddit === "linked" && (
+          <p className="billing-banner billing-banner-success" role="status">
+            Reddit account connected
+            {status.redditUsername ? ` (u/${status.redditUsername})` : ""}.
+            {params.synced && Number(params.synced) > 0
+              ? ` Synced ${params.synced} alert${Number(params.synced) === 1 ? "" : "s"} from Reddit into your account.`
+              : " Alerts created for you on Reddit will sync here."}
+          </p>
+        )}
+        {params.reddit_error && (
+          <p className="billing-banner" role="status">
+            {params.reddit_error === "already_linked"
+              ? "That Reddit account is already linked to another PhraseAlert account."
+              : params.reddit_error === "unconfigured"
+                ? "Reddit OAuth is not configured on this server yet."
+                : "Could not link your Reddit account. Please try again."}
+          </p>
+        )}
 
         <section className="billing-status">
           <div>
@@ -169,11 +190,26 @@ export default async function BillingPage({
               {status.twitterHandle ? `@${status.twitterHandle}` : "Not linked"}
             </p>
           </div>
+          <div>
+            <p className="billing-label">Reddit</p>
+            <p className="billing-value">
+              {status.redditUsername
+                ? `u/${status.redditUsername}`
+                : "Not linked"}
+            </p>
+          </div>
         </section>
 
         <div className="billing-sms-block">
           <TwitterConnectCard
             twitterHandle={status.twitterHandle}
+            returnTo="/billing"
+          />
+        </div>
+
+        <div className="billing-sms-block">
+          <RedditConnectCard
+            redditUsername={status.redditUsername}
             returnTo="/billing"
           />
         </div>

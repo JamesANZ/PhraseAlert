@@ -32,7 +32,9 @@ export default async function SharedAlertOpenGraphImage({
       if (watch) {
         const view = toPublicWatch(watch);
         phrase = view.rawInput;
-        if (view.sourceTwitterHandle) {
+        if (view.sourceRedditUsername) {
+          handleBadge = `Created for u/${view.sourceRedditUsername} on Reddit`;
+        } else if (view.sourceTwitterHandle) {
           handleBadge = `For @${view.sourceTwitterHandle}`;
         }
         const findings = await getWatchFindings(watch).catch(() => null);

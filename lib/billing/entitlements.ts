@@ -7,6 +7,7 @@ import { eq, inArray } from "drizzle-orm";
 import {
   FREE_TIER_MAX_WATCHES,
   isMasterAccount,
+  isMasterRedditAccount,
   isMasterTwitterAccount,
   MAX_TIER_MAX_WATCHES,
   PLUS_TIER_MAX_WATCHES,
@@ -33,6 +34,8 @@ export interface BillingStatus {
   weeklyDigestEnabled: boolean;
   twitterHandle: string | null;
   twitterLinkedAt: Date | null;
+  redditUsername: string | null;
+  redditLinkedAt: Date | null;
 }
 
 const PAID_PLANS: PaidPlan[] = ["plus", "max"];
@@ -54,7 +57,13 @@ function isPaidPlanActive(user: DbUser, now = Date.now()): boolean {
 
 /** @notice Effective plan after expiry checks (max > plus > free). */
 export function getEffectivePlan(user: DbUser, now = Date.now()): Plan {
-  if (isMasterAccount(user.email) || isMasterTwitterAccount(user)) return "max";
+  if (
+    isMasterAccount(user.email) ||
+    isMasterTwitterAccount(user) ||
+    isMasterRedditAccount(user)
+  ) {
+    return "max";
+  }
   if (!isPaidPlanActive(user, now)) return "free";
   if (user.plan === "max") return "max";
   if (user.plan === "plus") return "plus";
@@ -100,7 +109,11 @@ export async function getUser(userId: string): Promise<DbUser | null> {
 }
 
 export function getWatchLimitForUser(user: DbUser, now = Date.now()): number {
-  if (isMasterAccount(user.email) || isMasterTwitterAccount(user)) {
+  if (
+    isMasterAccount(user.email) ||
+    isMasterTwitterAccount(user) ||
+    isMasterRedditAccount(user)
+  ) {
     return UNLIMITED_WATCH_LIMIT;
   }
   return watchLimitForPlan(getEffectivePlan(user, now));
@@ -144,6 +157,8 @@ export function billingStatusFromUser(
     weeklyDigestEnabled: user.weeklyDigestEnabled ?? true,
     twitterHandle: user.twitterHandle ?? null,
     twitterLinkedAt: user.twitterLinkedAt ?? null,
+    redditUsername: user.redditUsername ?? null,
+    redditLinkedAt: user.redditLinkedAt ?? null,
   };
 }
 

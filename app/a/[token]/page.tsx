@@ -180,6 +180,8 @@ export default async function SharedAlertPage({
           shareToken={watch.shareToken ?? token}
           sourceTwitterHandle={view.sourceTwitterHandle ?? null}
           sourceTweetUrl={view.sourceTweetUrl ?? null}
+          sourceRedditUsername={view.sourceRedditUsername ?? null}
+          sourceRedditUrl={view.sourceRedditUrl ?? null}
           manageHref={
             isOwner
               ? `/watches/${watch.id}`
