@@ -66,6 +66,15 @@ export function MobileNav({
               <a href="/#pricing" onClick={closeMenu}>
                 Pricing
               </a>
+              <Link
+                href="/trends"
+                className={
+                  pathname.startsWith("/trends") ? "is-active" : undefined
+                }
+                onClick={closeMenu}
+              >
+                Trends
+              </Link>
               {signedIn && (
                 <>
                   <Link

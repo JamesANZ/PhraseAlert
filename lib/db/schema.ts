@@ -393,3 +393,14 @@ export const twitterClarifications = pgTable(
     ).on(table.conversationId, table.userTwitterId),
   }),
 );
+
+/**
+ * @title trend_boards
+ * @notice One worldwide daily board of suggested alerts from Google Trends.
+ */
+export const trendBoards = pgTable("trend_boards", {
+  cacheKey: text("cache_key").primaryKey(),
+  payload: jsonb("payload").$type<unknown>().notNull(),
+  fetchedAt: timestamp("fetched_at", { mode: "date" }).notNull(),
+  expiresAt: timestamp("expires_at", { mode: "date" }).notNull(),
+});

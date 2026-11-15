@@ -12,6 +12,13 @@ export function NavLinks({ signedIn }: { signedIn: boolean }) {
       <a href="/#features">Features</a>
       <a href="/#how">How it works</a>
       <a href="/#pricing">Pricing</a>
+      <Link
+        href="/trends"
+        className={pathname.startsWith("/trends") ? "is-active" : undefined}
+        aria-current={pathname.startsWith("/trends") ? "page" : undefined}
+      >
+        Trends
+      </Link>
       {signedIn && (
         <Link
           href="/watches"

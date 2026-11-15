@@ -1,4 +1,9 @@
 {
+  "functions": {
+    "app/api/trends/refresh/route.ts": {
+      "maxDuration": 300
+    }
+  },
   "crons": [
     {
       "path": "/api/checks/run",
@@ -15,6 +20,10 @@
     {
       "path": "/api/twitter/mentions",
       "schedule": "* * * * *"
+    },
+    {
+      "path": "/api/trends/refresh",
+      "schedule": "0 6 * * *"
     }
   ]
 }
