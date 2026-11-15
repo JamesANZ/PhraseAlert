@@ -14,7 +14,7 @@
     },
     {
       "path": "/api/twitter/mentions",
-      "schedule": "*/15 * * * *"
+      "schedule": "* * * * *"
     }
   ]
 }
