@@ -4,7 +4,9 @@
  * @dev One board for every visitor. Country fetches and model calls are injected in tests.
  */
 import { z } from "zod";
+import { checkSpecificity } from "@/lib/compiler";
 import { completeJson } from "@/lib/inference";
+import type { VaguenessResult } from "@/types";
 
 /** @notice How many active trends to keep in each category for one country. */
 export const TRENDS_PER_CATEGORY = 2;
@@ -172,6 +174,10 @@ export interface TrendRefreshDeps {
     model?: string,
     maxTokens?: number,
   ) => Promise<{ parsed: unknown }>;
+  checkSpecificity?: (rawInput: string) => Promise<{
+    classification: VaguenessResult["classification"];
+    gaps: string[];
+  }>;
 }
 
 /** @notice Outcome of a daily refresh. */
@@ -355,13 +361,16 @@ export function visibleTrendGroups(
 
 /**
  * @notice Ask the model for one future-event sentence per picked trend.
- * @dev A failed batch drops only that batch. Invalid sentences are dropped.
+ * @dev A failed batch drops only that batch. Invalid or vague sentences are dropped.
  */
 export async function suggestTrendAlerts(
   trends: PickedTrend[],
-  deps: Pick<TrendRefreshDeps, "completeJson"> & { deadlineAt?: number } = {},
+  deps: Pick<TrendRefreshDeps, "completeJson" | "checkSpecificity"> & {
+    deadlineAt?: number;
+  } = {},
 ): Promise<TrendAlert[]> {
   const complete = deps.completeJson ?? completeJson;
+  const verifySpecificity = deps.checkSpecificity ?? checkSpecificity;
   const indexed = trends.map((trend, index) => ({ trend, id: String(index) }));
   const alerts: TrendAlert[] = [];
 
@@ -376,11 +385,12 @@ export async function suggestTrendAlerts(
       );
       const body = SuggestionBatchSchema.parse(parsed);
       const byId = new Map(batch.map((entry) => [entry.id, entry.trend]));
+      const drafted: TrendAlert[] = [];
       for (const row of body.alerts) {
         const trend = byId.get(row.id);
         const suggestion = cleanSuggestion(row.suggestion);
         if (!trend || !suggestion) continue;
-        alerts.push({
+        drafted.push({
           query: trend.query,
           suggestion,
           category: trend.category,
@@ -389,6 +399,8 @@ export async function suggestTrendAlerts(
           volume: trend.volume,
         });
       }
+      const kept = await keepSpecificTrendAlerts(drafted, verifySpecificity);
+      alerts.push(...kept);
     } catch (err) {
       console.warn("[trends] suggestion batch failed", err);
     }
@@ -545,6 +557,27 @@ function batchPrompt(batch: Array<{ trend: PickedTrend; id: string }>): string {
     })
     .join("\n");
   return `Write a suggested alert for each trending search:\n${lines}`;
+}
+
+async function keepSpecificTrendAlerts(
+  drafted: TrendAlert[],
+  verifySpecificity: (rawInput: string) => Promise<{
+    classification: VaguenessResult["classification"];
+    gaps: string[];
+  }>,
+): Promise<TrendAlert[]> {
+  const checks = await Promise.all(
+    drafted.map(async (alert) => {
+      try {
+        const result = await verifySpecificity(alert.suggestion);
+        return result.classification === "CLEAR" ? alert : null;
+      } catch (err) {
+        console.warn("[trends] specificity check failed", err);
+        return null;
+      }
+    }),
+  );
+  return checks.filter((alert): alert is TrendAlert => alert !== null);
 }
 
 function cleanSuggestion(value: string): string | null {

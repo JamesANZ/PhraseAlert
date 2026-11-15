@@ -234,9 +234,12 @@ describe("trend board slices", () => {
 
 describe("refreshTrendBoard", () => {
   const completeJson = vi.fn();
+  const checkSpecificity = vi.fn();
 
   beforeEach(() => {
     completeJson.mockReset();
+    checkSpecificity.mockReset();
+    checkSpecificity.mockResolvedValue({ classification: "CLEAR", gaps: [] });
     vi.spyOn(console, "warn").mockImplementation(() => {});
   });
 
@@ -260,6 +263,7 @@ describe("refreshTrendBoard", () => {
         throw new Error("down");
       },
       completeJson,
+      checkSpecificity,
     });
 
     expect(result.status).toBe("unchanged");
@@ -286,6 +290,7 @@ describe("refreshTrendBoard", () => {
       now: new Date("2026-11-15T06:00:00.000Z"),
       fetchHtml,
       completeJson,
+      checkSpecificity,
     });
 
     expect(result.status).toBe("skipped");
@@ -321,6 +326,7 @@ describe("refreshTrendBoard", () => {
         return html;
       },
       completeJson,
+      checkSpecificity,
     });
 
     expect(result.status).toBe("stored");
@@ -352,11 +358,57 @@ describe("suggestTrendAlerts", () => {
         breakdown: [],
       },
     ];
+    const checkSpecificity = vi.fn();
     const alerts = await suggestTrendAlerts(trends, {
       completeJson: async () => ({
         parsed: { alerts: [{ id: "0", suggestion: "too short" }] },
       }),
+      checkSpecificity,
     });
     expect(alerts).toEqual([]);
+    expect(checkSpecificity).not.toHaveBeenCalled();
+  });
+
+  it("drops a sentence that fails the specificity check", async () => {
+    const trends: PickedTrend[] = [
+      {
+        query: "senate vote",
+        category: "Politics",
+        countryCode: "US",
+        countryName: "United States",
+        volume: 10,
+        breakdown: [],
+      },
+      {
+        query: "cash rate",
+        category: "Finance",
+        countryCode: "AU",
+        countryName: "Australia",
+        volume: 20,
+        breakdown: [],
+      },
+    ];
+    const alerts = await suggestTrendAlerts(trends, {
+      completeJson: async () => ({
+        parsed: {
+          alerts: [
+            {
+              id: "0",
+              suggestion: "Notify me when the senate vote happens soon",
+            },
+            {
+              id: "1",
+              suggestion:
+                "Notify me when the Reserve Bank of Australia cuts the cash rate below 3%",
+            },
+          ],
+        },
+      }),
+      checkSpecificity: async (phrase) => ({
+        classification: phrase.includes("cash rate") ? "CLEAR" : "VAGUE",
+        gaps: phrase.includes("cash rate") ? [] : ["missing outcome"],
+      }),
+    });
+    expect(alerts.map((alert) => alert.query)).toEqual(["cash rate"]);
   });
 });

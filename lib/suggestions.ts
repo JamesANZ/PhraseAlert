@@ -3,10 +3,12 @@
  * @notice Builds 3–4 specific watch phrases for My alerts.
  * @dev Personalized path searches once for the user's topics, then asks the
  *      compiler model for adjacent future events. An empty account shares one
- *      live-news search. Phrases are not compiled or saved.
+ *      live-news search. Only sentences that pass the Jev specificity check
+ *      are returned. Phrases are not compiled or saved.
  */
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { checkSpecificity } from "@/lib/compiler";
 import { DESKTOP_HERO_EXAMPLES } from "@/lib/hero-examples";
 import { completeJson } from "@/lib/inference";
 import { searchWeb } from "@/lib/retrieval/provider";
@@ -14,6 +16,7 @@ import type {
   TavilySearchOptions,
   TavilySearchResponse,
 } from "@/lib/retrieval/tavily";
+import type { VaguenessResult } from "@/types";
 
 /** @notice How many phrases to show. */
 export const SUGGESTION_LIMIT = 4;
@@ -80,6 +83,10 @@ export interface SuggestionDeps {
     systemPrompt: string,
     userPrompt: string,
   ) => Promise<{ parsed: unknown }>;
+  checkSpecificity?: (rawInput: string) => Promise<{
+    classification: VaguenessResult["classification"];
+    gaps: string[];
+  }>;
   cache?: SuggestionCache;
 }
 
@@ -236,7 +243,10 @@ async function suggestFromWatches(
       deps,
       personalizedPrompt(watches, headlines),
     );
-    const phrases = dropDuplicateSuggestions(parsed, existingRawInputs);
+    const phrases = await keepSpecificSuggestions(
+      dropDuplicateSuggestions(parsed, existingRawInputs),
+      deps,
+    );
     return { phrases, cacheable: phrases.length > 0 };
   } catch (err) {
     console.warn("[suggestions] personalized generation failed", err);
@@ -252,9 +262,12 @@ async function suggestFromLiveNews(
     if (headlines.length === 0) {
       return { phrases: fallbackHeroSuggestions(), cacheable: false };
     }
-    const phrases = dropDuplicateSuggestions(
-      await completeSuggestion(deps, liveNewsPrompt(headlines)),
-      [],
+    const phrases = await keepSpecificSuggestions(
+      dropDuplicateSuggestions(
+        await completeSuggestion(deps, liveNewsPrompt(headlines)),
+        [],
+      ),
+      deps,
     );
     if (phrases.length === 0) {
       return { phrases: fallbackHeroSuggestions(), cacheable: false };
@@ -342,6 +355,25 @@ function formatHeadlines(headlines: Headline[]): string {
     )
     .join("\n");
   return `Recent headlines:\n${lines}`;
+}
+
+async function keepSpecificSuggestions(
+  phrases: string[],
+  deps: SuggestionDeps,
+): Promise<string[]> {
+  const verifySpecificity = deps.checkSpecificity ?? checkSpecificity;
+  const checks = await Promise.all(
+    phrases.map(async (phrase) => {
+      try {
+        const result = await verifySpecificity(phrase);
+        return result.classification === "CLEAR" ? phrase : null;
+      } catch (err) {
+        console.warn("[suggestions] specificity check failed", err);
+        return null;
+      }
+    }),
+  );
+  return checks.filter((phrase): phrase is string => phrase !== null);
 }
 
 function cleanSuggestion(value: string): string | null {

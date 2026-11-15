@@ -51,15 +51,18 @@ function headlines() {
 describe("suggestAlerts", () => {
   const searchWeb = vi.fn();
   const completeJson = vi.fn();
+  const checkSpecificity = vi.fn();
 
   beforeEach(() => {
     searchWeb.mockReset();
     completeJson.mockReset();
+    checkSpecificity.mockReset();
+    checkSpecificity.mockResolvedValue({ classification: "CLEAR", gaps: [] });
     vi.spyOn(console, "warn").mockImplementation(() => {});
   });
 
   function deps(cache?: SuggestionCache): SuggestionDeps {
-    return { searchWeb, completeJson, cache };
+    return { searchWeb, completeJson, checkSpecificity, cache };
   }
 
   it("asks for ideas next to the user's existing alerts", async () => {
@@ -133,6 +136,39 @@ describe("suggestAlerts", () => {
 
     expect(phrases).toEqual([
       "Notify me when the Reserve Bank of Australia cuts the cash rate below 3%",
+    ]);
+  });
+
+  it("drops a personal suggestion that fails the specificity check", async () => {
+    searchWeb.mockResolvedValue(headlines());
+    completeJson.mockResolvedValue({
+      parsed: {
+        suggestions: [
+          "Notify me when the economy improves",
+          "Tell me if the Reserve Bank of Australia cuts the cash rate below 3%",
+        ],
+      },
+    });
+    checkSpecificity.mockImplementation(async (phrase: string) => ({
+      classification: phrase.includes("cash rate") ? "CLEAR" : "VAGUE",
+      gaps: phrase.includes("cash rate") ? [] : ["missing threshold"],
+    }));
+
+    const phrases = await suggestAlerts(
+      {
+        userId: "user-a",
+        watches: [
+          source({
+            id: "w1",
+            rawInput: "Tell me if Australian partner visa fees increase",
+          }),
+        ],
+      },
+      deps(),
+    );
+
+    expect(phrases).toEqual([
+      "Tell me if the Reserve Bank of Australia cuts the cash rate below 3%",
     ]);
   });
 
