@@ -22,6 +22,8 @@ export interface PublicWatchView {
   lastActivityAt: string | null;
   allowedSources?: string[];
   pageTargetSite?: string;
+  sourceTwitterHandle?: string | null;
+  sourceTweetUrl?: string | null;
 }
 
 /**
@@ -100,6 +102,10 @@ export function toPublicWatch(watch: WatchRow): PublicWatchView {
     ...(watch.spec.page_target?.site_domain
       ? { pageTargetSite: watch.spec.page_target.site_domain }
       : {}),
+    ...(watch.sourceTwitterHandle
+      ? { sourceTwitterHandle: watch.sourceTwitterHandle }
+      : {}),
+    ...(watch.sourceTweetUrl ? { sourceTweetUrl: watch.sourceTweetUrl } : {}),
   };
 }
 

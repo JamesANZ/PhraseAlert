@@ -30,6 +30,9 @@ function user(overrides: Partial<DbUser> = {}): DbUser {
     webhookSecret: null,
     weeklyDigestEnabled: true,
     weeklyDigestLastSentAt: null,
+    twitterId: null,
+    twitterHandle: null,
+    twitterLinkedAt: null,
     ...overrides,
   };
 }
@@ -139,6 +142,30 @@ describe("master account", () => {
     );
     expect(planAllowsSms(getEffectivePlan(master, NOW))).toBe(true);
     expect(planAllowsWebhook(getEffectivePlan(master, NOW))).toBe(true);
+  });
+
+  it("gives @PhraseAlert on X an unlimited alert cap and Max plan while keeping other X users at 3 free alerts", () => {
+    const phraseAlertX = user({
+      email: "x_2120293770780647424@unclaimed.phrasealert.internal",
+      twitterId: "2120293770780647424",
+      twitterHandle: "phrasealert",
+      plan: "free",
+      billingMode: "none",
+      planPeriodEnd: null,
+    });
+    expect(getEffectivePlan(phraseAlertX, NOW)).toBe("max");
+    expect(getWatchLimitForUser(phraseAlertX, NOW)).toBe(UNLIMITED_WATCH_LIMIT);
+
+    const regularXUser = user({
+      email: "x_999999@unclaimed.phrasealert.internal",
+      twitterId: "999999",
+      twitterHandle: "someuser",
+      plan: "free",
+      billingMode: "none",
+      planPeriodEnd: null,
+    });
+    expect(getEffectivePlan(regularXUser, NOW)).toBe("free");
+    expect(getWatchLimitForUser(regularXUser, NOW)).toBe(3);
   });
 });
 

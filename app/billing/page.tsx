@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { BillingActions } from "@/components/BillingActions";
 import { SmsPhoneForm } from "@/components/SmsPhoneForm";
+import { TwitterConnectCard } from "@/components/TwitterConnectCard";
 import { WebhookUrlForm } from "@/components/WebhookUrlForm";
 import { WeeklyDigestToggle } from "@/components/WeeklyDigestToggle";
 import { auth } from "@/lib/auth";
@@ -30,7 +31,13 @@ function planTitle(plan: string): string {
 export default async function BillingPage({
   searchParams,
 }: {
-  searchParams: Promise<{ success?: string; canceled?: string }>;
+  searchParams: Promise<{
+    success?: string;
+    canceled?: string;
+    twitter?: string;
+    synced?: string;
+    twitter_error?: string;
+  }>;
 }) {
   const session = await auth();
   if (!session?.user?.id) {
@@ -91,6 +98,24 @@ export default async function BillingPage({
             Checkout canceled. No charge was made.
           </p>
         )}
+        {params.twitter === "linked" && (
+          <p className="billing-banner billing-banner-success" role="status">
+            X account connected
+            {status.twitterHandle ? ` (@${status.twitterHandle})` : ""}.
+            {params.synced && Number(params.synced) > 0
+              ? ` Synced ${params.synced} alert${Number(params.synced) === 1 ? "" : "s"} from X into your account.`
+              : " Any alerts created for you on X will automatically sync here."}
+          </p>
+        )}
+        {params.twitter_error && (
+          <p className="billing-banner" role="status">
+            {params.twitter_error === "already_linked"
+              ? "That X account is already linked to another PhraseAlert account."
+              : params.twitter_error === "unconfigured"
+                ? "X OAuth is not configured on this server yet."
+                : "Could not link your X account. Please try again."}
+          </p>
+        )}
 
         <section className="billing-status">
           <div>
@@ -138,7 +163,20 @@ export default async function BillingPage({
               {status.weeklyDigestEnabled ? "Enabled" : "Paused"}
             </p>
           </div>
+          <div>
+            <p className="billing-label">X (Twitter)</p>
+            <p className="billing-value">
+              {status.twitterHandle ? `@${status.twitterHandle}` : "Not linked"}
+            </p>
+          </div>
         </section>
+
+        <div className="billing-sms-block">
+          <TwitterConnectCard
+            twitterHandle={status.twitterHandle}
+            returnTo="/billing"
+          />
+        </div>
 
         <div className="billing-sms-block">
           <WeeklyDigestToggle initialEnabled={status.weeklyDigestEnabled} />

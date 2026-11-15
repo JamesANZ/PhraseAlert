@@ -7,6 +7,7 @@ import { eq, inArray } from "drizzle-orm";
 import {
   FREE_TIER_MAX_WATCHES,
   isMasterAccount,
+  isMasterTwitterAccount,
   MAX_TIER_MAX_WATCHES,
   PLUS_TIER_MAX_WATCHES,
   UNLIMITED_WATCH_LIMIT,
@@ -30,6 +31,8 @@ export interface BillingStatus {
   phoneE164: string | null;
   webhookUrl: string | null;
   weeklyDigestEnabled: boolean;
+  twitterHandle: string | null;
+  twitterLinkedAt: Date | null;
 }
 
 const PAID_PLANS: PaidPlan[] = ["plus", "max"];
@@ -51,7 +54,7 @@ function isPaidPlanActive(user: DbUser, now = Date.now()): boolean {
 
 /** @notice Effective plan after expiry checks (max > plus > free). */
 export function getEffectivePlan(user: DbUser, now = Date.now()): Plan {
-  if (isMasterAccount(user.email)) return "max";
+  if (isMasterAccount(user.email) || isMasterTwitterAccount(user)) return "max";
   if (!isPaidPlanActive(user, now)) return "free";
   if (user.plan === "max") return "max";
   if (user.plan === "plus") return "plus";
@@ -97,7 +100,9 @@ export async function getUser(userId: string): Promise<DbUser | null> {
 }
 
 export function getWatchLimitForUser(user: DbUser, now = Date.now()): number {
-  if (isMasterAccount(user.email)) return UNLIMITED_WATCH_LIMIT;
+  if (isMasterAccount(user.email) || isMasterTwitterAccount(user)) {
+    return UNLIMITED_WATCH_LIMIT;
+  }
   return watchLimitForPlan(getEffectivePlan(user, now));
 }
 
@@ -137,6 +142,8 @@ export function billingStatusFromUser(
     phoneE164: user.phoneE164 ?? null,
     webhookUrl: user.webhookUrl ?? null,
     weeklyDigestEnabled: user.weeklyDigestEnabled ?? true,
+    twitterHandle: user.twitterHandle ?? null,
+    twitterLinkedAt: user.twitterLinkedAt ?? null,
   };
 }
 

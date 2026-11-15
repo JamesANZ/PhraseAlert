@@ -9,6 +9,7 @@ import { authUsers, checks, evidence, watches } from "@/lib/db/schema";
 import { cleanDisplayText, type FindingsSource } from "@/lib/findings";
 import { sendWeeklyDigestEmail } from "@/lib/notifications/email";
 import { pickSearchGroupLeader, searchGroupIdOf } from "@/lib/search-group";
+import { isUnclaimedTwitterEmail } from "@/lib/twitter/format";
 import type { WatchRow } from "@/lib/watches";
 import {
   buildCollectiveCandidate,
@@ -209,7 +210,7 @@ export async function runWeeklyDigests(
     }
 
     const user = users[idx]!;
-    if (!user.email) continue;
+    if (!user.email || isUnclaimedTwitterEmail(user.email)) continue;
 
     if (!isUserDueForWeeklyDigest(user, nowMs)) {
       skippedNotDue += 1;

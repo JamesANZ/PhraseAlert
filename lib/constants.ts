@@ -20,7 +20,16 @@ export const MAX_TIER_MAX_WATCHES = 100;
 export const UNLIMITED_WATCH_LIMIT = 1_000_000;
 
 /** @notice Owner accounts that keep Max features and an unlimited alert cap. */
-export const MASTER_ACCOUNT_EMAILS = ["j.l.sangalli@gmail.com"] as const;
+export const MASTER_ACCOUNT_EMAILS = [
+  "j.l.sangalli@gmail.com",
+  "x_2120293770780647424@unclaimed.phrasealert.internal",
+] as const;
+
+/** @notice Official X handles that keep Max features and an unlimited alert cap. */
+export const MASTER_TWITTER_HANDLES = ["phrasealert"] as const;
+
+/** @notice Official X numeric user IDs that keep Max features and an unlimited alert cap. */
+export const MASTER_TWITTER_IDS = ["2120293770780647424"] as const;
 
 /** @notice True when the email is a comped master account. */
 export function isMasterAccount(email: string | null | undefined): boolean {
@@ -28,6 +37,31 @@ export function isMasterAccount(email: string | null | undefined): boolean {
   return MASTER_ACCOUNT_EMAILS.some(
     (master) => master.toLowerCase() === email.trim().toLowerCase(),
   );
+}
+
+/** @notice True when the X handle or X user ID belongs to the official @PhraseAlert account. */
+export function isMasterTwitterAccount(
+  account:
+    | {
+        twitterHandle?: string | null;
+        twitterId?: string | null;
+      }
+    | null
+    | undefined,
+): boolean {
+  if (!account) return false;
+  if (account.twitterId) {
+    const cleanId = account.twitterId.trim();
+    if (MASTER_TWITTER_IDS.some((id) => id === cleanId)) return true;
+  }
+  if (account.twitterHandle) {
+    const cleanHandle = account.twitterHandle
+      .trim()
+      .replace(/^@+/, "")
+      .toLowerCase();
+    if (MASTER_TWITTER_HANDLES.some((h) => h === cleanHandle)) return true;
+  }
+  return false;
 }
 
 /** @notice True when a watch cap should be shown as unlimited. */

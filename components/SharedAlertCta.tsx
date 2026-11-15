@@ -14,6 +14,8 @@ export function SharedAlertCta({
   status,
   shareToken,
   manageHref,
+  sourceTwitterHandle,
+  sourceTweetUrl,
 }: {
   signedIn: boolean;
   isOwner: boolean;
@@ -21,6 +23,8 @@ export function SharedAlertCta({
   status: WatchStatus;
   shareToken: string;
   manageHref?: string;
+  sourceTwitterHandle?: string | null;
+  sourceTweetUrl?: string | null;
 }) {
   if (isOwner) {
     return (
@@ -67,34 +71,61 @@ export function SharedAlertCta({
   return (
     <aside className="share-cta">
       <p className="share-cta-title">
-        {triggered
-          ? "This phrase already came true"
-          : "Viewing does not notify you"}
+        {sourceTwitterHandle
+          ? `Created for @${sourceTwitterHandle} on X`
+          : triggered
+            ? "This phrase already came true"
+            : "Viewing does not notify you"}
       </p>
       <p>
-        {triggered
-          ? "You can read the findings here. Add the alert to your account to keep it on My alerts. You will not get a new notification for this past event."
-          : "Copy this alert to your account to get email and SMS. PhraseAlert runs one search for everyone watching this phrase; a watching copy counts toward your active alert limit."}
+        {sourceTwitterHandle
+          ? `Sign in with X (or connect @${sourceTwitterHandle} on Billing) to claim and sync this alert, get email/SMS notifications, or unlock up to 100 alerts. Anyone else can also copy this alert onto their own account.`
+          : triggered
+            ? "You can read the findings here. Add the alert to your account to keep it on My alerts. You will not get a new notification for this past event."
+            : "Copy this alert to your account to get email and SMS. PhraseAlert runs one search for everyone watching this phrase; a watching copy counts toward your active alert limit."}
       </p>
       <div className="share-cta-actions">
         {signedIn ? (
-          <CopySharedAlertButton token={shareToken} status={status} />
+          <>
+            <CopySharedAlertButton token={shareToken} status={status} />
+            {sourceTwitterHandle && (
+              <Link
+                className="btn btn-ghost btn-small"
+                href={`/api/twitter/connect?returnTo=${encodeURIComponent(`/a/${shareToken}`)}`}
+              >
+                Claim as @{sourceTwitterHandle}
+              </Link>
+            )}
+          </>
         ) : (
           <Link
             className="btn btn-primary btn-small"
             href={loginToShareHref(shareToken)}
           >
-            {triggered
-              ? "Sign in to add this alert"
-              : "Sign in to get notified"}
+            {sourceTwitterHandle
+              ? `Sign in to claim or get notified`
+              : triggered
+                ? "Sign in to add this alert"
+                : "Sign in to get notified"}
           </Link>
         )}
-        <Link
-          className="btn btn-ghost btn-small"
-          href={signedIn ? "/watches/new" : "/"}
-        >
-          Write a different alert
-        </Link>
+        {sourceTweetUrl ? (
+          <a
+            className="btn btn-ghost btn-small"
+            href={sourceTweetUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            View post on X
+          </a>
+        ) : (
+          <Link
+            className="btn btn-ghost btn-small"
+            href={signedIn ? "/watches/new" : "/"}
+          >
+            Write a different alert
+          </Link>
+        )}
       </div>
     </aside>
   );

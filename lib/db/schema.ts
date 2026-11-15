@@ -49,6 +49,12 @@ export const authUsers = pgTable("user", {
   weeklyDigestLastSentAt: timestamp("weekly_digest_last_sent_at", {
     mode: "date",
   }),
+  /** @dev Numeric X (Twitter) user ID linked to or backing this user. */
+  twitterId: text("twitter_id").unique(),
+  /** @dev Normalized X handle without leading '@' (e.g. "naval"). */
+  twitterHandle: text("twitter_handle"),
+  /** @dev Timestamp when the user explicitly linked or signed in with X on the web. */
+  twitterLinkedAt: timestamp("twitter_linked_at", { mode: "date" }),
 });
 
 /** @dev Stripe or Helio subscription/prepaid records linked to user. */
@@ -171,10 +177,19 @@ export const watches = pgTable(
      *      Originals use the watch id; copies reuse the source group.
      */
     searchGroupId: text("search_group_id"),
+    /** @dev Originating X (Twitter) tweet ID when created from a tweet/mention. */
+    sourceTweetId: text("source_tweet_id"),
+    /** @dev Canonical URL of the originating X tweet. */
+    sourceTweetUrl: text("source_tweet_url"),
+    /** @dev Normalized X handle that authored or requested this alert. */
+    sourceTwitterHandle: text("source_twitter_handle"),
   },
   (table) => ({
     shareTokenUnique: uniqueIndex("watches_share_token_unique").on(
       table.shareToken,
+    ),
+    sourceTweetIdUnique: uniqueIndex("watches_source_tweet_id_unique").on(
+      table.sourceTweetId,
     ),
     searchGroupIdx: index("watches_search_group_id_idx").on(
       table.searchGroupId,
@@ -290,5 +305,91 @@ export const suggestionCache = pgTable(
   },
   (table) => ({
     expiresAtIdx: index("suggestion_cache_expires_at_idx").on(table.expiresAt),
+  }),
+);
+
+/**
+ * @title twitter_candidates
+ * @notice Discovered famous-profile tweets with pre-created shared alerts for the 1-click reply queue.
+ */
+export const twitterCandidates = pgTable(
+  "twitter_candidates",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    tweetId: text("tweet_id").notNull().unique(),
+    tweetUrl: text("tweet_url").notNull(),
+    authorTwitterId: text("author_twitter_id").notNull(),
+    authorHandle: text("author_handle").notNull(),
+    authorName: text("author_name"),
+    tweetText: text("tweet_text").notNull(),
+    threadContext: text("thread_context"),
+    extractedPhrase: text("extracted_phrase").notNull(),
+    watchId: text("watch_id").references(() => watches.id, {
+      onDelete: "set null",
+    }),
+    shareToken: text("share_token"),
+    draftReply: text("draft_reply").notNull(),
+    status: text("status", { enum: ["pending", "posted", "dismissed"] })
+      .notNull()
+      .default("pending"),
+    replyTweetId: text("reply_tweet_id"),
+    createdAt: timestamp("created_at", { mode: "date" })
+      .notNull()
+      .$defaultFn(() => new Date()),
+    postedAt: timestamp("posted_at", { mode: "date" }),
+  },
+  (table) => ({
+    statusCreatedIdx: index("twitter_candidates_status_created_idx").on(
+      table.status,
+      table.createdAt,
+    ),
+  }),
+);
+
+/**
+ * @title twitter_clarifications
+ * @notice Multi-turn clarification threads for vague @PhraseAlert mentions on X.
+ */
+export const twitterClarifications = pgTable(
+  "twitter_clarifications",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    conversationId: text("conversation_id").notNull(),
+    triggerTweetId: text("trigger_tweet_id").notNull(),
+    botReplyTweetId: text("bot_reply_tweet_id").notNull().unique(),
+    userTwitterId: text("user_twitter_id").notNull(),
+    userTwitterHandle: text("user_twitter_handle").notNull(),
+    rootTweetId: text("root_tweet_id").notNull(),
+    rootTweetUrl: text("root_tweet_url").notNull(),
+    threadContext: text("thread_context").notNull(),
+    proposedPhrase: text("proposed_phrase").notNull(),
+    trail: jsonb("trail").$type<string[]>().notNull(),
+    turnCount: integer("turn_count").notNull().default(1),
+    status: text("status", {
+      enum: ["awaiting_user", "resolved", "expired"],
+    })
+      .notNull()
+      .default("awaiting_user"),
+    resolvedWatchId: text("resolved_watch_id").references(() => watches.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { mode: "date" })
+      .notNull()
+      .$defaultFn(() => new Date()),
+    updatedAt: timestamp("updated_at", { mode: "date" })
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (table) => ({
+    botReplyIdx: uniqueIndex("twitter_clarifications_bot_reply_unique").on(
+      table.botReplyTweetId,
+    ),
+    conversationUserIdx: index(
+      "twitter_clarifications_conversation_user_idx",
+    ).on(table.conversationId, table.userTwitterId),
   }),
 );

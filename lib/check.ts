@@ -60,7 +60,9 @@ import {
 } from "@/lib/monitoring-plan";
 import { sendWatchTriggeredEmail } from "@/lib/notifications/email";
 import { sendWatchTriggeredSms } from "@/lib/notifications/sms";
+import { sendWatchTriggeredTweetReply } from "@/lib/notifications/twitter";
 import { sendWatchTriggeredWebhook } from "@/lib/notifications/webhook";
+import { isUnclaimedTwitterEmail } from "@/lib/twitter/format";
 import { primaryVetoesNotify } from "@/lib/retrieval/primary";
 import { getRetrievalProvider } from "@/lib/retrieval/provider";
 import { emptyRetrievalTrace } from "@/lib/retrieval/trace";
@@ -797,18 +799,31 @@ async function persistMemberOutcome(
   if (decision.should_notify && watch.status === "watching" && findings) {
     const user = await getUser(watch.userId);
     const deliveries: Array<{
-      channel: "email" | "SMS" | "webhook";
+      channel: "email" | "SMS" | "webhook" | "twitter";
       pending: Promise<void>;
     }> = [];
-    if (user?.email) {
+    if (user?.email && !isUnclaimedTwitterEmail(user.email)) {
       deliveries.push({
         channel: "email",
         pending: sendWatchTriggeredEmail(user.email, findings),
       });
-    } else {
-      console.warn("[notify] no email for user; skip watch email", {
+    } else if (!watch.sourceTweetId) {
+      console.warn("[notify] no claimable email for user; skip watch email", {
         watchId: watch.id,
         userId: watch.userId,
+      });
+    }
+
+    if (watch.sourceTweetId) {
+      deliveries.push({
+        channel: "twitter",
+        pending: sendWatchTriggeredTweetReply({
+          sourceTweetId: watch.sourceTweetId,
+          twitterHandle:
+            watch.sourceTwitterHandle ?? user?.twitterHandle ?? null,
+          shareToken: watch.shareToken,
+          findings,
+        }),
       });
     }
 

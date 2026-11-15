@@ -11,6 +11,10 @@
     {
       "path": "/api/digest/run",
       "schedule": "0 8 * * 1"
+    },
+    {
+      "path": "/api/twitter/mentions",
+      "schedule": "*/15 * * * *"
     }
   ]
 }

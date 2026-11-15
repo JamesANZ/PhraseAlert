@@ -76,7 +76,7 @@ export async function generateMetadata({
       type: "website",
     },
     twitter: {
-      card: "summary",
+      card: "summary_large_image",
       title,
       description,
     },
@@ -178,6 +178,8 @@ export default async function SharedAlertPage({
           alreadyCopied={Boolean(existingCopy)}
           status={view.status}
           shareToken={watch.shareToken ?? token}
+          sourceTwitterHandle={view.sourceTwitterHandle ?? null}
+          sourceTweetUrl={view.sourceTweetUrl ?? null}
           manageHref={
             isOwner
               ? `/watches/${watch.id}`

@@ -2,7 +2,7 @@
 
 /**
  * @title Subscription panel
- * @notice Dashboard card for plan, usage, manage/upgrade, and SMS phone.
+ * @notice Dashboard card for plan, usage, manage/upgrade, SMS phone, and X link.
  */
 import Link from "next/link";
 import { useState } from "react";
@@ -19,6 +19,7 @@ interface SubscriptionPanelProps {
   phoneE164: string | null;
   periodLabel: string | null;
   weeklyDigestEnabled?: boolean;
+  twitterHandle?: string | null;
 }
 
 function planTitle(plan: Plan): string {
@@ -44,6 +45,7 @@ export function SubscriptionPanel({
   phoneE164,
   periodLabel,
   weeklyDigestEnabled = true,
+  twitterHandle = null,
 }: SubscriptionPanelProps) {
   const smsAllowed = effectivePlan === "plus" || effectivePlan === "max";
   const smsNeeded = smsAllowed && !phoneE164;
@@ -77,6 +79,7 @@ export function SubscriptionPanel({
             </strong>
             {email ? ` · ${email}` : ""}
             {smsAllowed && phoneE164 ? ` · SMS ${phoneE164}` : ""}
+            {twitterHandle ? ` · X @${twitterHandle}` : ""}
             {` · Weekly digest ${weeklyDigestEnabled ? "on" : "off"}`}
             {periodLabel
               ? ` · ${billingMode === "prepaid" ? "Expires" : "Renews"} ${periodLabel}`
@@ -99,6 +102,14 @@ export function SubscriptionPanel({
           )}
         </div>
         <div className="subscription-panel-actions">
+          {!twitterHandle && (
+            <Link
+              className="btn btn-ghost btn-small"
+              href="/api/twitter/connect?returnTo=%2Fwatches"
+            >
+              Connect X
+            </Link>
+          )}
           {smsAllowed && !smsNeeded && (
             <button
               type="button"

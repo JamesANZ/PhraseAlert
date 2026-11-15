@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { BellIcon } from "@/components/BellIcons";
 import { auth, signIn } from "@/lib/auth";
+import { isTwitterAuthConfigured } from "@/lib/auth.config";
 
 async function googleSignInAction(formData: FormData) {
   "use server";
@@ -15,11 +16,22 @@ async function googleSignInAction(formData: FormData) {
   await signIn("google", { redirectTo });
 }
 
+async function twitterSignInAction(formData: FormData) {
+  "use server";
+
+  const callbackUrl = formData.get("callbackUrl");
+  const redirectTo =
+    typeof callbackUrl === "string" && callbackUrl.startsWith("/")
+      ? callbackUrl
+      : "/watches";
+
+  await signIn("twitter", { redirectTo });
+}
+
 const errorMessages: Record<string, string> = {
-  OAuthSignin: "Could not start Google sign-in. Try again.",
-  OAuthCallback: "Google sign-in failed. Try again.",
-  OAuthAccountNotLinked:
-    "This Google account is already linked to another user.",
+  OAuthSignin: "Could not start sign-in. Try again.",
+  OAuthCallback: "Sign-in failed. Try again.",
+  OAuthAccountNotLinked: "This account is already linked to another user.",
   AccessDenied: "Sign-in was cancelled.",
   Configuration: "Sign-in is not configured. Contact support.",
 };
@@ -38,6 +50,7 @@ export default async function LoginPage({
 
   const callbackUrl = params.callbackUrl ?? "/watches";
   const errorMessage = params.error ? errorMessages[params.error] : undefined;
+  const twitterEnabled = isTwitterAuthConfigured();
 
   return (
     <main className="page-shell page-shell-app login-shell">
@@ -50,7 +63,7 @@ export default async function LoginPage({
           <h1>Sign in to your account</h1>
           <p>
             Save what you&apos;re waiting for. We&apos;ll check for you and
-            email you the moment it happens.
+            alert you the moment it happens.
           </p>
         </div>
 
@@ -63,6 +76,20 @@ export default async function LoginPage({
             Continue with Google
           </button>
         </form>
+
+        {twitterEnabled && (
+          <form
+            action={twitterSignInAction}
+            className="login-form"
+            style={{ marginTop: 10 }}
+          >
+            <input type="hidden" name="callbackUrl" value={callbackUrl} />
+            <button className="btn btn-google" type="submit">
+              <XIcon />
+              Continue with X (sync tweet alerts)
+            </button>
+          </form>
+        )}
 
         <div className="login-perks">
           <span>3 free alerts</span>
@@ -80,6 +107,20 @@ export default async function LoginPage({
   );
 }
 
+function XIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="currentColor"
+    >
+      <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+    </svg>
+  );
+}
+
 function GoogleIcon() {
   return (
     <svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18">
@@ -89,7 +130,7 @@ function GoogleIcon() {
       />
       <path
         fill="#34A853"
-        d="M9 18c2.43 0 4.467-.806 5.956-2.18l-2.908-2.259c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332A8.997 8.997 0 0 0 9 18z"
+        d="M9 18c2.43 0 4.467-.806 5.956-2.18l-2.908-2.259c-.806.54-1.837.86-3.048.86-2.344 0 4.328-1.584-5.036-3.711H.957v2.332A8.997 8.997 0 0 0 9 18z"
       />
       <path
         fill="#FBBC05"

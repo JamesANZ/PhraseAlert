@@ -87,6 +87,7 @@ export default async function WatchesPage() {
             phoneE164={billing?.phoneE164 ?? null}
             periodLabel={periodLabel}
             weeklyDigestEnabled={billing?.weeklyDigestEnabled ?? true}
+            twitterHandle={billing?.twitterHandle ?? null}
           />
         </header>
         <AlertSuggestions />

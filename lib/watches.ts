@@ -28,6 +28,9 @@ export interface WatchRow {
   shareToken: string | null;
   searchGroupId: string;
   starred: boolean;
+  sourceTweetId?: string | null;
+  sourceTweetUrl?: string | null;
+  sourceTwitterHandle?: string | null;
 }
 
 /** @dev Maps Drizzle row to WatchRow. */
@@ -45,6 +48,9 @@ function mapWatch(row: typeof watches.$inferSelect): WatchRow {
     shareToken: row.shareToken ?? null,
     searchGroupId: row.searchGroupId || row.id,
     starred: row.starred,
+    sourceTweetId: row.sourceTweetId ?? null,
+    sourceTweetUrl: row.sourceTweetUrl ?? null,
+    sourceTwitterHandle: row.sourceTwitterHandle ?? null,
   };
 }
 
@@ -108,6 +114,23 @@ export async function getWatch(
     .select()
     .from(watches)
     .where(and(eq(watches.id, id), eq(watches.userId, userId)))
+    .limit(1);
+  const row = rows[0];
+  return row ? mapWatch(row) : null;
+}
+
+/**
+ * @notice Fetch one watch by its originating X (Twitter) tweet ID.
+ */
+export async function getWatchBySourceTweetId(
+  sourceTweetId: string,
+): Promise<WatchRow | null> {
+  const trimmed = sourceTweetId.trim();
+  if (!trimmed) return null;
+  const rows = await db
+    .select()
+    .from(watches)
+    .where(eq(watches.sourceTweetId, trimmed))
     .limit(1);
   const row = rows[0];
   return row ? mapWatch(row) : null;
@@ -190,9 +213,16 @@ export async function ensureMissingShareTokens(
  * @param userId Owner id.
  * @return Created WatchRow.
  */
+export interface CreateWatchSourceOptions {
+  sourceTweetId?: string | null;
+  sourceTweetUrl?: string | null;
+  sourceTwitterHandle?: string | null;
+}
+
 export async function createWatch(
   spec: WatchSpec,
   userId: string,
+  sourceOptions?: CreateWatchSourceOptions,
 ): Promise<WatchRow> {
   if (!userId) {
     throw new Error("User ID is required");
@@ -225,6 +255,9 @@ export async function createWatch(
       shareToken: generateShareToken(),
       searchGroupId: spec.id,
       starred: false,
+      sourceTweetId: sourceOptions?.sourceTweetId ?? null,
+      sourceTweetUrl: sourceOptions?.sourceTweetUrl ?? null,
+      sourceTwitterHandle: sourceOptions?.sourceTwitterHandle ?? null,
     })
     .returning();
 
