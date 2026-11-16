@@ -5,10 +5,8 @@ import {
   extractPublicPageUrls,
   isSameSiteUrl,
   meaningfulAddedText,
+  pageTextChange,
   pageUrlFromInputs,
-  socialCountChange,
-  socialCountRiseQuote,
-  watchedSocialCounter,
   registrableSiteDomain,
   sentenceForSpecificity,
 } from "./page-url";
@@ -86,35 +84,19 @@ describe("added page text", () => {
     expect(added).not.toContain("data science");
   });
 
-  it("drops a tiny edit", () => {
-    expect(meaningfulAddedText(BASELINE, `${BASELINE} ok`)).toBeNull();
+  it("keeps a one-word addition", () => {
+    expect(meaningfulAddedText(BASELINE, `${BASELINE} ok`)).toContain("ok");
   });
 
-  it("reads a following-count increase as one new account", () => {
+  it("shows a one-number edit as before and after", () => {
     const baseline =
       "Instagram Log In jamessangalli 256 followers 487 following James Sangalli This profile is private.";
     const current = baseline.replace("487 following", "488 following");
-    expect(
-      watchedSocialCounter([
-        "Notify me if this instagram account follows a new account",
-        "new account follow",
-      ]),
-    ).toBe("following");
-    const change = socialCountChange(baseline, current, "following");
-    expect(change).toMatchObject({ from: 487, to: 488, direction: "up" });
-    expect(socialCountRiseQuote(change!)).toContain("1 new account followed");
-    expect(socialCountChange(current, baseline, "following")?.direction).toBe(
-      "down",
-    );
-  });
-
-  it("does not treat a follower alert as a following alert", () => {
-    expect(
-      watchedSocialCounter(["Notify me if this account gets a new follower"]),
-    ).toBe("followers");
-    expect(
-      watchedSocialCounter(["Notify me if this page announces a new course"]),
-    ).toBeNull();
+    const change = pageTextChange(baseline, current);
+    expect(change).toContain("487 following");
+    expect(change).toContain("488 following");
+    expect(pageTextChange(baseline, baseline)).toBeNull();
+    expect(pageTextChange(baseline, baseline.toUpperCase())).toBeNull();
   });
 
   it("rejects another website", () => {

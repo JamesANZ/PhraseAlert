@@ -1134,26 +1134,22 @@ describe("pinned page checks", () => {
     expect(vi.mocked(retrieveCandidates)).not.toHaveBeenCalled();
   });
 
-  it("notifies when the pinned profile's following count rises by one", async () => {
-    const url = "https://www.instagram.com/jamessangalli/";
+  it("judges a one-number change on the pinned page", async () => {
     const baseline =
-      "Instagram Log In jamessangalli 256 followers 487 following James Sangalli This profile is private.";
-    const current = baseline.replace("487 following", "488 following");
-    vi.mocked(retrieveByUrls).mockResolvedValue([page(url, current)]);
+      "Current courses include data science. The listed fee is 487 dollars.";
+    const current = baseline.replace("487 dollars", "488 dollars");
+    vi.mocked(retrieveByUrls).mockResolvedValue([page(PAGE_URL, current)]);
+    mockDetect(() => ({
+      verdict: "TRIGGERED",
+      confidence: 0.91,
+      event_date_claimed: "2020-01-01",
+    }));
 
     const result = await runCheckForWatch(
       watchRow({
-        raw_input:
-          "Notify me if this instagram account follows a new account: https://www.instagram.com/jamessangalli/",
-        clarified_statement:
-          "Notify me if this instagram account follows a new account: https://www.instagram.com/jamessangalli/",
-        trigger_conditions: ["new account follow"],
-        non_triggers: ["account unfollow", "existing follows"],
-        entities: ["James Sangalli"],
-        authoritative_domains: ["instagram.com"],
         page_target: {
-          url,
-          site_domain: "instagram.com",
+          url: PAGE_URL,
+          site_domain: "unsw.edu.au",
           baseline_hash: hashExtractContent(baseline),
           baseline_excerpt: baseline,
           captured_at: CREATED_AT,
@@ -1162,50 +1158,22 @@ describe("pinned page checks", () => {
     );
 
     expect(result.triggered).toBe(true);
-    expect(vi.mocked(detectEvents)).not.toHaveBeenCalled();
-    expect(vi.mocked(updateWatchStatus)).toHaveBeenCalledWith(
-      "w_test",
-      "u_test",
-      "triggered",
-    );
+    const judged = vi.mocked(detectEvents).mock.calls[0]![1][0]!;
+    expect(judged.snippet).toContain("487");
+    expect(judged.snippet).toContain("488");
   });
 
-  it("stays quiet when the pinned profile's following count falls", async () => {
-    const url = "https://www.instagram.com/jamessangalli/";
-    const baseline =
-      "Instagram Log In jamessangalli 256 followers 487 following James Sangalli This profile is private.";
-    const current = baseline.replace("487 following", "486 following");
-    vi.mocked(retrieveByUrls).mockResolvedValue([page(url, current)]);
-
-    const result = await runCheckForWatch(
-      watchRow({
-        clarified_statement:
-          "Notify me if this instagram account follows a new account",
-        trigger_conditions: ["new account follow"],
-        authoritative_domains: ["instagram.com"],
-        page_target: {
-          url,
-          site_domain: "instagram.com",
-          baseline_hash: hashExtractContent(baseline),
-          baseline_excerpt: baseline,
-          captured_at: CREATED_AT,
-        },
-      }),
-    );
-
-    expect(result.triggered).toBe(false);
-    expect(vi.mocked(detectEvents)).not.toHaveBeenCalled();
-  });
-
-  it("does not judge an edit that only repeats the baseline", async () => {
+  it("judges a one-word addition on the pinned page", async () => {
     vi.mocked(retrieveByUrls).mockResolvedValue([
       page(PAGE_URL, `${PAGE_BASELINE} ok`),
     ]);
+    mockDetect(() => ({ verdict: "NOT_TRIGGERED", confidence: 0.9 }));
 
     const result = await runCheckForWatch(pageWatch());
 
     expect(result.triggered).toBe(false);
-    expect(vi.mocked(detectEvents)).not.toHaveBeenCalled();
+    const judged = vi.mocked(detectEvents).mock.calls[0]![1][0]!;
+    expect(judged.snippet).toContain("ok");
   });
 
   it("notifies from a new page on the same site", async () => {

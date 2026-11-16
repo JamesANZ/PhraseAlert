@@ -41,7 +41,7 @@ import {
   type DecideResult,
   type EvidenceRecord,
 } from "@/lib/decide";
-import { detectionFromPrimary, detectEvents } from "@/lib/detector";
+import { detectEvents } from "@/lib/detector";
 import { attachClaims } from "@/lib/claim";
 import { partitionRetrievalFilters, normalizeUrl } from "@/lib/filter";
 import { buildFindingsForNotify, type WatchFindings } from "@/lib/findings";
@@ -49,9 +49,6 @@ import {
   isSameSiteUrl,
   meaningfulAddedText,
   siteSearchSeed,
-  socialCountChange,
-  socialCountRiseQuote,
-  watchedSocialCounter,
 } from "@/lib/page-url";
 import {
   clampRecheckHours,
@@ -237,8 +234,9 @@ async function planForSearchGroup(
 
 /**
  * @notice Judge a pinned page and new pages on its site. Skips the open web.
- * @dev An unchanged hash skips the model. Added text on the pinned page uses
- *      this check's time as the event date. Same-site hits keep the normal date lock.
+ * @dev An unchanged hash skips the model. Any other wording change on the pinned
+ *      page, including one number, is judged. That change uses this check's time
+ *      as the event date. Same-site hits keep the normal date lock.
  */
 async function judgePinnedPage(
   watch: WatchRow,
@@ -270,46 +268,14 @@ async function judgePinnedPage(
   sourcesRetrieved += pages.length;
   const pinned = pages[0];
   if (pinned) {
-    const currentText = pinned.text || pinned.candidate.snippet;
-    const counter = watchedSocialCounter([
-      spec.clarified_statement,
-      ...spec.trigger_conditions,
-    ]);
-    const countChange = counter
-      ? socialCountChange(target.baseline_excerpt, currentText, counter)
-      : null;
-    if (countChange?.direction === "up") {
-      const quote = socialCountRiseQuote(countChange);
-      planState = recordFingerprint(
-        planState,
-        pinned.candidate.url,
-        pinned.contentHash,
-        now,
-      );
-      toJudge.push({
-        ...pinned.candidate,
-        snippet: quote,
-        quote,
-        published_at: now,
-        claimed_value: quote,
-        claimed_event_date: now,
-        primary_fact: {
-          confirmed: true,
-          veto: false,
-          event_date: now,
-          quote,
-          value: quote,
-        },
-      });
-    } else if (
-      countChange?.direction === "down" ||
+    const unchanged =
       pinned.contentHash === target.baseline_hash ||
       isUnchangedFingerprint(
         planState,
         pinned.candidate.url,
         pinned.contentHash,
-      )
-    ) {
+      );
+    if (unchanged) {
       planState = recordFingerprint(
         planState,
         pinned.candidate.url,
@@ -318,8 +284,9 @@ async function judgePinnedPage(
       );
       changeGateSkipped = true;
     } else {
-      const added = meaningfulAddedText(target.baseline_excerpt, currentText);
-      if (!added) {
+      const currentText = pinned.text || pinned.candidate.snippet;
+      const changed = meaningfulAddedText(target.baseline_excerpt, currentText);
+      if (!changed) {
         planState = recordFingerprint(
           planState,
           pinned.candidate.url,
@@ -330,7 +297,8 @@ async function judgePinnedPage(
       } else {
         toJudge.push({
           ...pinned.candidate,
-          snippet: `Text added to the pinned page since the alert was created: ${added}`,
+          snippet: changed,
+          quote: changed,
           published_at: now,
         });
       }
@@ -370,16 +338,10 @@ async function judgePinnedPage(
 
   if (toJudge.length > 0) {
     assertCheckDeadline(deadlineAt);
-    const measured = toJudge.filter((candidate) => candidate.primary_fact);
-    const open = toJudge.filter((candidate) => !candidate.primary_fact);
-    const detections = [
-      ...measured.map((candidate) => detectionFromPrimary(candidate)),
-      ...(open.length > 0 ? await detectEvents(spec, open) : []),
-    ];
-    const judged = [...measured, ...open];
+    const detections = await detectEvents(spec, toJudge);
     assertCheckDeadline(deadlineAt);
-    for (let i = 0; i < judged.length; i++) {
-      const candidate = judged[i]!;
+    for (let i = 0; i < toJudge.length; i++) {
+      const candidate = toJudge[i]!;
       const detection = detections[i];
       if (!detection) continue;
       modelUsed = detection.model;

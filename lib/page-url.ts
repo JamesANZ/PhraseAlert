@@ -48,9 +48,6 @@ const MULTI_PART_PUBLIC_SUFFIXES = new Set([
   "school.nz",
 ]);
 
-/** @dev Ignore footer-sized churn when a pinned page is re-fetched. */
-const MIN_ADDED_CHARS = 40;
-
 /**
  * @notice Public http(s) URLs in a sentence, one entry per canonical URL.
  * @dev Strips a trailing punctuation mark and ignores private or local hosts.
@@ -227,86 +224,76 @@ export function addedPageText(baseline: string, current: string): string {
     .join(" ");
 }
 
+const CHANGE_CONTEXT_WORDS = 8;
+const CHANGE_MAX_CHARS = 500;
+
+function words(text: string): string[] {
+  return text.replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
+}
+
+function clipChange(value: string): string {
+  const flat = value.replace(/\s+/g, " ").trim();
+  if (flat.length <= CHANGE_MAX_CHARS) return flat;
+  return `${flat.slice(0, CHANGE_MAX_CHARS).trim()}…`;
+}
+
 /**
- * @notice Added text worth a model call, or null when the edit is too small.
+ * @notice Describe any word-level change between the saved page and the latest fetch.
+ * @dev A one-number edit is a change. Case-only differences are not. Additions,
+ *      removals, and in-place edits each get a before/after the model can judge.
+ */
+export function pageTextChange(baseline: string, current: string): string | null {
+  const beforeWords = words(baseline);
+  const afterWords = words(current);
+  const beforeKey = beforeWords.map((word) => word.toLowerCase());
+  const afterKey = afterWords.map((word) => word.toLowerCase());
+  if (beforeKey.join(" ") === afterKey.join(" ")) return null;
+
+  let start = 0;
+  const shared = Math.min(beforeKey.length, afterKey.length);
+  while (start < shared && beforeKey[start] === afterKey[start]) start++;
+
+  let beforeEnd = beforeWords.length;
+  let afterEnd = afterWords.length;
+  while (
+    beforeEnd > start &&
+    afterEnd > start &&
+    beforeKey[beforeEnd - 1] === afterKey[afterEnd - 1]
+  ) {
+    beforeEnd--;
+    afterEnd--;
+  }
+
+  const removed = beforeWords.slice(start, beforeEnd).join(" ");
+  const added = afterWords.slice(start, afterEnd).join(" ");
+  if (!removed && added) {
+    return `Text added to the pinned page since the alert was created: ${clipChange(added)}`;
+  }
+  if (removed && !added) {
+    return `Text removed from the pinned page since the alert was created: ${clipChange(removed)}`;
+  }
+
+  const beforeContext = beforeWords
+    .slice(
+      Math.max(0, start - CHANGE_CONTEXT_WORDS),
+      Math.min(beforeWords.length, beforeEnd + CHANGE_CONTEXT_WORDS),
+    )
+    .join(" ");
+  const afterContext = afterWords
+    .slice(
+      Math.max(0, start - CHANGE_CONTEXT_WORDS),
+      Math.min(afterWords.length, afterEnd + CHANGE_CONTEXT_WORDS),
+    )
+    .join(" ");
+  return `The pinned page text changed since the alert was created. Before: "${clipChange(beforeContext)}". After: "${clipChange(afterContext)}".`;
+}
+
+/**
+ * @notice Page text worth a model call, or null when the wording is unchanged.
  */
 export function meaningfulAddedText(
   baseline: string,
   current: string,
 ): string | null {
-  const added = addedPageText(baseline, current).replace(/\s+/g, " ").trim();
-  if (added.length < MIN_ADDED_CHARS) return null;
-  return added;
-}
-
-/** @dev Profile header stat this alert is actually about. */
-export type SocialCounter = "followers" | "following";
-
-export interface SocialCountChange {
-  counter: SocialCounter;
-  from: number;
-  to: number;
-  direction: "up" | "down";
-}
-
-const COUNT_TOKEN = String.raw`(\d{1,3}(?:,\d{3})+|\d+)`;
-
-/**
- * @notice Which profile stat the alert is asking about.
- * @dev "Follows a new account" is the following count. "New follower" is the
- *      follower count. Alerts about neither stay on ordinary page diffs.
- */
-export function watchedSocialCounter(parts: string[]): SocialCounter | null {
-  const text = parts.join(" ").toLowerCase();
-  const aboutFollowers = /\bfollowers?\b/.test(text);
-  const aboutFollowing =
-    /\bfollowing\b/.test(text) ||
-    /\bfollows a new account\b/.test(text) ||
-    /\bfollowed a new account\b/.test(text) ||
-    /\bnew account follow\b/.test(text) ||
-    /\bnew follow\b/.test(text);
-  if (aboutFollowing && !aboutFollowers) return "following";
-  if (aboutFollowers && !aboutFollowing) return "followers";
-  return null;
-}
-
-function firstCount(text: string, label: "followers" | "following"): number | null {
-  const match = text.match(new RegExp(`\\b${COUNT_TOKEN}\\s+${label}\\b`, "i"));
-  if (!match?.[1]) return null;
-  const value = Number(match[1].replace(/,/g, ""));
-  return Number.isFinite(value) ? value : null;
-}
-
-/**
- * @notice Rise or fall in one profile stat between the saved page and the latest fetch.
- * @dev Both sides must show the stat. A missing number is not a change.
- */
-export function socialCountChange(
-  baseline: string,
-  current: string,
-  counter: SocialCounter,
-): SocialCountChange | null {
-  const label = counter === "followers" ? "followers" : "following";
-  const from = firstCount(baseline.replace(/\s+/g, " "), label);
-  const to = firstCount(current.replace(/\s+/g, " "), label);
-  if (from === null || to === null || from === to) return null;
-  return {
-    counter,
-    from,
-    to,
-    direction: to > from ? "up" : "down",
-  };
-}
-
-/**
- * @notice Sentence that states a higher profile count as the watched event.
- */
-export function socialCountRiseQuote(change: SocialCountChange): string {
-  const delta = change.to - change.from;
-  if (change.counter === "following") {
-    const accounts = delta === 1 ? "1 new account" : `${delta} new accounts`;
-    return `The profile's following count increased from ${change.from} to ${change.to} since this alert was created. That is ${accounts} followed.`;
-  }
-  const people = delta === 1 ? "1 new follower" : `${delta} new followers`;
-  return `The profile's follower count increased from ${change.from} to ${change.to} since this alert was created. That is ${people}.`;
+  return pageTextChange(baseline, current);
 }

@@ -23,9 +23,9 @@ const DETECT_QUESTIONS = {
     "Does the source show that the watched event (watch.statement, judged by watch.trigger_conditions) ACTUALLY occurred on or after watch.created_at? This is not keyword matching: the event must have happened per the source, not merely be discussed.",
     {
       TRIGGERED:
-        "Credible confirmation in the source (official announcement, reported outcome, threshold crossed, recorded measurement, or a major news organisation calling a result after the vote count or game has finished) that the watched event occurred on or after watch.created_at",
+        "Credible confirmation in the source (official announcement, reported outcome, threshold crossed, recorded measurement, a before/after change on the watched page whose changed text is the watched outcome, or a major news organisation calling a result after the vote count or game has finished) that the watched event occurred on or after watch.created_at",
       NOT_TRIGGERED:
-        "Related coverage where the event has not happened; speculation, prediction, polls, guides, or live dashboards showing a current number without confirming the discrete event; anything matching watch.non_triggers; or the event happened before watch.created_at, including fresh recaps of older events",
+        "Related coverage where the event has not happened; speculation, prediction, polls, guides, or a current number with no before/after change; a page edit that is not the watched outcome; anything matching watch.non_triggers; or the event happened before watch.created_at, including fresh recaps of older events",
       AMBIGUOUS:
         "A plausible post-watch occurrence of the event, but this source alone is not certain enough",
     },
