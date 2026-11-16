@@ -1,7 +1,8 @@
 /**
  * @title GET|POST /api/checks/run
  * @notice Cron endpoint: run checks for `watching` watches that are due.
- * @dev Vercel Cron invokes every 15 minutes; due logic uses plan baseline/ceiling.
+ * @dev Vercel Cron invokes every 5 minutes. Due logic uses plan baseline/ceiling.
+ *      Groups run oldest-check-first so a full queue still reaches every alert.
  *      Protected by Authorization: Bearer CRON_SECRET when CRON_SECRET is set.
  * @custom:env TAVILY_API_KEY, MONID_API_KEY, RETRIEVAL_PROVIDER, CRON_SECRET (optional), TAVILY_CACHE_TTL_MS
  */
@@ -16,6 +17,7 @@ import { runWithRetrievalCache, missingRetrievalApiKey } from "@/lib/retrieval";
 import {
   groupWatchingBySearchGroup,
   searchGroupIsDue,
+  sortGroupsByStaleness,
 } from "@/lib/search-group";
 import { listWatchingWatches } from "@/lib/watches";
 
@@ -50,11 +52,12 @@ async function handle(request: Request) {
         now.getTime(),
       );
 
-      const dueGroups = groupWatchingBySearchGroup(allWatching).filter(
-        (members) =>
+      const dueGroups = sortGroupsByStaleness(
+        groupWatchingBySearchGroup(allWatching).filter((members) =>
           searchGroupIsDue(members, (watch) =>
             isWatchDue(watch, now, plans.get(watch.userId) ?? "free"),
           ),
+        ),
       );
       const dueWatchCount = dueGroups.reduce((n, g) => n + g.length, 0);
       const skipped = allWatching.length - dueWatchCount;

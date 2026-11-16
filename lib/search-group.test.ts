@@ -6,6 +6,7 @@ import {
   pickSearchGroupLeader,
   searchGroupIdOf,
   searchGroupIsDue,
+  sortGroupsByStaleness,
 } from "./search-group";
 import type { WatchRow } from "./watches";
 import type { WatchSpec } from "@/types";
@@ -71,6 +72,48 @@ describe("groupWatchingBySearchGroup", () => {
     expect(groups).toHaveLength(2);
     expect(groups[0]?.map((w) => w.id).sort()).toEqual(["w_copy", "w_orig"]);
     expect(groups[1]?.map((w) => w.id)).toEqual(["w_other"]);
+  });
+});
+
+describe("sortGroupsByStaleness", () => {
+  function checked(id: string, lastCheckAt: string | null): WatchRow {
+    return watch({
+      id,
+      searchGroupId: id,
+      spec: spec({
+        id,
+        plan_state: {
+          ...(lastCheckAt ? { last_check_at: lastCheckAt } : {}),
+          scheduled_follow_up: null,
+          planner_note: null,
+          url_revisits: {},
+          url_fingerprints: {},
+        },
+      }),
+    });
+  }
+
+  it("checks never-run alerts before recently checked ones", () => {
+    const recent = [checked("w_recent", "2026-11-16T00:00:00.000Z")];
+    const never = [checked("w_never", null)];
+    const older = [checked("w_older", "2026-11-10T00:00:00.000Z")];
+
+    const sorted = sortGroupsByStaleness([recent, older, never]);
+    expect(sorted.map((group) => group[0]?.id)).toEqual([
+      "w_never",
+      "w_older",
+      "w_recent",
+    ]);
+  });
+
+  it("uses the stalest member when copies share a group", () => {
+    const fresh = checked("w_fresh", "2026-11-16T00:00:00.000Z");
+    const staleCopy = checked("w_stale", "2026-10-30T00:00:00.000Z");
+    staleCopy.searchGroupId = "w_fresh";
+    const other = checked("w_other", "2026-11-01T00:00:00.000Z");
+
+    const sorted = sortGroupsByStaleness([[fresh, staleCopy], [other]]);
+    expect(sorted[0]?.map((w) => w.id)).toEqual(["w_fresh", "w_stale"]);
   });
 });
 

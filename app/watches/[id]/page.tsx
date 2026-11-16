@@ -55,8 +55,8 @@ export default async function WatchDetailPage({
   await markWatchViewed(watch.id, session.user.id);
 
   const createdLabel = formatMetaDate(watch.createdAt);
-  const lastActivityLabel = formatMetaDate(
-    findings?.checkedAt ?? watch.lastActivityAt,
+  const lastCheckedLabel = formatMetaDate(
+    watch.spec.plan_state?.last_check_at ?? findings?.checkedAt ?? null,
   );
   const pageTarget = watch.spec.page_target ?? null;
   const clarified = watch.spec.clarified_statement?.trim() ?? "";
@@ -112,13 +112,13 @@ export default async function WatchDetailPage({
             {createdLabel ? (
               <span className="app-page-stat">Created {createdLabel}</span>
             ) : null}
-            {lastActivityLabel ? (
+            {lastCheckedLabel ? (
               <>
                 <span className="app-page-stat-sep" aria-hidden="true">
                   ·
                 </span>
                 <span className="app-page-stat">
-                  Last checked {lastActivityLabel}
+                  Last checked {lastCheckedLabel}
                 </span>
               </>
             ) : null}

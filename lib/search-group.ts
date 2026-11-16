@@ -5,6 +5,7 @@
  *      searchGroupId and fans the same decision out to every watching member.
  */
 import type { Plan } from "@/lib/billing/entitlements";
+import { planStateForSpec } from "@/lib/monitoring-plan";
 import type { WatchRow } from "@/lib/watches";
 import type { WatchSpec } from "@/types";
 
@@ -32,6 +33,38 @@ export function groupWatchingBySearchGroup(watches: WatchRow[]): WatchRow[][] {
     }
   }
   return [...groups.values()];
+}
+
+/**
+ * @notice When this group was last checked. Never-checked groups sort as 0.
+ * @dev Uses the stalest member so one neglected copy is not hidden behind a
+ *      recently checked sibling.
+ */
+export function groupLastCheckedAt(members: WatchRow[]): number {
+  let oldest = Number.POSITIVE_INFINITY;
+  for (const watch of members) {
+    const raw = planStateForSpec(watch.spec).last_check_at;
+    const parsed = raw ? Date.parse(raw) : Number.NaN;
+    const at = Number.isNaN(parsed) ? 0 : parsed;
+    if (at < oldest) oldest = at;
+  }
+  return Number.isFinite(oldest) ? oldest : 0;
+}
+
+/**
+ * @notice Run the most overdue due-groups first.
+ * @dev Cron used to walk database order and stop when the time budget ran out,
+ *      so the same handful of alerts were checked every hour and the rest never
+ *      came up. Oldest last_check_at (never checked first) rotates the queue.
+ */
+export function sortGroupsByStaleness(groups: WatchRow[][]): WatchRow[][] {
+  return [...groups].sort((a, b) => {
+    const byAge = groupLastCheckedAt(a) - groupLastCheckedAt(b);
+    if (byAge !== 0) return byAge;
+    const aId = a[0] ? searchGroupIdOf(a[0]) : "";
+    const bId = b[0] ? searchGroupIdOf(b[0]) : "";
+    return aId.localeCompare(bId);
+  });
 }
 
 /**

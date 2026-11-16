@@ -4,7 +4,7 @@
  * @dev Protected by Authorization: Bearer CRON_SECRET when CRON_SECRET is set.
  */
 import { NextResponse } from "next/server";
-import { CHECKS_CRON_TIME_BUDGET_MS } from "@/lib/constants";
+import { DIGEST_CRON_TIME_BUDGET_MS } from "@/lib/constants";
 import { initDb } from "@/lib/db";
 import { runWeeklyDigests } from "@/lib/digest/runner";
 
@@ -16,7 +16,7 @@ async function handle(request: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const deadlineAt = Date.now() + CHECKS_CRON_TIME_BUDGET_MS;
+  const deadlineAt = Date.now() + DIGEST_CRON_TIME_BUDGET_MS;
   await initDb();
 
   const summary = await runWeeklyDigests({ deadlineAt });

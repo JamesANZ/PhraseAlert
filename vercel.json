@@ -5,12 +5,15 @@
     },
     "app/api/twitter/discover/run/route.ts": {
       "maxDuration": 300
+    },
+    "app/api/checks/run/route.ts": {
+      "maxDuration": 300
     }
   },
   "crons": [
     {
       "path": "/api/checks/run",
-      "schedule": "*/15 * * * *"
+      "schedule": "*/5 * * * *"
     },
     {
       "path": "/api/billing/run",

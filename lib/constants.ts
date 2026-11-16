@@ -98,8 +98,16 @@ export const PLAN_CEILING_MS = {
   max: 15 * 60_000,
 } as const;
 
-/** @dev Soft wall-clock budget for one checks cron invocation (ms). */
-export const CHECKS_CRON_TIME_BUDGET_MS = 50_000;
+/**
+ * @dev Wall-clock budget for one /api/checks/run invocation (ms).
+ * @notice Must stay under the route maxDuration (300s). Four minutes lets one
+ *         tick finish several Max alerts; the 5-minute cron then covers the
+ *         hourly cadence instead of stopping after a single search.
+ */
+export const CHECKS_CRON_TIME_BUDGET_MS = 240_000;
+
+/** @dev Weekly digest stops here so one invocation cannot hang. */
+export const DIGEST_CRON_TIME_BUDGET_MS = 50_000;
 
 /**
  * @dev How long a Tavily search/extract may be reused across cron ticks.
