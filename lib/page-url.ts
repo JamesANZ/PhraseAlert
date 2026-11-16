@@ -238,3 +238,75 @@ export function meaningfulAddedText(
   if (added.length < MIN_ADDED_CHARS) return null;
   return added;
 }
+
+/** @dev Profile header stat this alert is actually about. */
+export type SocialCounter = "followers" | "following";
+
+export interface SocialCountChange {
+  counter: SocialCounter;
+  from: number;
+  to: number;
+  direction: "up" | "down";
+}
+
+const COUNT_TOKEN = String.raw`(\d{1,3}(?:,\d{3})+|\d+)`;
+
+/**
+ * @notice Which profile stat the alert is asking about.
+ * @dev "Follows a new account" is the following count. "New follower" is the
+ *      follower count. Alerts about neither stay on ordinary page diffs.
+ */
+export function watchedSocialCounter(parts: string[]): SocialCounter | null {
+  const text = parts.join(" ").toLowerCase();
+  const aboutFollowers = /\bfollowers?\b/.test(text);
+  const aboutFollowing =
+    /\bfollowing\b/.test(text) ||
+    /\bfollows a new account\b/.test(text) ||
+    /\bfollowed a new account\b/.test(text) ||
+    /\bnew account follow\b/.test(text) ||
+    /\bnew follow\b/.test(text);
+  if (aboutFollowing && !aboutFollowers) return "following";
+  if (aboutFollowers && !aboutFollowing) return "followers";
+  return null;
+}
+
+function firstCount(text: string, label: "followers" | "following"): number | null {
+  const match = text.match(new RegExp(`\\b${COUNT_TOKEN}\\s+${label}\\b`, "i"));
+  if (!match?.[1]) return null;
+  const value = Number(match[1].replace(/,/g, ""));
+  return Number.isFinite(value) ? value : null;
+}
+
+/**
+ * @notice Rise or fall in one profile stat between the saved page and the latest fetch.
+ * @dev Both sides must show the stat. A missing number is not a change.
+ */
+export function socialCountChange(
+  baseline: string,
+  current: string,
+  counter: SocialCounter,
+): SocialCountChange | null {
+  const label = counter === "followers" ? "followers" : "following";
+  const from = firstCount(baseline.replace(/\s+/g, " "), label);
+  const to = firstCount(current.replace(/\s+/g, " "), label);
+  if (from === null || to === null || from === to) return null;
+  return {
+    counter,
+    from,
+    to,
+    direction: to > from ? "up" : "down",
+  };
+}
+
+/**
+ * @notice Sentence that states a higher profile count as the watched event.
+ */
+export function socialCountRiseQuote(change: SocialCountChange): string {
+  const delta = change.to - change.from;
+  if (change.counter === "following") {
+    const accounts = delta === 1 ? "1 new account" : `${delta} new accounts`;
+    return `The profile's following count increased from ${change.from} to ${change.to} since this alert was created. That is ${accounts} followed.`;
+  }
+  const people = delta === 1 ? "1 new follower" : `${delta} new followers`;
+  return `The profile's follower count increased from ${change.from} to ${change.to} since this alert was created. That is ${people}.`;
+}

@@ -31,10 +31,14 @@ vi.mock("@/lib/checks", () => ({
   updateCheckCostCents: vi.fn(async () => undefined),
   searchGroupHasTriggeredCheck: vi.fn(async () => false),
 }));
-vi.mock("@/lib/detector", () => ({
-  detectEvent: vi.fn(),
-  detectEvents: vi.fn(),
-}));
+vi.mock("@/lib/detector", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/detector")>();
+  return {
+    ...actual,
+    detectEvent: vi.fn(),
+    detectEvents: vi.fn(),
+  };
+});
 vi.mock("@/lib/findings", () => ({
   buildFindingsForNotify: vi.fn(async () => ({ summary: "summary" })),
 }));
@@ -1128,6 +1132,69 @@ describe("pinned page checks", () => {
     expect(vi.mocked(detectEvents)).toHaveBeenCalledTimes(1);
     expect(vi.mocked(updateWatchStatus)).not.toHaveBeenCalled();
     expect(vi.mocked(retrieveCandidates)).not.toHaveBeenCalled();
+  });
+
+  it("notifies when the pinned profile's following count rises by one", async () => {
+    const url = "https://www.instagram.com/jamessangalli/";
+    const baseline =
+      "Instagram Log In jamessangalli 256 followers 487 following James Sangalli This profile is private.";
+    const current = baseline.replace("487 following", "488 following");
+    vi.mocked(retrieveByUrls).mockResolvedValue([page(url, current)]);
+
+    const result = await runCheckForWatch(
+      watchRow({
+        raw_input:
+          "Notify me if this instagram account follows a new account: https://www.instagram.com/jamessangalli/",
+        clarified_statement:
+          "Notify me if this instagram account follows a new account: https://www.instagram.com/jamessangalli/",
+        trigger_conditions: ["new account follow"],
+        non_triggers: ["account unfollow", "existing follows"],
+        entities: ["James Sangalli"],
+        authoritative_domains: ["instagram.com"],
+        page_target: {
+          url,
+          site_domain: "instagram.com",
+          baseline_hash: hashExtractContent(baseline),
+          baseline_excerpt: baseline,
+          captured_at: CREATED_AT,
+        },
+      }),
+    );
+
+    expect(result.triggered).toBe(true);
+    expect(vi.mocked(detectEvents)).not.toHaveBeenCalled();
+    expect(vi.mocked(updateWatchStatus)).toHaveBeenCalledWith(
+      "w_test",
+      "u_test",
+      "triggered",
+    );
+  });
+
+  it("stays quiet when the pinned profile's following count falls", async () => {
+    const url = "https://www.instagram.com/jamessangalli/";
+    const baseline =
+      "Instagram Log In jamessangalli 256 followers 487 following James Sangalli This profile is private.";
+    const current = baseline.replace("487 following", "486 following");
+    vi.mocked(retrieveByUrls).mockResolvedValue([page(url, current)]);
+
+    const result = await runCheckForWatch(
+      watchRow({
+        clarified_statement:
+          "Notify me if this instagram account follows a new account",
+        trigger_conditions: ["new account follow"],
+        authoritative_domains: ["instagram.com"],
+        page_target: {
+          url,
+          site_domain: "instagram.com",
+          baseline_hash: hashExtractContent(baseline),
+          baseline_excerpt: baseline,
+          captured_at: CREATED_AT,
+        },
+      }),
+    );
+
+    expect(result.triggered).toBe(false);
+    expect(vi.mocked(detectEvents)).not.toHaveBeenCalled();
   });
 
   it("does not judge an edit that only repeats the baseline", async () => {

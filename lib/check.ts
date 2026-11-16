@@ -41,7 +41,7 @@ import {
   type DecideResult,
   type EvidenceRecord,
 } from "@/lib/decide";
-import { detectEvents } from "@/lib/detector";
+import { detectionFromPrimary, detectEvents } from "@/lib/detector";
 import { attachClaims } from "@/lib/claim";
 import { partitionRetrievalFilters, normalizeUrl } from "@/lib/filter";
 import { buildFindingsForNotify, type WatchFindings } from "@/lib/findings";
@@ -49,6 +49,9 @@ import {
   isSameSiteUrl,
   meaningfulAddedText,
   siteSearchSeed,
+  socialCountChange,
+  socialCountRiseQuote,
+  watchedSocialCounter,
 } from "@/lib/page-url";
 import {
   clampRecheckHours,
@@ -267,14 +270,46 @@ async function judgePinnedPage(
   sourcesRetrieved += pages.length;
   const pinned = pages[0];
   if (pinned) {
-    const unchanged =
+    const currentText = pinned.text || pinned.candidate.snippet;
+    const counter = watchedSocialCounter([
+      spec.clarified_statement,
+      ...spec.trigger_conditions,
+    ]);
+    const countChange = counter
+      ? socialCountChange(target.baseline_excerpt, currentText, counter)
+      : null;
+    if (countChange?.direction === "up") {
+      const quote = socialCountRiseQuote(countChange);
+      planState = recordFingerprint(
+        planState,
+        pinned.candidate.url,
+        pinned.contentHash,
+        now,
+      );
+      toJudge.push({
+        ...pinned.candidate,
+        snippet: quote,
+        quote,
+        published_at: now,
+        claimed_value: quote,
+        claimed_event_date: now,
+        primary_fact: {
+          confirmed: true,
+          veto: false,
+          event_date: now,
+          quote,
+          value: quote,
+        },
+      });
+    } else if (
+      countChange?.direction === "down" ||
       pinned.contentHash === target.baseline_hash ||
       isUnchangedFingerprint(
         planState,
         pinned.candidate.url,
         pinned.contentHash,
-      );
-    if (unchanged) {
+      )
+    ) {
       planState = recordFingerprint(
         planState,
         pinned.candidate.url,
@@ -283,7 +318,6 @@ async function judgePinnedPage(
       );
       changeGateSkipped = true;
     } else {
-      const currentText = pinned.text || pinned.candidate.snippet;
       const added = meaningfulAddedText(target.baseline_excerpt, currentText);
       if (!added) {
         planState = recordFingerprint(
@@ -336,10 +370,16 @@ async function judgePinnedPage(
 
   if (toJudge.length > 0) {
     assertCheckDeadline(deadlineAt);
-    const detections = await detectEvents(spec, toJudge);
+    const measured = toJudge.filter((candidate) => candidate.primary_fact);
+    const open = toJudge.filter((candidate) => !candidate.primary_fact);
+    const detections = [
+      ...measured.map((candidate) => detectionFromPrimary(candidate)),
+      ...(open.length > 0 ? await detectEvents(spec, open) : []),
+    ];
+    const judged = [...measured, ...open];
     assertCheckDeadline(deadlineAt);
-    for (let i = 0; i < toJudge.length; i++) {
-      const candidate = toJudge[i]!;
+    for (let i = 0; i < judged.length; i++) {
+      const candidate = judged[i]!;
       const detection = detections[i];
       if (!detection) continue;
       modelUsed = detection.model;
