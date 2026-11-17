@@ -45,8 +45,8 @@ const MAX_RESULTS_PER_QUERY = 5;
 const MAX_EXTRACT_URLS = 5;
 /** @dev Parallel Tavily search calls (one per search_query × topic). */
 const SEARCH_CONCURRENCY = 3;
-/** @dev Baseline: cap queries so quiet checks stay cheap. */
-const BASELINE_MAX_QUERIES = 2;
+/** @dev Baseline runs the compiled plan (up to four specific phrases). */
+const BASELINE_MAX_QUERIES = 4;
 /** @dev Deep: allow the full plan budget. */
 const DEEP_MAX_QUERIES = 4;
 /** @dev Skip extract when search already returned a usable snippet (chars). */
@@ -151,6 +151,100 @@ export function toIsoDate(
   }
 
   return null;
+}
+
+const MONTH_INDEX: Record<string, string> = {
+  jan: "01",
+  january: "01",
+  feb: "02",
+  february: "02",
+  mar: "03",
+  march: "03",
+  apr: "04",
+  april: "04",
+  may: "05",
+  jun: "06",
+  june: "06",
+  jul: "07",
+  july: "07",
+  aug: "08",
+  august: "08",
+  sep: "09",
+  sept: "09",
+  september: "09",
+  oct: "10",
+  october: "10",
+  nov: "11",
+  november: "11",
+  dec: "12",
+  december: "12",
+};
+
+const MONTH_NAME =
+  "jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?";
+
+/**
+ * @dev First calendar date in the page lead. Catches bylines the search
+ *      provider omitted, including a month glued to the author name.
+ */
+export function publishedDateFromText(text: string): string | null {
+  const lead = text.slice(0, 800);
+  const monthFirst = lead.match(
+    new RegExp(
+      `(${MONTH_NAME})(?![a-z])\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s+(20\\d{2})`,
+      "i",
+    ),
+  );
+  if (monthFirst) {
+    return calendarDay(monthFirst[3], monthFirst[1], monthFirst[2]);
+  }
+  const dayFirst = lead.match(
+    new RegExp(
+      `(?:^|\\D)(\\d{1,2})(?:st|nd|rd|th)?\\s+(${MONTH_NAME})(?![a-z]),?\\s+(20\\d{2})`,
+      "i",
+    ),
+  );
+  if (dayFirst) {
+    return calendarDay(dayFirst[3], dayFirst[2], dayFirst[1]);
+  }
+  const iso = lead.match(/\b(20\d{2})-(\d{2})-(\d{2})\b/);
+  if (iso) return toIsoDate(`${iso[1]}-${iso[2]}-${iso[3]}`);
+  return null;
+}
+
+function calendarDay(
+  year: string | undefined,
+  monthName: string | undefined,
+  day: string | undefined,
+): string | null {
+  if (!year || !monthName || !day) return null;
+  const month = MONTH_INDEX[monthName.toLowerCase()];
+  if (!month) return null;
+  const dayNum = Number(day);
+  if (dayNum < 1 || dayNum > 31) return null;
+  return toIsoDate(`${year}-${month}-${String(dayNum).padStart(2, "0")}`);
+}
+
+/** @dev A real publish date, or the fetch clock when the page gives none. */
+export function resolvePublishedAt(input: {
+  providerDate?: string | null;
+  url: string;
+  text: string;
+  retrievedAt: string;
+}): {
+  published_at: string;
+  published_at_kind: "observed" | "retrieved";
+} | null {
+  const observed =
+    toIsoDate(input.providerDate) ||
+    publishedDateFromUrl(input.url) ||
+    publishedDateFromText(input.text);
+  if (observed) {
+    return { published_at: observed, published_at_kind: "observed" };
+  }
+  const fallback = toIsoDate(null, input.retrievedAt);
+  if (!fallback) return null;
+  return { published_at: fallback, published_at_kind: "retrieved" };
 }
 
 /** @dev Infer a publish date from common CMS URL patterns when Tavily omits it. */
@@ -528,24 +622,26 @@ export async function retrieveCandidates(
   for (const result of uniqueResults) {
     if (urlLooksHistorical(result.url, spec.created_at)) continue;
 
-    const publishedAt =
-      toIsoDate(result.published_date) ||
-      publishedDateFromUrl(result.url) ||
-      toIsoDate(null, retrievedAt);
-    if (!publishedAt) continue;
-
     const key = normalizeUrl(result.url);
     const extracted = extractedByUrl.get(key);
     const snippet = truncateSnippet(
       extracted || result.content || result.title || "",
     );
+    const dated = resolvePublishedAt({
+      providerDate: result.published_date,
+      url: result.url,
+      text: `${result.title ?? ""}\n${snippet}`,
+      retrievedAt,
+    });
+    if (!dated) continue;
 
     candidates.push({
       url: result.url,
       domain: domainFromUrl(result.url),
       title: result.title || result.url,
       snippet,
-      published_at: publishedAt,
+      published_at: dated.published_at,
+      published_at_kind: dated.published_at_kind,
       retrieval_source: getRetrievalProvider(),
     });
   }
@@ -633,6 +729,7 @@ export async function retrieveByUrls(
         title: url,
         snippet: truncateSnippet(raw),
         published_at: fetchedAt,
+        published_at_kind: "retrieved",
         retrieval_source: getRetrievalProvider(),
       },
       contentHash: hashExtractContent(raw),
@@ -687,17 +784,21 @@ export async function retrieveSameSite(
     if (!isAuthoritativeUrl(result.url, [domain])) continue;
     if (pinned && normalizeUrl(result.url) === pinned) continue;
     if (urlLooksHistorical(result.url, spec.created_at)) continue;
-    const publishedAt =
-      toIsoDate(result.published_date) ||
-      publishedDateFromUrl(result.url) ||
-      toIsoDate(null, retrievedAt);
-    if (!publishedAt) continue;
+    const snippet = truncateSnippet(result.content || result.title || "");
+    const dated = resolvePublishedAt({
+      providerDate: result.published_date,
+      url: result.url,
+      text: `${result.title ?? ""}\n${snippet}`,
+      retrievedAt,
+    });
+    if (!dated) continue;
     candidates.push({
       url: result.url,
       domain: domainFromUrl(result.url),
       title: result.title || result.url,
-      snippet: truncateSnippet(result.content || result.title || ""),
-      published_at: publishedAt,
+      snippet,
+      published_at: dated.published_at,
+      published_at_kind: dated.published_at_kind,
       retrieval_source: getRetrievalProvider(),
     });
     if (candidates.length >= MAX_RESULTS_PER_QUERY) break;

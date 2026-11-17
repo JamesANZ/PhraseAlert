@@ -143,7 +143,7 @@ export function TwitterAdminQueueClient({
       );
       setStatusMsg(
         action === "post"
-          ? `Posted reply to @${updated.authorHandle}!`
+          ? `Posted on @PhraseAlert about @${updated.authorHandle}.`
           : `Dismissed @${updated.authorHandle} candidate.`,
       );
     } catch (err) {
@@ -358,7 +358,7 @@ export function TwitterAdminQueueClient({
                       disabled={loading}
                       onClick={() => void handleCandidateAction(c, "post")}
                     >
-                      Post Reply via @PhraseAlert
+                      Post on @PhraseAlert
                     </button>
                   )}
                   <button

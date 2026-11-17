@@ -84,6 +84,19 @@ describe("detectionFromJev", () => {
     expect(result.event_date_claimed).toBeNull();
   });
 
+  it("leaves the event date null when the only timestamp is the fetch clock", () => {
+    const source = candidate("https://www.thestreet.com/crypto/markets/story", {
+      published_at: "2026-11-17T01:40:00.000Z",
+      published_at_kind: "retrieved",
+    });
+    const result = detectionFromJev(source, {
+      verdict: "TRIGGERED",
+      probabilities: { TRIGGERED: 0.57, NOT_TRIGGERED: 0.3, AMBIGUOUS: 0.13 },
+      postWatch: 0.8,
+    });
+    expect(result.event_date_claimed).toBeNull();
+  });
+
   it("dates a post-watch TRIGGERED source by its published_at", () => {
     const result = detectionFromJev(source, {
       verdict: "TRIGGERED",

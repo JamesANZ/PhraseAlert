@@ -4,7 +4,10 @@
  * @dev Used for unclaimed X shadow accounts (and tweet-originating alerts) so users get notified
  *      directly on X even before creating an account on the website.
  */
+import { eq } from "drizzle-orm";
 import { getPublicAppUrl } from "@/lib/billing/stripe";
+import { db } from "@/lib/db";
+import { twitterCandidates } from "@/lib/db/schema";
 import { softTruncate, type WatchFindings } from "@/lib/findings";
 import { sharePath } from "@/lib/share";
 import { isTwitterWriteConfigured, postTweetReply } from "@/lib/twitter/client";
@@ -61,14 +64,21 @@ export async function sendWatchTriggeredTweetReply(params: {
     return;
   }
 
+  const announcement = await db
+    .select({ replyTweetId: twitterCandidates.replyTweetId })
+    .from(twitterCandidates)
+    .where(eq(twitterCandidates.tweetId, params.sourceTweetId))
+    .limit(1);
+  const announcementTweetId = announcement[0]?.replyTweetId ?? null;
+
   const text = formatWatchTriggeredTweetReply({
-    twitterHandle: params.twitterHandle,
+    twitterHandle: announcementTweetId ? null : params.twitterHandle,
     shareToken: params.shareToken,
     findings: params.findings,
   });
 
   await postTweetReply({
-    inReplyToTweetId: params.sourceTweetId,
+    inReplyToTweetId: announcementTweetId ?? params.sourceTweetId,
     text,
   });
 }

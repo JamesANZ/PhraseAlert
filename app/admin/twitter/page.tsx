@@ -34,12 +34,14 @@ export default async function TwitterAdminPage() {
           <p className="eyebrow">Admin · @PhraseAlert</p>
           <h1>X (Twitter) Discovery &amp; 1-Click Reply Queue</h1>
           <p>
-            A production cron searches the curated famous accounts every 2
-            hours and posts a specific alert reply on its own: at most 2 per
-            run and 8 per UTC day. This queue is the log of those replies.
-            Paste any X post URL to fetch its full thread and quoted post,
-            pre-compile a shared alert, and post the{" "}
-            <code>/a/&lt;token&gt;</code> reply yourself.
+            A production cron searches the curated famous accounts every 2 hours
+            and posts a specific alert on the @PhraseAlert timeline: at most 2
+            per run and 8 per UTC day. X blocks an API reply unless that account
+            mentioned @PhraseAlert, so the post links the original instead of
+            replying under it. This queue is the log of those posts. Paste any X
+            post URL to fetch its full thread and quoted post, pre-compile a
+            shared alert, and post the <code>/a/&lt;token&gt;</code> reply
+            yourself.
           </p>
         </div>
 

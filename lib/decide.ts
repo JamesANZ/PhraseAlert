@@ -16,6 +16,11 @@ import type {
 export const TRIGGER_CONFIDENCE_THRESHOLD = 0.75;
 /** @dev Higher bar for a solo trigger from a domain not explicitly marked authoritative. */
 export const NON_AUTHORITATIVE_TRIGGER_CONFIDENCE_THRESHOLD = 0.9;
+/**
+ * @dev Each source in a two-domain corroboration must clear this.
+ *      A pair of coin-flip verdicts is not independent confirmation.
+ */
+export const CORROBORATION_CONFIDENCE_THRESHOLD = 0.6;
 
 /** @dev One retrieval candidate paired with its detection result. */
 export interface EvidenceRecord {
@@ -103,6 +108,7 @@ export function hasPostWatchTriggerEvidence(
  * @dev Notification paths: (1) authoritative source ≥0.75 confidence TRIGGERED,
  *      (2) any source ≥0.9 confidence TRIGGERED, or (3) ≥2 TRIGGERED from distinct domains.
  *      Only TRIGGERED evidence with event_date_claimed on/after created_at is eligible.
+ *      Corroboration counts a source only at confidence ≥0.6.
  *      Lower-confidence single-source triggers require corroboration.
  * @param spec Watch spec (for authoritative domain list and created_at).
  * @param evidence Filtered candidates with detection results from this check.
@@ -183,9 +189,14 @@ export function decideFromEvidence(
     };
   }
 
-  const independentDomains = new Set(triggered.map((e) => e.candidate.domain));
-  if (triggered.length >= 2 && independentDomains.size >= 2) {
-    const top = triggered.sort(
+  const corroborated = triggered.filter(
+    (e) => e.detection.confidence >= CORROBORATION_CONFIDENCE_THRESHOLD,
+  );
+  const independentDomains = new Set(
+    corroborated.map((e) => e.candidate.domain),
+  );
+  if (corroborated.length >= 2 && independentDomains.size >= 2) {
+    const top = corroborated.sort(
       (a, b) => b.detection.confidence - a.detection.confidence,
     )[0];
     return {
@@ -198,15 +209,19 @@ export function decideFromEvidence(
     };
   }
 
-  if (triggered.length === 1) {
+  if (triggered.length >= 1) {
     return {
       should_notify: false,
       top_verdict: "TRIGGERED",
-      top_confidence: triggered[0].detection.confidence,
+      top_confidence: triggered.sort(
+        (a, b) => b.detection.confidence - a.detection.confidence,
+      )[0].detection.confidence,
       evidence,
       needs_corroboration: true,
       reasoning:
-        "Single trigger below the solo-source confidence threshold; requires corroboration.",
+        corroborated.length === 0
+          ? "Triggered sources were below the corroboration confidence threshold."
+          : "Single trigger below the solo-source confidence threshold; requires corroboration.",
     };
   }
 

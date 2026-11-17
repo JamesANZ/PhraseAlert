@@ -7,7 +7,7 @@ import type { WatchSpec } from "@/types";
 
 /** @dev Baseline/deep query caps — keep in sync with MODE_POLICY in index.ts. */
 const MODE_MAX_QUERIES = {
-  baseline: 2,
+  baseline: 4,
   deep: 4,
 } as const;
 
@@ -45,21 +45,21 @@ export function canonicalTopicQuery(
 }
 
 /**
- * @notice Query list actually sent to Tavily for this round.
- * @dev Baseline prepends the canonical topic query so overlapping watches collide.
- *      Deep/follow-up rounds keep the caller list (already specific).
+ * @notice Query list actually sent for this round.
+ * @dev Both modes search the caller's phrases. A generic "entity + category"
+ *      topic used to take a baseline slot, so an alert about a specific outcome
+ *      searched "binance finance" and never "makes customers whole".
  */
 export function resolveSearchQueries(
-  spec: Pick<WatchSpec, "entities" | "category">,
+  _spec: Pick<WatchSpec, "entities" | "category">,
   queries: string[],
   mode: "baseline" | "deep",
 ): string[] {
   const max = MODE_MAX_QUERIES[mode];
-  const topic = mode === "baseline" ? canonicalTopicQuery(spec) : null;
   const merged: string[] = [];
   const seen = new Set<string>();
 
-  for (const raw of topic ? [topic, ...queries] : queries) {
+  for (const raw of queries) {
     const normalized = normalizeSearchQuery(raw);
     if (!normalized || seen.has(normalized)) continue;
     seen.add(normalized);

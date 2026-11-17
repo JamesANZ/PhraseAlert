@@ -170,6 +170,15 @@ describe("decideFromEvidence", () => {
     expect(result.needs_corroboration).toBe(true);
   });
 
+  it("does not notify when two weak triggers only agree with each other", () => {
+    const result = decideFromEvidence(spec(), [
+      evidence("thestreet.com", "TRIGGERED", 0.57),
+      evidence("finance.yahoo.com", "TRIGGERED", 0.51),
+    ]);
+    expect(result.should_notify).toBe(false);
+    expect(result.needs_corroboration).toBe(true);
+  });
+
   it("notifies when two independent domains corroborate", () => {
     const result = decideFromEvidence(spec(), [
       evidence("cnn.com", "TRIGGERED", 0.8),

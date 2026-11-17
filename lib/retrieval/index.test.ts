@@ -4,7 +4,9 @@ import {
   buildSiteSearchJobs,
   diversifyResultsByDomain,
   mergePrimaryCandidates,
+  publishedDateFromText,
   publishedDateFromUrl,
+  resolvePublishedAt,
   selectExtractUrls,
   toIsoDate,
   urlLooksHistorical,
@@ -70,6 +72,69 @@ describe("toIsoDate", () => {
   });
 });
 
+describe("publishedDateFromText", () => {
+  it("reads a byline even when the month is glued to the author name", () => {
+    expect(
+      publishedDateFromText(
+        "Jim Cramer delivers blunt Bitcoin warning ANAND SINHAJAN 21, 2026 10:36 AM EST",
+      ),
+    ).toBe("2026-01-21T00:00:00.000Z");
+  });
+
+  it("reads an abbreviated month with a period", () => {
+    expect(publishedDateFromText("Updated Jan. 21, 2026")).toBe(
+      "2026-01-21T00:00:00.000Z",
+    );
+  });
+
+  it("returns null when the lead has no calendar date", () => {
+    expect(
+      publishedDateFromText("Jim Cramer prefers gold to bitcoin"),
+    ).toBeNull();
+  });
+});
+
+describe("resolvePublishedAt", () => {
+  const retrievedAt = "2026-11-17T01:40:00.000Z";
+
+  it("keeps a provider date ahead of the page text", () => {
+    expect(
+      resolvePublishedAt({
+        providerDate: "2026-11-17",
+        url: "https://www.thestreet.com/crypto/markets/story",
+        text: "JAN 21, 2026",
+        retrievedAt,
+      }),
+    ).toEqual({
+      published_at: "2026-11-17T00:00:00.000Z",
+      published_at_kind: "observed",
+    });
+  });
+
+  it("uses the page byline when the provider omits a date", () => {
+    expect(
+      resolvePublishedAt({
+        url: "https://www.thestreet.com/crypto/markets/jim-cramer-delivers-blunt-bitcoin-warning-amid-greenland-tensions",
+        text: "ANAND SINHAJAN 21, 2026 10:36 AM EST Cramer wrote on X on Jan. 21",
+        retrievedAt,
+      })?.published_at,
+    ).toBe("2026-01-21T00:00:00.000Z");
+  });
+
+  it("marks a missing date as the fetch clock", () => {
+    expect(
+      resolvePublishedAt({
+        url: "https://example.com/live",
+        text: "No calendar date here",
+        retrievedAt,
+      }),
+    ).toEqual({
+      published_at: retrievedAt,
+      published_at_kind: "retrieved",
+    });
+  });
+});
+
 describe("publishedDateFromUrl", () => {
   it("reads /YYYY/MM/DD/ CMS paths", () => {
     expect(
@@ -91,10 +156,12 @@ describe("publishedDateFromUrl", () => {
 describe("buildOpenSearchJobs", () => {
   const queries = ["q1", "q2", "q3", "q4"];
 
-  it("baseline: news-only and caps at 2 queries", () => {
+  it("baseline: news-only and caps at the compiled plan size", () => {
     expect(buildOpenSearchJobs(queries, "baseline")).toEqual([
       { query: "q1", topic: "news" },
       { query: "q2", topic: "news" },
+      { query: "q3", topic: "news" },
+      { query: "q4", topic: "news" },
     ]);
   });
 

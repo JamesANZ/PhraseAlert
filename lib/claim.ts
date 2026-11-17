@@ -6,6 +6,7 @@
  */
 import { z } from "zod";
 import { parseEventDateClaimed } from "@/lib/decide";
+import { observedPublishedAt } from "@/lib/detector";
 import { completeJson } from "@/lib/inference";
 import type { RetrievalCandidate, WatchSpec } from "@/types";
 
@@ -80,7 +81,7 @@ async function attachOne(
       `Watch created: ${spec.created_at}
 Watch: ${spec.clarified_statement}
 Title: ${candidate.title}
-Published: ${candidate.published_at}
+Published: ${observedPublishedAt(candidate) ?? "unknown — do not invent a date from when the page was fetched"}
 Source:
 ${page.slice(0, 4000)}`,
       undefined,

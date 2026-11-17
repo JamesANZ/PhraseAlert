@@ -1,6 +1,6 @@
 /**
  * @title GET|POST /api/twitter/discover/run
- * @notice Cron that searches curated famous accounts and posts new specific replies.
+ * @notice Cron that searches curated famous accounts and posts new specific alerts.
  * @dev Protected by `CRON_SECRET` Bearer token or master-account session.
  *      Posts at most 2 replies per run and 8 per UTC day. Production Vercel Cron
  *      calls this every 2 hours.

@@ -239,6 +239,12 @@ export const RetrievalCandidateSchema = z.object({
   title: z.string(),
   snippet: z.string(),
   published_at: z.string().datetime({ offset: true }),
+  /**
+   * @dev `observed` is a date from the provider, the URL, or the page text.
+   *      `retrieved` is the fetch clock, used only so an undated page can be
+   *      judged. It must not pass the post-watch lock or become the event date.
+   */
+  published_at_kind: z.enum(["observed", "retrieved"]).optional(),
   retrieval_source: z
     .enum(["fixture", "tavily", "tinyfish", "brave", "rss", "primary"])
     .default("fixture"),

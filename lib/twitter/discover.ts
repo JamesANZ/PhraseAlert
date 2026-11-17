@@ -1,6 +1,6 @@
 /**
  * @title Famous-profile X (Twitter) discovery, reply queue, and capped autopost
- * @notice Discovers future-wish tweets from curated high-profile accounts (or manual tweet URLs),
+ * @notice Discovers future-looking posts from curated high-profile accounts (or manual tweet URLs),
  *         assembles full thread context, requires `CLEAR` specificity on the first pass (silently
  *         skipping vague tweets), pre-creates the shared alert `/a/<token>`, and queues a draft reply.
  *         A scheduled run posts only drafts created on that run, up to a per-run and per-UTC-day cap.
@@ -13,7 +13,7 @@ import {
   buildTweetUrl,
   isTwitterReadConfigured,
   parseTweetIdFromInput,
-  postTweetReply,
+  postTweet,
   searchRecentTweets,
   type TwitterTweetNode,
 } from "@/lib/twitter/client";
@@ -52,6 +52,73 @@ export const FAMOUS_AUTOPOST_PER_RUN = 2;
 
 /** @notice Maximum famous-account replies posted across a UTC day. */
 export const FAMOUS_AUTOPOST_PER_DAY = 8;
+
+/** @notice How many curated accounts one autopost run searches. */
+export const FAMOUS_DISCOVERY_BATCH = 5;
+
+/** @notice Matches the production cron interval so each run advances the account rotation. */
+const DISCOVERY_SLOT_MS = 2 * 60 * 60 * 1000;
+
+/**
+ * @notice Pick the accounts this run should search.
+ * @dev A single recent-search call returns the newest matches, so searching every
+ *      account at once is dominated by whoever posts most. Rotating a batch each
+ *      two-hour slot gives the rest of the list a turn.
+ */
+export function discoveryHandlesForRun(
+  now: Date = new Date(),
+  handles: readonly string[] = DEFAULT_FAMOUS_HANDLES,
+  batchSize: number = FAMOUS_DISCOVERY_BATCH,
+): string[] {
+  if (handles.length === 0 || batchSize <= 0) return [];
+  const size = Math.min(batchSize, handles.length);
+  const slot = Math.floor(now.getTime() / DISCOVERY_SLOT_MS);
+  const start = (slot * size) % handles.length;
+  return Array.from(
+    { length: size },
+    (_, index) => handles[(start + index) % handles.length]!,
+  );
+}
+
+/**
+ * @notice Recent-search query for original posts that state something still ahead.
+ * @dev Exact wish phrases ("wonder when", "wake me up when") match almost nothing
+ *      on these accounts, so the cron was searching successfully and posting zero replies.
+ */
+export function buildFamousDiscoveryQuery(handles: readonly string[]): string {
+  const fromClause = handles
+    .map((handle) => `from:${normalizeTwitterHandle(handle)}`)
+    .filter(Boolean)
+    .join(" OR ");
+  const futureClause =
+    '(will OR "going to" OR announce OR launch OR expect OR waiting OR soon OR next OR hope)';
+  return `(${fromClause}) ${futureClause} -is:retweet -is:reply lang:en`;
+}
+
+/**
+ * @notice Text for a famous-account alert posted on the @PhraseAlert timeline.
+ * @dev Drops @mentions. Self-serve API posts cannot mention or reply to an
+ *      account that did not mention @PhraseAlert. The source URL is kept at the
+ *      end so X shows that post under ours.
+ */
+export function famousAccountPostText(params: {
+  draftReply: string;
+  tweetUrl: string;
+}): string {
+  const withoutMentions = params.draftReply
+    .replace(/@[A-Za-z0-9_]+/g, (mention) => mention.slice(1))
+    .replace(/I'll reply here/g, "I'll post here")
+    .replace(/[ \t]{2,}/g, " ")
+    .trim();
+  const sourceLink = `\n\n${params.tweetUrl}`;
+  const room = Math.max(0, 280 - sourceLink.length);
+  const body = (
+    withoutMentions.includes(params.tweetUrl)
+      ? withoutMentions.replace(params.tweetUrl, "").trim()
+      : withoutMentions
+  ).slice(0, room);
+  return `${body.trimEnd()}${sourceLink}`.slice(0, 280);
+}
 
 export type AutopostCandidate = {
   tweetId: string;
@@ -257,10 +324,10 @@ export async function evaluateTweetForDiscoveryQueue(params: {
 }
 
 /**
- * @notice Crawl recent tweets from famous handles matching future-uncertainty phrases.
+ * @notice Crawl recent future-looking posts from the accounts due this run.
  */
 export async function discoverFamousProfileWishes(
-  handles: readonly string[] = DEFAULT_FAMOUS_HANDLES,
+  handles: readonly string[] = discoveryHandlesForRun(),
 ): Promise<{
   searched: number;
   queued: TwitterCandidateRow[];
@@ -277,10 +344,7 @@ export async function discoverFamousProfileWishes(
     .map(normalizeTwitterHandle)
     .filter(Boolean)
     .slice(0, 15);
-  const fromClause = cleanHandles.map((h) => `from:${h}`).join(" OR ");
-  const wishClause =
-    '("wonder when" OR "waiting for" OR "wake me up when" OR "let me know when" OR "when will" OR "hope they announce")';
-  const query = `(${fromClause}) ${wishClause} -is:retweet -is:reply`;
+  const query = buildFamousDiscoveryQuery(cleanHandles);
 
   const tweets = await searchRecentTweets(query, 20);
   const queued: TwitterCandidateRow[] = [];
@@ -340,7 +404,7 @@ async function countPostedSince(since: Date): Promise<number> {
 
 /**
  * @notice Search famous accounts and post new specific drafts, within the per-run and daily caps.
- * @dev Older pending drafts stay in the admin queue. Already stored tweets are not replied to again.
+ * @dev Also retries drafts queued earlier today that failed to publish. Older pending drafts stay in the admin queue.
  */
 export async function runFamousDiscoveryAutopost(): Promise<{
   searched: number;
@@ -351,8 +415,26 @@ export async function runFamousDiscoveryAutopost(): Promise<{
   errors: Array<{ id: string; tweetId: string; error: string }>;
 }> {
   const crawl = await discoverFamousProfileWishes();
-  const postedToday = await countPostedSince(startOfUtcDay());
-  const selection = selectCandidatesToAutopost(crawl.queued, postedToday);
+  const dayStart = startOfUtcDay();
+  const postedToday = await countPostedSince(dayStart);
+  const pendingToday = await db
+    .select()
+    .from(twitterCandidates)
+    .where(
+      and(
+        eq(twitterCandidates.status, "pending"),
+        gte(twitterCandidates.createdAt, dayStart),
+      ),
+    )
+    .orderBy(desc(twitterCandidates.createdAt));
+  const seen = new Set<string>();
+  const pool = [];
+  for (const candidate of [...crawl.queued, ...pendingToday]) {
+    if (seen.has(candidate.id)) continue;
+    seen.add(candidate.id);
+    pool.push(candidate);
+  }
+  const selection = selectCandidatesToAutopost(pool, postedToday);
   const posted: TwitterCandidateRow[] = [];
   const errors: Array<{ id: string; tweetId: string; error: string }> = [];
 
@@ -391,7 +473,9 @@ export async function runFamousDiscoveryAutopost(): Promise<{
 }
 
 /**
- * @notice Post a queued candidate reply via `@PhraseAlert` or mark it dismissed.
+ * @notice Post a queued famous-account alert on the @PhraseAlert timeline, or dismiss it.
+ * @dev This is an original post that links the source tweet. A reply under that
+ *      tweet is rejected unless the author mentioned @PhraseAlert.
  */
 export async function actOnTwitterCandidate(params: {
   id: string;
@@ -415,11 +499,11 @@ export async function actOnTwitterCandidate(params: {
     return updated[0] ?? null;
   }
 
-  const replyText = (params.customReplyText ?? candidate.draftReply).trim();
-  const posted = await postTweetReply({
-    inReplyToTweetId: candidate.tweetId,
-    text: replyText,
+  const replyText = famousAccountPostText({
+    draftReply: (params.customReplyText ?? candidate.draftReply).trim(),
+    tweetUrl: candidate.tweetUrl,
   });
+  const posted = await postTweet({ text: replyText });
 
   const updated = await db
     .update(twitterCandidates)

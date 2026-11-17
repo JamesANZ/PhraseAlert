@@ -242,7 +242,10 @@ function clipChange(value: string): string {
  * @dev A one-number edit is a change. Case-only differences are not. Additions,
  *      removals, and in-place edits each get a before/after the model can judge.
  */
-export function pageTextChange(baseline: string, current: string): string | null {
+export function pageTextChange(
+  baseline: string,
+  current: string,
+): string | null {
   const beforeWords = words(baseline);
   const afterWords = words(current);
   const beforeKey = beforeWords.map((word) => word.toLowerCase());

@@ -507,12 +507,9 @@ export async function assembleTweetContext(
   };
 }
 
-/**
- * @notice Post a reply tweet on X as `@PhraseAlert`.
- */
-export async function postTweetReply(params: {
-  inReplyToTweetId: string;
+async function postTweetBody(body: {
   text: string;
+  reply?: { in_reply_to_tweet_id: string };
 }): Promise<{ id: string }> {
   const apiKey = process.env.TWITTER_API_KEY;
   const apiSecret = process.env.TWITTER_API_SECRET;
@@ -521,7 +518,7 @@ export async function postTweetReply(params: {
 
   if (!apiKey || !apiSecret || !accessToken || !accessTokenSecret) {
     throw new Error(
-      "X write credentials (TWITTER_API_KEY, TWITTER_API_SECRET, TWITTER_ACCESS_TOKEN, TWITTER_ACCESS_TOKEN_SECRET) are required to post replies.",
+      "X write credentials (TWITTER_API_KEY, TWITTER_API_SECRET, TWITTER_ACCESS_TOKEN, TWITTER_ACCESS_TOKEN_SECRET) are required to post.",
     );
   }
 
@@ -541,12 +538,7 @@ export async function postTweetReply(params: {
       Authorization: authHeader,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({
-      text: params.text.slice(0, 280),
-      reply: {
-        in_reply_to_tweet_id: params.inReplyToTweetId,
-      },
-    }),
+    body: JSON.stringify(body),
   });
 
   if (!res.ok) {
@@ -559,6 +551,34 @@ export async function postTweetReply(params: {
     throw new Error("X POST /2/tweets returned no tweet ID");
   }
   return { id: json.data.id };
+}
+
+/**
+ * @notice Post an original tweet on X as `@PhraseAlert`.
+ * @dev Self-serve X API access rejects replies and quote posts unless the other
+ *      account mentioned @PhraseAlert. Famous-account alerts use this instead.
+ */
+export async function postTweet(params: {
+  text: string;
+}): Promise<{ id: string }> {
+  return postTweetBody({ text: params.text.slice(0, 280) });
+}
+
+/**
+ * @notice Post a reply tweet on X as `@PhraseAlert`.
+ * @dev Only succeeds when the target post mentions @PhraseAlert, quotes it, or
+ *      was written by this account.
+ */
+export async function postTweetReply(params: {
+  inReplyToTweetId: string;
+  text: string;
+}): Promise<{ id: string }> {
+  return postTweetBody({
+    text: params.text.slice(0, 280),
+    reply: {
+      in_reply_to_tweet_id: params.inReplyToTweetId,
+    },
+  });
 }
 
 /**

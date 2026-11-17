@@ -318,9 +318,10 @@ export default function HomePage() {
                 </h3>
               </div>
               <p className="feature-body">
-                Email when an alert triggers, on every plan, plus a weekly digest
-                of your alerts and related public findings. SMS on Plus and Max
-                after you save a phone number, and signed webhooks on Max.
+                Email when an alert triggers, on every plan, plus a weekly
+                digest of your alerts and related public findings. SMS on Plus
+                and Max after you save a phone number, and signed webhooks on
+                Max.
               </p>
             </article>
             <article className="feature-card">
@@ -358,10 +359,9 @@ export default function HomePage() {
                 <h3 className="feature-title">Daily trends</h3>
               </div>
               <p className="feature-body">
-                Browse{" "}
-                <Link href="/trends">today&apos;s suggested alerts</Link> from
-                Google searches, grouped by category or country. The same board
-                for everyone. Pick one to start an alert.
+                Browse <Link href="/trends">today&apos;s suggested alerts</Link>{" "}
+                from Google searches, grouped by category or country. The same
+                board for everyone. Pick one to start an alert.
               </p>
             </article>
             <article className="feature-card">
@@ -374,9 +374,9 @@ export default function HomePage() {
                 </h3>
               </div>
               <p className="feature-body">
-                Run a check now, star alerts, filter by status or category, pause
-                or resume, and edit source limits later. Pay monthly, or pay
-                one month at a time by card.
+                Run a check now, star alerts, filter by status or category,
+                pause or resume, and edit source limits later. Pay monthly, or
+                pay one month at a time by card.
               </p>
             </article>
           </div>
@@ -416,9 +416,9 @@ export default function HomePage() {
               </div>
               <p className="step-label">We check for you</p>
               <p className="step-body">
-                PhraseAlert checks official feeds and the news on your plan&apos;s
-                schedule. Page alerts stay on that site. Guides, old articles,
-                and conditions that are already true do not trigger.
+                PhraseAlert checks official feeds and the news on your
+                plan&apos;s schedule. Page alerts stay on that site. Guides, old
+                articles, and conditions that are already true do not trigger.
               </p>
             </div>
             <div className="step reveal">

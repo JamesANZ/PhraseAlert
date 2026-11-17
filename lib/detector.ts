@@ -40,6 +40,14 @@ const DETECT_QUESTIONS = {
   ),
 };
 
+/** @dev Publish time from the page itself. A fetch clock is not a publish time. */
+export function observedPublishedAt(
+  candidate: Pick<RetrievalCandidate, "published_at" | "published_at_kind">,
+): string | null {
+  if (candidate.published_at_kind === "retrieved") return null;
+  return candidate.published_at;
+}
+
 function detectionState(spec: WatchSpec, candidate: RetrievalCandidate) {
   const passage = candidate.quote?.trim() || candidate.snippet;
   return {
@@ -51,7 +59,7 @@ function detectionState(spec: WatchSpec, candidate: RetrievalCandidate) {
     },
     source: {
       domain: candidate.domain,
-      published_at: candidate.published_at,
+      published_at: observedPublishedAt(candidate),
       title: candidate.title,
       snippet: passage,
       claimed_value: candidate.claimed_value ?? null,
@@ -69,7 +77,8 @@ function percent(p: number): string {
  * @notice Map Jev answers onto the DetectionResult the decide layer expects.
  * @dev An extracted event date wins over published_at, including when it is
  *      older than the article. That stops a recap from notifying. With no
- *      extracted date, a post-watch TRIGGERED source is dated by published_at.
+ *      extracted date, a post-watch TRIGGERED source is dated by an observed
+ *      published_at. A fetch-time fallback is not an observed date.
  */
 export function detectionFromJev(
   candidate: RetrievalCandidate,
@@ -104,7 +113,8 @@ export function detectionFromJev(
     reasoning,
     event_date_claimed:
       verdict === "TRIGGERED"
-        ? claimedDate || (postWatchConfirmed ? candidate.published_at : null)
+        ? claimedDate ||
+          (postWatchConfirmed ? observedPublishedAt(candidate) : null)
         : null,
   };
 }

@@ -31,19 +31,23 @@ describe("canonicalTopicQuery", () => {
 });
 
 describe("resolveSearchQueries", () => {
-  it("baseline prepends the topic query and keeps one specific phrase", () => {
+  it("baseline searches the specific phrases and skips the generic topic", () => {
     expect(
       resolveSearchQueries(
-        { entities: ["Australian partner visa"], category: "Law" },
+        { entities: ["Binance"], category: "Finance" },
         [
-          "Australian partner visa fees increase 2026",
-          "Home Affairs partner visa fee change confirmed",
+          "Binance 2026 hack customer compensation",
+          "Binance reimburses hack victims",
+          "Binance hack restitution 2026",
+          "Binance makes customers whole after hack",
         ],
         "baseline",
       ),
     ).toEqual([
-      "australian partner visa law",
-      "Australian partner visa fees increase 2026",
+      "Binance 2026 hack customer compensation",
+      "Binance reimburses hack victims",
+      "Binance hack restitution 2026",
+      "Binance makes customers whole after hack",
     ]);
   });
 
@@ -57,13 +61,13 @@ describe("resolveSearchQueries", () => {
     ).toEqual(["official confirmation bitcoin ETF approved"]);
   });
 
-  it("does not duplicate when the first query is already the topic string", () => {
+  it("drops duplicate phrases after punctuation normalization", () => {
     expect(
       resolveSearchQueries(
         { entities: ["Bitcoin"], category: "Finance" },
-        ["bitcoin finance", "Bitcoin ETF approved"],
+        ["Bitcoin ETF approved", "bitcoin etf approved!"],
         "baseline",
       ),
-    ).toEqual(["bitcoin finance", "Bitcoin ETF approved"]);
+    ).toEqual(["Bitcoin ETF approved"]);
   });
 });

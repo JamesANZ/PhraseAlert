@@ -206,6 +206,7 @@ export function formatWatchCreatedReplyText(params: {
   activeCount: number;
   limit: number;
   isFamousDiscovery?: boolean;
+  sourceTweetUrl?: string | null;
   appUrl?: string;
 }): string {
   const handle = normalizeTwitterHandle(params.authorHandle);
@@ -214,9 +215,10 @@ export function formatWatchCreatedReplyText(params: {
   const unlimited = isUnlimitedWatchLimit(params.limit);
   if (params.isFamousDiscovery) {
     const quotaNote = unlimited
-      ? `${params.activeCount} active for @${handle}`
-      : `${params.activeCount}/${params.limit} free alerts active for @${handle}`;
-    return `Set up a live alert for this (${quotaNote}): ${url}\n\nI'll reply here when credible evidence confirms it happened, or sign in with X on the site to manage it.`;
+      ? `${params.activeCount} active`
+      : `${params.activeCount}/${params.limit} free alerts active`;
+    const source = params.sourceTweetUrl ? `\n\n${params.sourceTweetUrl}` : "";
+    return `Set up a live alert for this (${quotaNote}): ${url}\n\nI'll post here when credible evidence confirms it happened.${source}`;
   }
   if (unlimited) {
     return `@${handle} Watching this (${params.activeCount} active): ${url}\n\nI'll reply here when credible evidence confirms it happened.`;
@@ -299,6 +301,7 @@ export async function createClearedWatchForTwitterUser(params: {
         activeCount: currentActive,
         limit,
         isFamousDiscovery: params.isFamousDiscovery,
+        sourceTweetUrl: tweetUrl,
       }),
       alreadyExisted: true,
     };
@@ -355,6 +358,7 @@ export async function createClearedWatchForTwitterUser(params: {
       activeCount: nextActive,
       limit,
       isFamousDiscovery: params.isFamousDiscovery,
+      sourceTweetUrl: tweetUrl,
     }),
     alreadyExisted: false,
   };
