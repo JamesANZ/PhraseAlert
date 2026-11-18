@@ -5,6 +5,7 @@ import {
   refreshTrendBoard,
   resolveTrendView,
   suggestTrendAlerts,
+  trendCardTitle,
   visibleTrendGroups,
   type PickedTrend,
   type TrendAlert,
@@ -420,5 +421,32 @@ describe("suggestTrendAlerts", () => {
       }),
     });
     expect(alerts.map((alert) => alert.query)).toEqual(["cash rate"]);
+  });
+});
+
+describe("trendCardTitle", () => {
+  it("turns a raw search into the subject of the alert", () => {
+    expect(
+      trendCardTitle({
+        query: "brasil singapura",
+        suggestion:
+          "Notify me when Brazil and Singapore finish their football match and the official final score, including the winner and both goal totals, is published.",
+      }),
+    ).toBe("Brazil and Singapore finish their football match");
+  });
+
+  it("keeps a real headline and a Chinese title", () => {
+    expect(
+      trendCardTitle({
+        query: "How Ukraine struck the Kerch bridge, a symbol of Putin’s rule",
+        suggestion: "Notify me when Ukraine releases the investigation.",
+      }),
+    ).toBe("How Ukraine struck the Kerch bridge, a symbol of Putin’s rule");
+    expect(
+      trendCardTitle({
+        query: "普京抵达深圳",
+        suggestion: "Notify me when Putin's visit ends.",
+      }),
+    ).toBe("普京抵达深圳");
   });
 });

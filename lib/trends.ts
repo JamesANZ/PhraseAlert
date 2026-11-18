@@ -155,6 +155,37 @@ export interface PickedTrend {
   imageUrl?: string;
 }
 
+/**
+ * @notice A card title. Raw search fragments are replaced with the alert's subject.
+ */
+export function trendCardTitle(item: Pick<TrendAlert, "query" | "suggestion">): string {
+  const query = item.query.trim();
+  if (isReadableTitle(query)) return query;
+  const fromSuggestion = titleFromSuggestion(item.suggestion);
+  return fromSuggestion || query;
+}
+
+function isReadableTitle(query: string): boolean {
+  if (/[\u3400-\u9fff]/.test(query) && query.length >= 4) return true;
+  if (query.length >= 48) return true;
+  const words = query.split(/\s+/).filter(Boolean);
+  if (words.length >= 6) return true;
+  const capitalWords = words.filter((word) => /^[A-Z0-9]/.test(word)).length;
+  return words.length >= 3 && capitalWords >= Math.ceil(words.length / 2);
+}
+
+function titleFromSuggestion(suggestion: string): string {
+  const stripped = suggestion
+    .replace(/^Notify me when\s+/i, "")
+    .replace(/[.。]+$/g, "")
+    .trim();
+  const clause = stripped.split(/\s+and\s+(?:the|a|an|both)\s+/i)[0]?.trim() ?? "";
+  const words = clause.split(/\s+/).filter(Boolean).slice(0, 12);
+  if (words.length < 2) return "";
+  const title = words.join(" ");
+  return title.charAt(0).toUpperCase() + title.slice(1);
+}
+
 /** @notice A cached suggested alert. */
 export interface TrendAlert {
   query: string;

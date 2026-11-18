@@ -14,6 +14,7 @@ import {
 } from "@/lib/trend-sources";
 import {
   resolveTrendView,
+  trendCardTitle,
   trendCategories,
   visibleTrendGroups,
   type TrendAlert,
@@ -149,7 +150,7 @@ export default async function TrendingPage({
                             <span className="trending-place">{item.countryName}</span>
                           </div>
                           <div className="trending-body">
-                            <h3>{item.query}</h3>
+                            <h3>{trendCardTitle(item)}</h3>
                             <p className="trending-suggestion">{item.suggestion}</p>
                             <div className="trending-card-foot">
                               <ul className="trending-sources">
