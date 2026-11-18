@@ -37,7 +37,7 @@ Each watch is timestamped at creation. Only information with a confirmed event d
 - **Verified claims & early findings** — Extracts the exact quote, claimed value, and event date before judging with TypeSafe Jev (`jev-latest`). Checks that surface relevant post-watch coverage without triggering still save findings and pin them as unread on **My alerts**.
 - **Smart dashboard & personalized suggestions** — Filter by **Active**, **Starred**, **Inactive** (paused), **Findings**, or **Triggered**, search by text, and filter by auto-assigned category. Unread findings stay pinned until you open the alert or choose **Mark all as read**. **Check now** runs one check on an active alert. Suggestions are personalized from your alerts (starred first); an empty account uses a shared live-news set. Only phrases that pass the specificity check are shown.
 - **Ask on X** — Mention @PhraseAlert, or reply in a thread, with a future event. A one-minute cron reads the thread, turns it into a specific alert, and replies on X with a share link. Vague phrases get up to two clarification replies; answer "yes" or with a clearer phrase. The alert is stored on a shadow account until you sign in with X or connect that account on Billing or My alerts, which merges it into your account and counts it toward your plan limit. When it triggers, PhraseAlert replies on the original post. Unclaimed accounts are notified on X, not by email. Every 2 hours a production cron searches a curated set of famous accounts and, when a post compiles into a specific alert, publishes it on the @PhraseAlert timeline with a link to the original. X's self-serve API rejects a reply unless that account mentioned @PhraseAlert. The cron posts at most 2 per run and 8 per UTC day. `/admin/twitter` is the log of those replies and can still paste a post URL to queue one by hand.
-- **Daily trends** — `/trends` is one public board of suggested alerts from Google's daily Trending Now lists. It covers 12 countries, grouped by category or by country, and keeps two specific phrases per category in each country. The board refreshes at 06:00 UTC and is shared by every visitor. Choosing a phrase opens the alert composer.
+- **Daily trending** — `/trending` is one public board of suggested alerts. A cron at 06:00 UTC reads Google Trends, Google News, Reddit, X, Weibo, Baidu, and Zhihu, merges the biggest topics, and stores one board for every visitor. The page only reads that cache. Choosing a phrase opens the alert composer. `/trends` redirects here.
 - **Unlisted share links & shared search groups** — Every alert has an unlisted link (`/a/[token]`) showing its status, category, pinned page or source limits, and findings. Viewing the link does not notify anyone. Signed-in visitors can copy it in one click. A watching copy counts toward that person's active-alert limit and sends that person's own email, SMS, or webhook. Copies of one alert share a single search and judgment, run on the fastest plan in the group, and keep the original event window. Copying a paused alert starts it as watching. Copying a triggered alert saves it as already triggered, does not send a new notification, and does not use an active slot.
 - **Multi-channel notifications & weekly digest** — HTML email via Resend on every plan when a check triggers, Twilio SMS on Plus and Max when a phone number is saved, and HMAC-SHA256 signed outbound webhooks on Max. Alerts that started from an X post also get a reply on that post. A weekly digest is on by default and can be paused. It combines that person's weekly triggers and findings with anonymized, entity-matched public findings from other alerts (page-specific alerts stay out of the public section). Unsubscribe links follow RFC 8058.
 
@@ -130,7 +130,7 @@ app/
   page.tsx                        Landing page (composer, examples, features, pricing)
   login/page.tsx                  Google sign-in, and X when OAuth is configured
   billing/page.tsx                Plan, checkout, digest, SMS, Max webhook, Connect X
-  trends/page.tsx                 Public daily Google Trends alert board
+  trending/page.tsx               Public daily trending alert board
   admin/twitter/page.tsx          Famous-profile X reply log and manual queue
   watches/page.tsx                My alerts dashboard (filters, categories, search, suggestions)
   watches/new/page.tsx            Create, link-intent, page-suggestions, and clarify flow
@@ -152,7 +152,7 @@ app/
   api/twitter/connect/callback/   Finish the link and merge shadow alerts
   api/twitter/discover/           Famous-profile discovery queue
   api/twitter/discover/run/       Famous-account autopost cron (every 2 hours, 8/day)
-  api/trends/refresh/             Rebuild the shared trends board (daily 06:00 UTC)
+  api/trends/refresh/             Rebuild the shared trending board (daily 06:00 UTC)
   api/digest/run/                 Weekly personal + collective digest cron (Mondays 08:00 UTC)
   api/digest/preferences/         GET|PUT weekly digest opt-in/out
   api/digest/unsubscribe/         One-click HMAC-signed unsubscribe / re-subscribe

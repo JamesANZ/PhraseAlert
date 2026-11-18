@@ -356,12 +356,12 @@ export default function HomePage() {
                 <span className="feature-icon-badge" aria-hidden="true">
                   <BellIcon size={17} ringing />
                 </span>
-                <h3 className="feature-title">Daily trends</h3>
+                <h3 className="feature-title">Daily trending</h3>
               </div>
               <p className="feature-body">
-                Browse <Link href="/trends">today&apos;s suggested alerts</Link>{" "}
-                from Google searches, grouped by category or country. The same
-                board for everyone. Pick one to start an alert.
+                Browse <Link href="/trending">today&apos;s suggested alerts</Link>{" "}
+                from news, Reddit, X, and the Chinese internet. The same board
+                for everyone, refreshed once a day. Pick one to start an alert.
               </p>
             </article>
             <article className="feature-card">

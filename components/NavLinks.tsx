@@ -13,11 +13,11 @@ export function NavLinks({ signedIn }: { signedIn: boolean }) {
       <a href="/#how">How it works</a>
       <a href="/#pricing">Pricing</a>
       <Link
-        href="/trends"
-        className={pathname.startsWith("/trends") ? "is-active" : undefined}
-        aria-current={pathname.startsWith("/trends") ? "page" : undefined}
+        href="/trending"
+        className={pathname.startsWith("/trending") ? "is-active" : undefined}
+        aria-current={pathname.startsWith("/trending") ? "page" : undefined}
       >
-        Trends
+        Trending
       </Link>
       {signedIn && (
         <Link

@@ -396,7 +396,7 @@ export const twitterClarifications = pgTable(
 
 /**
  * @title trend_boards
- * @notice One worldwide daily board of suggested alerts from Google Trends.
+ * @notice One worldwide daily board of suggested alerts from public trend lists.
  */
 export const trendBoards = pgTable("trend_boards", {
   cacheKey: text("cache_key").primaryKey(),

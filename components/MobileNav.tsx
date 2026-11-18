@@ -67,13 +67,13 @@ export function MobileNav({
                 Pricing
               </a>
               <Link
-                href="/trends"
+                href="/trending"
                 className={
-                  pathname.startsWith("/trends") ? "is-active" : undefined
+                  pathname.startsWith("/trending") ? "is-active" : undefined
                 }
                 onClick={closeMenu}
               >
-                Trends
+                Trending
               </Link>
               {signedIn && (
                 <>

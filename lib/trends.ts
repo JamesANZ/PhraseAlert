@@ -6,6 +6,15 @@
 import { z } from "zod";
 import { checkSpecificity } from "@/lib/compiler";
 import { completeJson } from "@/lib/inference";
+import {
+  collectPublicTrends,
+  mergeSourceHits,
+  balanceTopics,
+  type CollectedSources,
+  type MergedTopic,
+  type SourceHit,
+  type TrendSourceRef,
+} from "@/lib/trend-sources";
 import type { VaguenessResult } from "@/types";
 
 /** @notice How many active trends to keep in each category for one country. */
@@ -13,6 +22,9 @@ export const TRENDS_PER_CATEGORY = 2;
 
 /** @notice Model batch size for alert sentences. */
 export const TREND_SUGGESTION_BATCH = 20;
+
+/** @notice Topics sent to the model after every list is merged. */
+export const TREND_TOPIC_CAP = 60;
 
 /** @notice Shared cache key. One worldwide board. */
 export const TREND_BOARD_KEY = "world";
@@ -86,6 +98,12 @@ const CATEGORY_IDS = Object.fromEntries(
   ]),
 ) as Record<TrendCategory, number>;
 
+const TrendSourceSchema = z.object({
+  kind: z.enum(["google", "news", "reddit", "x", "weibo", "baidu", "zhihu"]),
+  label: z.string().min(1),
+  url: z.string().min(1).optional(),
+});
+
 const TrendAlertSchema = z.object({
   query: z.string().min(1),
   suggestion: z.string().min(1),
@@ -93,11 +111,15 @@ const TrendAlertSchema = z.object({
   countryCode: z.string().min(1),
   countryName: z.string().min(1),
   volume: z.number(),
+  heat: z.number().optional(),
+  imageUrl: z.string().min(1).optional(),
+  sources: z.array(TrendSourceSchema).optional(),
 });
 
 const TrendBoardSchema = z.object({
   fetchedAt: z.string().min(1),
   items: z.array(TrendAlertSchema),
+  failures: z.array(z.string()).optional(),
 });
 
 const SuggestionBatchSchema = z.object({
@@ -105,6 +127,7 @@ const SuggestionBatchSchema = z.object({
     z.object({
       id: z.string(),
       suggestion: z.string(),
+      category: z.string().optional(),
     }),
   ),
 });
@@ -121,11 +144,15 @@ export interface RawTrend {
 /** @notice A search kept for one country and one category. */
 export interface PickedTrend {
   query: string;
-  category: TrendCategory;
+  category: TrendCategory | null;
   countryCode: string;
   countryName: string;
   volume: number;
   breakdown: string[];
+  heat?: number;
+  sources?: TrendSourceRef[];
+  detail?: string;
+  imageUrl?: string;
 }
 
 /** @notice A cached suggested alert. */
@@ -136,12 +163,16 @@ export interface TrendAlert {
   countryCode: string;
   countryName: string;
   volume: number;
+  heat?: number;
+  imageUrl?: string;
+  sources?: TrendSourceRef[];
 }
 
 /** @notice The daily board stored for every visitor. */
 export interface TrendBoard {
   fetchedAt: string;
   items: TrendAlert[];
+  failures?: string[];
 }
 
 /** @notice One category section on the page. */
@@ -178,6 +209,10 @@ export interface TrendRefreshDeps {
     classification: VaguenessResult["classification"];
     gaps: string[];
   }>;
+  /** @notice News, Reddit, X, and Chinese hot lists. Tests inject an empty result. */
+  fetchSources?: () => Promise<CollectedSources>;
+  /** @notice Manual rerun. The daily cron leaves this unset and skips a board stored today. */
+  force?: boolean;
 }
 
 /** @notice Outcome of a daily refresh. */
@@ -187,18 +222,23 @@ export interface TrendRefreshResult {
   failures: string[];
 }
 
-const SUGGEST_SYSTEM = `You write event-watch sentences for trending searches.
+const SUGGEST_SYSTEM = `You write event-watch sentences for trending topics.
 Return ONLY valid JSON with this shape:
-{ "alerts": [ { "id": "0", "suggestion": "Notify me when ..." } ] }
+{ "alerts": [ { "id": "0", "suggestion": "Notify me when ...", "category": "Politics" } ] }
 
 Rules:
-- Write one suggestion for each id you can turn into a future event. Omit an id when the search cannot become one.
-- Each suggestion describes one real-world event a human could mark yes/no after the fact.
-- Include the facts that make it specific: who, where, what threshold, or which product.
-- Write in English.
-- Name the country in the sentence when the event is local to that country.
-- Write what to watch for next. Do not summarize a result that has already happened.
-- Keep each sentence between 12 and 280 characters.`;
+- Write one suggestion for each id you can turn into a future event. Omit an id when the topic cannot become one.
+- Each suggestion is one real-world outcome a person could later mark yes or no.
+- Use the context. Name the people, teams, companies, places, products, and numbers it actually gives.
+- Translate a non-English topic into English. Keep the original names.
+- Say what to watch for next. Do not stop at a result that has already happened.
+- For a match or election, name both sides and watch for the final result. Do not invent the winner.
+- When the context is only a short name, expand it into the specific public event that name refers to.
+- Do not invent a score, a date, or a winner.
+- Write 80 to 340 characters.
+- Example: "Notify me when Argentina and Costa Rica finish their football match and the official final score, including the winner and both goal totals, is published."
+- Include "category" as one of: Politics, Finance, Sports, Technology, Science, Health, Travel, Weather, Law, Entertainment.
+- Use the category hint when it still fits the topic.`;
 
 /**
  * @notice True when both instants fall on the same UTC calendar day.
@@ -352,7 +392,7 @@ export function visibleTrendGroups(
       .filter((item) => item.category === category)
       .sort(
         (a, b) =>
-          b.volume - a.volume ||
+          (b.heat ?? b.volume) - (a.heat ?? a.volume) ||
           a.countryName.localeCompare(b.countryName) ||
           a.query.localeCompare(b.query),
       ),
@@ -389,14 +429,20 @@ export async function suggestTrendAlerts(
       for (const row of body.alerts) {
         const trend = byId.get(row.id);
         const suggestion = cleanSuggestion(row.suggestion);
-        if (!trend || !suggestion) continue;
+        const category = resolveTrendCategory(row.category) ?? trend?.category;
+        if (!trend || !suggestion || !category) continue;
         drafted.push({
           query: trend.query,
           suggestion,
-          category: trend.category,
+          category,
           countryCode: trend.countryCode,
           countryName: trend.countryName,
           volume: trend.volume,
+          ...(trend.heat != null ? { heat: trend.heat } : {}),
+          ...(trend.imageUrl ? { imageUrl: trend.imageUrl } : {}),
+          ...(trend.sources && trend.sources.length > 0
+            ? { sources: trend.sources }
+            : {}),
         });
       }
       const kept = await keepSpecificTrendAlerts(drafted, verifySpecificity);
@@ -417,7 +463,11 @@ export async function refreshTrendBoard(
 ): Promise<TrendRefreshResult> {
   const now = deps.now ?? new Date();
   const existing = await deps.store.get();
-  if (existing && isSameUtcDay(new Date(existing.board.fetchedAt), now)) {
+  if (
+    !deps.force &&
+    existing &&
+    isSameUtcDay(new Date(existing.board.fetchedAt), now)
+  ) {
     return {
       status: "skipped",
       count: existing.board.items.length,
@@ -426,7 +476,7 @@ export async function refreshTrendBoard(
   }
 
   const failures: string[] = [];
-  const picked: PickedTrend[] = [];
+  const hits: SourceHit[] = [];
   const fetchHtml = deps.fetchHtml ?? fetchTrendingHtml;
   const fetched = await mapPool(
     [...TREND_COUNTRIES],
@@ -450,12 +500,28 @@ export async function refreshTrendBoard(
       failures.push(result.country.code);
       continue;
     }
-    picked.push(...pickTrendsForCountry(result.trends, result.country));
+    hits.push(
+      ...googlePicksToHits(
+        pickTrendsForCountry(result.trends, result.country),
+        trendingUrl(result.country.code),
+      ),
+    );
   }
 
+  const collect = deps.fetchSources ?? collectPublicTrends;
+  try {
+    const extra = await collect();
+    hits.push(...extra.trends);
+    failures.push(...extra.failures);
+  } catch (err) {
+    console.warn("[trends] source fetch failed", err);
+    failures.push("sources");
+  }
+
+  const picked = capMergedTopics(mergeSourceHits(hits));
   const items = await suggestTrendAlerts(picked, {
     ...deps,
-    deadlineAt: now.getTime() + TREND_REFRESH_BUDGET_MS,
+    deadlineAt: Date.now() + TREND_REFRESH_BUDGET_MS,
   });
   if (items.length === 0) {
     return {
@@ -465,7 +531,11 @@ export async function refreshTrendBoard(
     };
   }
 
-  const board: TrendBoard = { fetchedAt: now.toISOString(), items };
+  const board: TrendBoard = {
+    fetchedAt: now.toISOString(),
+    items,
+    failures,
+  };
   await deps.store.save(board, new Date(now.getTime() + TREND_BOARD_TTL_MS));
   return { status: "stored", count: items.length, failures };
 }
@@ -548,8 +618,12 @@ function batchPrompt(batch: Array<{ trend: PickedTrend; id: string }>): string {
       return [
         `- id: ${id}`,
         `  country: ${trend.countryName}`,
-        `  category: ${trend.category}`,
+        trend.category ? `  category: ${trend.category}` : "",
+        trend.sources && trend.sources.length > 0
+          ? `  sources: ${trend.sources.map((source) => source.label).join(", ")}`
+          : "",
         `  search: ${trend.query}`,
+        trend.detail ? `  context: ${trend.detail}` : "",
         related.length > 0 ? `  related: ${related.join(", ")}` : "",
       ]
         .filter(Boolean)
@@ -585,7 +659,7 @@ function cleanSuggestion(value: string): string | null {
     .replace(/\s+/g, " ")
     .trim()
     .replace(/^["']+|["']+$/g, "");
-  if (trimmed.length < 12 || trimmed.length > 280) return null;
+  if (trimmed.length < 80 || trimmed.length > 360) return null;
   return trimmed;
 }
 
@@ -606,6 +680,70 @@ async function mapPool<T, R>(
   const workers = Math.min(limit, items.length);
   await Promise.all(Array.from({ length: workers }, () => worker()));
   return results;
+}
+
+function googlePicksToHits(picks: PickedTrend[], url: string): SourceHit[] {
+  const best = new Map<string, PickedTrend>();
+  for (const pick of picks) {
+    const key = pick.query.toLowerCase();
+    const prev = best.get(key);
+    if (!prev || pick.volume > prev.volume) best.set(key, pick);
+  }
+  const ranked = [...best.values()].sort(
+    (a, b) => b.volume - a.volume || a.query.localeCompare(b.query),
+  );
+  return ranked.map((pick, index) => ({
+    title: pick.query,
+    kind: "google",
+    label: "Google",
+    url,
+    rank: index + 1,
+    countryCode: pick.countryCode,
+    countryName: pick.countryName,
+    category: pick.category ?? undefined,
+    volume: pick.volume,
+    breakdown: pick.breakdown,
+  }));
+}
+
+function capMergedTopics(topics: MergedTopic[]): PickedTrend[] {
+  return balanceTopics(topics, TREND_TOPIC_CAP).map((topic) => ({
+    query: topic.query,
+    category: resolveTrendCategory(topic.category) ?? guessTrendCategory(topic.query),
+    countryCode: topic.countryCode,
+    countryName: topic.countryName,
+    volume: topic.volume,
+    breakdown: topic.breakdown,
+    heat: topic.heat,
+    sources: topic.sources,
+    ...(topic.detail ? { detail: topic.detail } : {}),
+    ...(topic.imageUrl ? { imageUrl: topic.imageUrl } : {}),
+  }));
+}
+
+function resolveTrendCategory(value: string | null | undefined): TrendCategory | null {
+  if (!value) return null;
+  return (
+    TREND_CATEGORY_ORDER.find(
+      (category) => category.toLowerCase() === value.trim().toLowerCase(),
+    ) ?? null
+  );
+}
+
+function guessTrendCategory(title: string): TrendCategory | null {
+  const hints: Array<[TrendCategory, RegExp]> = [
+    ["Sports", /\b(nfl|nba|mlb|nhl|fifa|olympic|premier league|world cup|grand prix)\b/i],
+    ["Finance", /\b(stock|shares|bitcoin|nasdaq|fed\b|interest rate|ipo|wall street)\b/i],
+    ["Politics", /\b(election|senate|president|parliament|minister|congress|vote)\b/i],
+    ["Weather", /\b(hurricane|typhoon|wildfire|earthquake|flood|storm|cyclone)\b/i],
+    ["Health", /\b(vaccine|hospital|outbreak|virus|fda|who\b)\b/i],
+    ["Technology", /\b(ai\b|apple|google|microsoft|openai|chip|iphone|android)\b/i],
+    ["Science", /\b(nasa|spacex|rocket|telescope|climate)\b/i],
+    ["Law", /\b(court|lawsuit|verdict|indictment|supreme court)\b/i],
+    ["Travel", /\b(airline|airport|flight|visa|cruise)\b/i],
+    ["Entertainment", /\b(oscar|album|movie|film|netflix|concert|celebrity)\b/i],
+  ];
+  return hints.find(([, pattern]) => pattern.test(title))?.[0] ?? null;
 }
 
 function chunks<T>(items: T[], size: number): T[][] {

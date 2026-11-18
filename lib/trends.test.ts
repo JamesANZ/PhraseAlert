@@ -262,6 +262,7 @@ describe("refreshTrendBoard", () => {
       fetchHtml: async () => {
         throw new Error("down");
       },
+      fetchSources: async () => ({ trends: [], failures: [] }),
       completeJson,
       checkSpecificity,
     });
@@ -304,7 +305,7 @@ describe("refreshTrendBoard", () => {
           {
             id: "0",
             suggestion:
-              "Notify me when the US Senate passes the airport funding bill",
+              "Notify me when the US Senate votes on the airport funding bill and it receives enough votes to pass.",
           },
         ],
       },
@@ -325,6 +326,7 @@ describe("refreshTrendBoard", () => {
         if (!url.includes("geo=US")) throw new Error("down");
         return html;
       },
+      fetchSources: async () => ({ trends: [], failures: [] }),
       completeJson,
       checkSpecificity,
     });
@@ -336,11 +338,19 @@ describe("refreshTrendBoard", () => {
       {
         query: "senate vote",
         suggestion:
-          "Notify me when the US Senate passes the airport funding bill",
+          "Notify me when the US Senate votes on the airport funding bill and it receives enough votes to pass.",
         category: "Politics",
         countryCode: "US",
         countryName: "United States",
         volume: 20000,
+        heat: 100,
+        sources: [
+          {
+            kind: "google",
+            label: "Google",
+            url: "https://trends.google.com/trending?geo=US&hl=en-US&hours=24",
+          },
+        ],
       },
     ]);
   });
@@ -399,7 +409,7 @@ describe("suggestTrendAlerts", () => {
             {
               id: "1",
               suggestion:
-                "Notify me when the Reserve Bank of Australia cuts the cash rate below 3%",
+                "Notify me when the Reserve Bank of Australia cuts the cash rate below 3 percent at a scheduled meeting.",
             },
           ],
         },
