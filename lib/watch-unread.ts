@@ -40,6 +40,26 @@ export function sortWatchesByRecency<T extends WatchUnreadFields>(
   );
 }
 
+/** @notice Dashboard search sort: when the alert was created. */
+export type WatchAddedSort = "newest" | "oldest";
+
+/**
+ * @notice Order alerts by when they were added.
+ * @dev Newest puts the latest createdAt first. Oldest is the reverse.
+ *      Equal timestamps break ties by id so the order stays stable.
+ */
+export function sortWatchesByAdded<T extends { createdAt: string; id?: string }>(
+  watches: T[],
+  sort: WatchAddedSort,
+): T[] {
+  const direction = sort === "newest" ? -1 : 1;
+  return [...watches].sort((a, b) => {
+    const byAdded = a.createdAt.localeCompare(b.createdAt);
+    if (byAdded !== 0) return byAdded * direction;
+    return (a.id ?? "").localeCompare(b.id ?? "");
+  });
+}
+
 /**
  * @notice Starred alerts first, then newest activity.
  * @dev Stars mark the alerts the owner is more keen on, inside each dashboard group.
@@ -62,14 +82,25 @@ export interface WatchDashboardGroup<T> {
 
 /**
  * @notice Pin unread watches to a New findings group, then keep the rest in category groups.
+ * @dev When `addedSort` is set, every group is ordered by createdAt and category
+ *      groups follow that same direction. The New findings group stays on top.
  */
 export function groupWatchesForDashboard<
-  T extends WatchUnreadFields & { category?: string | null; starred?: boolean },
+  T extends WatchUnreadFields & {
+    category?: string | null;
+    starred?: boolean;
+    id?: string;
+  },
 >(
   watches: T[],
   groupByCategory: (items: T[]) => { category: string; watches: T[] }[],
+  addedSort?: WatchAddedSort,
 ): WatchDashboardGroup<T>[] {
-  const unread = sortWatchesForDashboard(watches.filter(isWatchUnread));
+  const order = (items: T[]) =>
+    addedSort
+      ? sortWatchesByAdded(items, addedSort)
+      : sortWatchesForDashboard(items);
+  const unread = order(watches.filter(isWatchUnread));
   const rest = watches.filter((watch) => !isWatchUnread(watch));
   const groups: WatchDashboardGroup<T>[] = [];
 
@@ -81,13 +112,21 @@ export function groupWatchesForDashboard<
     });
   }
 
-  for (const group of groupByCategory(rest)) {
-    groups.push({
-      category: group.category,
-      watches: sortWatchesForDashboard(group.watches),
-      unread: false,
+  const categoryGroups = groupByCategory(rest).map((group) => ({
+    category: group.category,
+    watches: order(group.watches),
+    unread: false,
+  }));
+
+  if (addedSort) {
+    categoryGroups.sort((a, b) => {
+      const byAdded = (a.watches[0]?.createdAt ?? "").localeCompare(
+        b.watches[0]?.createdAt ?? "",
+      );
+      return addedSort === "newest" ? -byAdded : byAdded;
     });
   }
 
+  groups.push(...categoryGroups);
   return groups;
 }

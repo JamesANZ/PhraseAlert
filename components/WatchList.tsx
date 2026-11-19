@@ -2,8 +2,8 @@
 
 /**
  * @title WatchList
- * @notice Dashboard list of saved watches with search, keyword filter, grouping, pause, resume, delete.
- * @dev Client component; mutates via /api/watch/[id] PATCH/DELETE and POST /api/watch/read-all. Filters by active, inactive (paused), findings (coverage that did not fire), or triggered, plus category keyword. Unread findings pin to the top.
+ * @notice Dashboard list of saved watches with search, keyword filter, added-date sort, grouping, pause, resume, delete.
+ * @dev Client component; mutates via /api/watch/[id] PATCH/DELETE and POST /api/watch/read-all. Filters by active, inactive (paused), findings (coverage that did not fire), or triggered, plus category keyword. Search results sort by when the alert was added. Unread findings pin to the top.
  */
 import Link from "next/link";
 import { useMemo, useState } from "react";
@@ -31,7 +31,11 @@ import {
   watchStatusLabel,
   type WatchFilter,
 } from "@/lib/watch-filter";
-import { groupWatchesForDashboard, isWatchUnread } from "@/lib/watch-unread";
+import {
+  groupWatchesForDashboard,
+  isWatchUnread,
+  type WatchAddedSort,
+} from "@/lib/watch-unread";
 
 export interface WatchListItem {
   id: string;
@@ -107,6 +111,7 @@ export function WatchList({ watches }: { watches: WatchListItem[] }) {
   const router = useRouter();
   const [filter, setFilter] = useState(() => initialWatchFilter(watches));
   const [query, setQuery] = useState("");
+  const [addedSort, setAddedSort] = useState<WatchAddedSort>("newest");
   const [keyword, setKeyword] = useState<string | null>(null);
   const [markingRead, setMarkingRead] = useState(false);
   const [starredById, setStarredById] = useState<Record<string, boolean>>({});
@@ -184,8 +189,13 @@ export function WatchList({ watches }: { watches: WatchListItem[] }) {
     [statusWatches, selectedKeyword, query],
   );
   const groups = useMemo(
-    () => groupWatchesForDashboard(visibleWatches, groupWatchesByCategory),
-    [visibleWatches],
+    () =>
+      groupWatchesForDashboard(
+        visibleWatches,
+        groupWatchesByCategory,
+        addedSort,
+      ),
+    [visibleWatches, addedSort],
   );
   const unreadActiveCount = useMemo(
     () => activeWatches.filter(isWatchUnread).length,
@@ -390,6 +400,21 @@ export function WatchList({ watches }: { watches: WatchListItem[] }) {
               {markingRead ? "Marking…" : "Mark all as read"}
             </button>
           ) : null}
+          <label className="watch-sort">
+            <span className="watch-sort-label">Sort</span>
+            <select
+              id="watch-added-sort"
+              value={addedSort}
+              onChange={(event) =>
+                setAddedSort(
+                  event.target.value === "oldest" ? "oldest" : "newest",
+                )
+              }
+            >
+              <option value="newest">Most recently added</option>
+              <option value="oldest">Oldest first</option>
+            </select>
+          </label>
           <div className="watch-search">
             <label className="visually-hidden" htmlFor="watch-search">
               Search alerts
