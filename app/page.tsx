@@ -95,25 +95,16 @@ export default function HomePage() {
     <main id="top">
       <section className="hero">
         <HeroBellBackdrop />
-        <p className="hero-brand">
-          <BellIcon size={16} ringing />
-          <span>Get alerted for anything</span>
-        </p>
-        <h1>
-          Tell us what you&apos;re waiting for. We&apos;ll email you when it
-          happens.
-        </h1>
+        <p className="hero-brand">Future outcomes</p>
+        <h1>Create an alert for any future outcome.</h1>
         <p className="hero-sub">
-          Write or dictate a future update, release, or price change, or paste a
-          link to watch a page or get alert ideas from it. Vague phrases are
-          rewritten into one clear outcome before they are saved. Checks follow
-          your plan&apos;s schedule, then we email you when it happens.
+          A price, a release, a fee, a decision, a route — if it has not
+          happened yet, you can alert on it. Describe it in a sentence. We
+          watch the sources and email you when it does.
         </p>
         <HeroWatchBox />
         <p className="hero-note">
-          <span className="hero-note-pill">
-            <BellIcon size={13} /> 3 free alerts
-          </span>
+          <span className="hero-note-pill">3 free alerts</span>
           <span aria-hidden="true">·</span>
           <span>No credit card required</span>
           <span aria-hidden="true">·</span>
@@ -124,10 +115,10 @@ export default function HomePage() {
       <RevealOnScroll>
         <section className="section" id="examples">
           <p className="eyebrow">Examples</p>
-          <h2>What you can track</h2>
+          <h2>Any outcome you can name</h2>
           <p className="section-sub">
-            Click any example below to try it, or write your own alert from
-            scratch.
+            These are future events, not keywords. Pick one to try, or write
+            your own.
           </p>
           <div className="example-groups">
             {EXAMPLE_GROUPS.map((group) => (
@@ -182,13 +173,11 @@ export default function HomePage() {
 
         <section className="section" id="difference">
           <p className="eyebrow">Why PhraseAlert</p>
-          <h2>Stop refreshing pages and checking Google every week.</h2>
+          <h2>One email, when the outcome is real.</h2>
           <p className="section-sub">
-            Traditional keyword alerts spam you every time a blog or forum
-            mentions a topic. PhraseAlert waits for credible evidence that the
-            event happened after you created the alert, then sends one email
-            with the quoted source. Related coverage that is not enough to
-            trigger still shows up under Findings.
+            Keyword alerts ping you for every mention. PhraseAlert waits until
+            a credible source shows the outcome happened, then emails the quote
+            and the link.
           </p>
           <div className="inbox-preview reveal">
             <div className="inbox-preview-prompt">
@@ -258,10 +247,10 @@ export default function HomePage() {
 
         <section className="section" id="features">
           <p className="eyebrow">What you get</p>
-          <h2>Everything you need to stay updated</h2>
+          <h2>A sentence is the whole setup</h2>
           <p className="section-sub">
-            Whether you are watching a specific web page or waiting on breaking
-            news across the internet, PhraseAlert handles the checking for you.
+            Write the outcome, paste a page, or start from the day&apos;s news.
+            PhraseAlert does the checking.
           </p>
           <div className="feature-grid">
             <article className="feature-card">
@@ -269,13 +258,12 @@ export default function HomePage() {
                 <span className="feature-icon-badge" aria-hidden="true">
                   <BellIcon size={17} />
                 </span>
-                <h3 className="feature-title">Watch a page or get ideas</h3>
+                <h3 className="feature-title">Watch a page</h3>
               </div>
               <p className="feature-body">
-                Paste a link with the change you&apos;re waiting for to watch
-                that page and new pages on the same site. We won&apos;t save a
-                condition the page already states. Paste a link on its own to
-                get specific alert ideas from the page.
+                Paste a link and the change you want. We watch that site for
+                it. Paste a link on its own and we&apos;ll suggest outcomes
+                from the page.
               </p>
             </article>
             <article className="feature-card">
@@ -283,16 +271,13 @@ export default function HomePage() {
                 <span className="feature-icon-badge" aria-hidden="true">
                   <BellIcon size={17} ringing />
                 </span>
-                <h3 className="feature-title">
-                  Web search &amp; source filters
-                </h3>
+                <h3 className="feature-title">Or just describe it</h3>
               </div>
               <p className="feature-body">
-                Write or dictate a sentence. We search the news and, when the
-                phrase matches, live feeds for prices, race results, clinical
-                trials, drug approvals, federal rules, and bills. You can also
-                limit an alert to domains or paths such as{" "}
-                <span className="mono">sec.gov/edgar</span>.
+                Write or dictate the outcome. We search the news and, when it
+                fits, live feeds for prices, results, trials, approvals, and
+                bills. You can limit an alert to sites such as{" "}
+                <span className="mono">sec.gov</span>.
               </p>
             </article>
             <article className="feature-card">
@@ -300,12 +285,11 @@ export default function HomePage() {
                 <span className="feature-icon-badge" aria-hidden="true">
                   <BellIcon size={17} />
                 </span>
-                <h3 className="feature-title">Verified sources &amp; quotes</h3>
+                <h3 className="feature-title">A quote and a source</h3>
               </div>
               <p className="feature-body">
-                Every alert includes the exact passage, claimed date or figure,
-                and source link—plus early findings on your dashboard before an
-                alert even fires.
+                The email includes the passage, the date or figure, and a link.
+                Related coverage shows on your dashboard before an alert fires.
               </p>
             </article>
             <article className="feature-card">
@@ -313,15 +297,11 @@ export default function HomePage() {
                 <span className="feature-icon-badge" aria-hidden="true">
                   <BellIcon size={17} ringing />
                 </span>
-                <h3 className="feature-title">
-                  Email, SMS, webhooks &amp; digest
-                </h3>
+                <h3 className="feature-title">Email when it happens</h3>
               </div>
               <p className="feature-body">
-                Email when an alert triggers, on every plan, plus a weekly
-                digest of your alerts and related public findings. SMS on Plus
-                and Max after you save a phone number, and signed webhooks on
-                Max.
+                Every plan emails you, and can send a weekly digest. Plus and
+                Max can also text you. Max can send a signed webhook.
               </p>
             </article>
             <article className="feature-card">
@@ -329,13 +309,11 @@ export default function HomePage() {
                 <span className="feature-icon-badge" aria-hidden="true">
                   <BellIcon size={17} />
                 </span>
-                <h3 className="feature-title">Shareable alert links</h3>
+                <h3 className="feature-title">Share the alert</h3>
               </div>
               <p className="feature-body">
-                Share an unlisted link so anyone can view the status and
-                findings. Copying it starts your own notification and counts
-                toward your active alerts. Everyone watching that shared alert
-                is checked together.
+                Send an unlisted link. Anyone can see the status. Copying it
+                starts their own alert and counts toward their plan.
               </p>
             </article>
             <article className="feature-card">
@@ -343,12 +321,11 @@ export default function HomePage() {
                 <span className="feature-icon-badge" aria-hidden="true">
                   <BellIcon size={17} />
                 </span>
-                <h3 className="feature-title">Ask @PhraseAlert on X</h3>
+                <h3 className="feature-title">Ask on X</h3>
               </div>
               <p className="feature-body">
-                Mention @PhraseAlert with what you&apos;re waiting for. We reply
-                on X, ask a follow-up if the phrase is vague, and reply again
-                when it happens. Sign in with X to manage those alerts here.
+                Mention @PhraseAlert with the outcome. We reply on X, ask if
+                the phrase is vague, and reply again when it happens.
               </p>
             </article>
             <article className="feature-card">
@@ -356,12 +333,12 @@ export default function HomePage() {
                 <span className="feature-icon-badge" aria-hidden="true">
                   <BellIcon size={17} ringing />
                 </span>
-                <h3 className="feature-title">Daily trending</h3>
+                <h3 className="feature-title">Start from today&apos;s news</h3>
               </div>
               <p className="feature-body">
-                Browse <Link href="/trending">today&apos;s suggested alerts</Link>{" "}
-                from news, Reddit, X, and the Chinese internet. The same board
-                for everyone, refreshed once a day. Pick one to start an alert.
+                <Link href="/trending">Trending</Link> turns the day&apos;s
+                stories into alerts you can set. Same board for everyone,
+                refreshed once a day.
               </p>
             </article>
             <article className="feature-card">
@@ -369,14 +346,11 @@ export default function HomePage() {
                 <span className="feature-icon-badge" aria-hidden="true">
                   <BellIcon size={17} ringing />
                 </span>
-                <h3 className="feature-title">
-                  Full control &amp; flexible pay
-                </h3>
+                <h3 className="feature-title">Pause, star, or pay monthly</h3>
               </div>
               <p className="feature-body">
-                Run a check now, star alerts, filter by status or category,
-                pause or resume, and edit source limits later. Pay monthly, or
-                pay one month at a time by card.
+                Check now, filter, pause, or edit which sources count. Pay
+                monthly, or one month at a time.
               </p>
             </article>
           </div>
@@ -384,7 +358,7 @@ export default function HomePage() {
 
         <section className="section" id="how">
           <p className="eyebrow">How it works</p>
-          <h2>Set an alert in three simple steps</h2>
+          <h2>Name it. We watch. You get the email.</h2>
           <div className="steps">
             <div className="step reveal">
               <div className="step-head">
@@ -395,14 +369,11 @@ export default function HomePage() {
                   <BellIcon size={16} />
                 </span>
               </div>
-              <p className="step-label">
-                Describe what you&apos;re waiting for
-              </p>
+              <p className="step-label">Name the outcome</p>
               <p className="step-body">
-                Write or dictate a plain-English sentence, paste a link, mention
-                @PhraseAlert on X, or start from a phrase on Trends. If the
-                phrase is vague, pick one clear outcome before it is saved. You
-                can also limit which sources count.
+                Write or dictate a sentence, paste a link, mention @PhraseAlert
+                on X, or start from Trends. If it&apos;s vague, you pick one
+                clear outcome before it is saved.
               </p>
             </div>
             <div className="step reveal">
@@ -414,11 +385,10 @@ export default function HomePage() {
                   <BellIcon size={16} />
                 </span>
               </div>
-              <p className="step-label">We check for you</p>
+              <p className="step-label">We watch for it</p>
               <p className="step-body">
-                PhraseAlert checks official feeds and the news on your
-                plan&apos;s schedule. Page alerts stay on that site. Guides, old
-                articles, and conditions that are already true do not trigger.
+                Checks follow your plan. Page alerts stay on that site. Old
+                articles and things that are already true do not trigger.
               </p>
             </div>
             <div className="step reveal">
@@ -433,12 +403,11 @@ export default function HomePage() {
                   <BellIcon size={16} ringing />
                 </span>
               </div>
-              <p className="step-label">Get notified when it happens</p>
+              <p className="step-label">You get the email</p>
               <p className="step-body">
-                Get an email with a summary and source link. Plus and Max can
-                also text you, and Max can send a signed webhook. Alerts that
-                started on X get a reply on that post. A weekly digest, which
-                you can pause, sums up your alerts and related public findings.
+                A short summary, the quote, and the source. Plus and Max can
+                text you. Max can send a webhook. Alerts started on X get a
+                reply on that post.
               </p>
             </div>
           </div>
@@ -446,7 +415,7 @@ export default function HomePage() {
 
         <section className="section" id="pricing">
           <p className="eyebrow">Pricing</p>
-          <h2>Start for free. Upgrade when you need faster checks.</h2>
+          <h2>Three alerts free. Faster checks when you need them.</h2>
           <div className="pricing-grid">
             <div className="plan reveal">
               <h3 className="plan-name">Free</h3>
@@ -513,11 +482,8 @@ export default function HomePage() {
           <div className="final-cta-bell reveal" aria-hidden="true">
             <BellIcon size={28} ringing />
           </div>
-          <p className="hero-brand reveal">PhraseAlert</p>
-          <h2 className="reveal">
-            Tell us what you&apos;re waiting for. We&apos;ll email you when it
-            happens.
-          </h2>
+          <p className="hero-brand reveal">Future outcomes</p>
+          <h2 className="reveal">Create an alert for any future outcome.</h2>
           <Link
             className="btn btn-primary btn-large reveal"
             href="/watches/new"

@@ -283,8 +283,7 @@ export function WatchList({ watches }: { watches: WatchListItem[] }) {
         </div>
         <p className="empty-state-title">No alerts yet</p>
         <p>
-          Write the thing you&apos;re waiting for. We&apos;ll email you when it
-          happens.
+          Describe a future outcome. We&apos;ll email you when it happens.
         </p>
         <Link className="btn btn-primary btn-small" href="/watches/new">
           <BellIcon size={15} ringing />

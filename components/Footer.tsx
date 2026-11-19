@@ -11,7 +11,7 @@ export function Footer() {
             <span>PhraseAlert</span>
           </Link>
           <span className="footer-muted">
-            Ring the bell when what you&apos;re waiting for happens.
+            Alerts for any future outcome.
           </span>
         </div>
         <nav className="footer-links" aria-label="Footer">

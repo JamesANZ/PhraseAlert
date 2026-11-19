@@ -196,27 +196,26 @@ export function HeroBellBackdrop() {
         {/* Sound wave arcs */}
         <path
           d="M214 142a80 80 0 0 0-16 48M346 142a80 80 0 0 1 16 48"
-          stroke="#fbbf24"
-          strokeWidth="2.2"
+          stroke="#ffffff"
+          strokeWidth="1.6"
           strokeLinecap="round"
-          strokeOpacity="0.4"
+          strokeOpacity="0.28"
         />
-        {/* Center bell silhouette */}
         <g transform="translate(244, 152)">
           <path
             d="M36 4a4.5 4.5 0 0 0-4.5 4.5v2.1C20.6 12.8 13 22.4 13 34v10.5L8 51a2.4 2.4 0 0 0 1.9 3.9h52.2A2.4 2.4 0 0 0 64 51l-5-6.5V34c0-11.6-7.6-21.2-18.5-23.4V8.5A4.5 4.5 0 0 0 36 4Z"
-            fill="#f59e0b"
-            fillOpacity="0.14"
-            stroke="#fbbf24"
-            strokeWidth="2.2"
-            strokeOpacity="0.5"
+            fill="#ffffff"
+            fillOpacity="0.08"
+            stroke="#ffffff"
+            strokeWidth="1.6"
+            strokeOpacity="0.45"
           />
           <path
             d="M28.5 59a7.5 7.5 0 0 0 15 0"
-            stroke="#fbbf24"
-            strokeWidth="2.5"
+            stroke="#ffffff"
+            strokeWidth="1.8"
             strokeLinecap="round"
-            strokeOpacity="0.6"
+            strokeOpacity="0.5"
           />
         </g>
       </svg>

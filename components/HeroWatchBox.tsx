@@ -180,7 +180,7 @@ export function HeroWatchBox({ initialInput = "" }: { initialInput?: string }) {
     <div className={`watch-box${focused ? " is-focused" : ""}`}>
       <div className="watch-box-top">
         <span className="status-dot" aria-hidden="true" />
-        <span className="watch-box-label">Your alert</span>
+        <span className="watch-box-label">The outcome</span>
         <span className="watch-box-stamp">{stamp}</span>
       </div>
       <div className="watch-input-row">
@@ -188,7 +188,7 @@ export function HeroWatchBox({ initialInput = "" }: { initialInput?: string }) {
           <BellIcon size={19} ringing={focused || Boolean(value.trim())} />
         </span>
         <label className="visually-hidden" htmlFor="watch-input">
-          Write what you&apos;re waiting for
+          Describe a future outcome
         </label>
         <div className="watch-input-main">
           <div className="watch-input-wrap" ref={wrapRef}>
@@ -212,7 +212,7 @@ export function HeroWatchBox({ initialInput = "" }: { initialInput?: string }) {
               onKeyDown={(e) => {
                 if (e.key === "Enter") handleSubmit();
               }}
-              aria-label="Write what you're waiting for"
+              aria-label="Describe a future outcome"
             />
             <span
               className={`type-ghost${ghostHidden || value ? " hidden" : ""}`}

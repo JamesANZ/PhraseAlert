@@ -71,7 +71,7 @@ export default async function TrendingPage({
             Trending
           </h1>
           <p className="app-page-lede">
-            {`The day's biggest topics, written as alerts you can set. The same board for everyone${updated ? `, updated ${updated}` : ""}.`}
+            {`Today's news, written as future outcomes you can alert on. The same board for everyone${updated ? `, updated ${updated}` : ""}.`}
           </p>
           {missed ? <p className="trending-note">{missed}</p> : null}
         </header>

@@ -62,8 +62,8 @@ export default async function LoginPage({
         <div className="page-header">
           <h1>Sign in to your account</h1>
           <p>
-            Save what you&apos;re waiting for. We&apos;ll check official sources
-            and the web, then email you when it happens.
+            Create alerts for outcomes that have not happened yet. We&apos;ll
+            email you when they do.
             {twitterEnabled
               ? " Sign in with X to sync alerts created from your posts."
               : ""}

@@ -70,7 +70,7 @@ export default async function WatchesPage() {
                 My alerts
               </h1>
               <p className="app-page-lede">
-                Manage the alerts we&apos;re checking for you.
+                Future outcomes we&apos;re watching for you.
               </p>
             </div>
             <Link className="btn btn-primary" href="/watches/new">

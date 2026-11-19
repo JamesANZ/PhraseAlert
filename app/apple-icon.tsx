@@ -11,25 +11,19 @@ export default function AppleIcon() {
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        background: "#0f172a",
+        background: "#14161a",
         borderRadius: 38,
       }}
     >
       <svg width="118" height="118" viewBox="0 0 32 32" fill="none">
         <path
-          d="M6.4 8.2A11 11 0 0 0 4.5 14M25.6 8.2A11 11 0 0 1 27.5 14"
-          stroke="#fbbf24"
-          strokeWidth="2.2"
-          strokeLinecap="round"
+          d="M16 6.2a1.35 1.35 0 0 0-1.35 1.35v.7A6.35 6.35 0 0 0 9.3 14.4v3.5l-1.45 1.9a.72.72 0 0 0 .57 1.16h15.16a.72.72 0 0 0 .57-1.16L22.7 17.9v-3.5a6.35 6.35 0 0 0-5.35-6.15v-.7A1.35 1.35 0 0 0 16 6.2Z"
+          fill="#ffffff"
         />
         <path
-          d="M16 5a1.8 1.8 0 0 0-1.8 1.8v.8A7.6 7.6 0 0 0 8.4 15v4.2l-1.9 2.4a.95.95 0 0 0 .75 1.54h17.5a.95.95 0 0 0 .75-1.54L23.6 19.2V15a7.6 7.6 0 0 0-5.8-7.4v-.8A1.8 1.8 0 0 0 16 5Z"
-          fill="#f59e0b"
-        />
-        <path
-          d="M13 25.2a3 3 0 0 0 6 0"
+          d="M13.2 22.7a2.8 2.8 0 0 0 5.6 0"
           stroke="#ffffff"
-          strokeWidth="2.6"
+          strokeWidth="1.7"
           strokeLinecap="round"
         />
       </svg>
