@@ -161,7 +161,7 @@ export function formatClarificationCapReplyText(params: {
   const handle = normalizeTwitterHandle(params.authorHandle);
   const baseUrl = params.appUrl ?? getPublicAppUrl();
   const webUrl = `${baseUrl}${createAlertHref(params.lastPhrase)}`;
-  return `@${handle} Still needs one specific detail to track accurately — finish setting up your alert here: ${webUrl}`;
+  return `@${handle} Still needs one specific detail to track accurately. Finish the alert here: ${webUrl}`;
 }
 
 /**

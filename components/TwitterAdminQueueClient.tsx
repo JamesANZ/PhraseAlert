@@ -176,7 +176,7 @@ export function TwitterAdminQueueClient({
 
       <section className="subscription-panel" style={{ marginTop: 0 }}>
         <div className="sms-phone-form">
-          <h3>1. Paste a Tweet URL (Free — No X API Credits Needed)</h3>
+          <h3>1. Paste a tweet URL (free, no X API credits)</h3>
           <p className="sms-phone-hint">
             Fetches the post, parent reply chain, and quoted post automatically,
             verifies specificity via Jev, creates the shadow alert, runs the
@@ -213,7 +213,7 @@ export function TwitterAdminQueueClient({
               />
               <input
                 className="sms-phone-input"
-                placeholder="Tweet text override (optional — auto-fetched from URL)"
+                placeholder="Tweet text override (optional, fetched from the URL if blank)"
                 value={tweetText}
                 onChange={(e) => setTweetText(e.target.value)}
               />

@@ -272,8 +272,8 @@ export function buildUserWeeklyActivitySummary(input: {
 
     const domainLabel = topSource?.domain ?? "a monitored source";
     const statusNote = groupCheck?.outcome === "needs_corroboration"
-      ? `Preliminary match on ${domainLabel} — waiting for corroboration`
-      : `New coverage on ${domainLabel} — not yet at notification threshold`;
+      ? `Preliminary match on ${domainLabel}. Still waiting for corroboration.`
+      : `New coverage on ${domainLabel}. Not enough to notify yet.`;
 
     const summary =
       topSource?.quote ||

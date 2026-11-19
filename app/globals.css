@@ -1543,12 +1543,24 @@ textarea:focus-visible {
   width: 100%;
 }
 
+.pricing-fineprint {
+  margin: 22px 0 0;
+  max-width: 36rem;
+  color: var(--muted);
+  font-size: 0.92rem;
+  line-height: 1.55;
+}
+
 /* ------------------------------------------------------------ final CTA */
 
 .final-cta {
   text-align: center;
-  padding-top: 116px;
-  padding-bottom: 116px;
+  padding-top: 72px;
+  padding-bottom: 88px;
+}
+
+#pricing {
+  padding-bottom: 48px;
 }
 
 .final-cta-bell {
@@ -1624,7 +1636,9 @@ textarea:focus-visible {
 }
 
 .footer-muted {
+  margin: 0;
   color: var(--muted);
+  line-height: 1.4;
 }
 
 .footer-links {
@@ -4077,9 +4091,18 @@ a.trending-pill:hover {
     padding: 56px 20px;
   }
 
+  #pricing {
+    padding-bottom: 20px;
+  }
+
+  .pricing-fineprint {
+    margin-top: 16px;
+    font-size: 0.88rem;
+  }
+
   .final-cta {
-    padding-top: 64px;
-    padding-bottom: 64px;
+    padding-top: 36px;
+    padding-bottom: 44px;
   }
 
   .final-cta .btn {
@@ -4089,8 +4112,24 @@ a.trending-pill:hover {
   }
 
   .footer-inner {
-    padding: 24px 20px;
-    gap: 14px;
+    flex-direction: column;
+    align-items: stretch;
+    padding: 22px 20px 28px;
+    gap: 16px;
+  }
+
+  .footer-brand-group {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+
+  .footer-links {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 10px 16px;
+    width: 100%;
   }
 
   .watch-sort {

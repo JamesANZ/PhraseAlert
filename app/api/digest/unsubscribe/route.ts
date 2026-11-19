@@ -29,7 +29,7 @@ function htmlPage(params: {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>${params.title} — PhraseAlert</title>
+  <title>${params.title} | PhraseAlert</title>
 </head>
 <body style="margin:0;padding:0;background:#f3f4f6;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;">
   <div style="max-width:480px;margin:48px auto;padding:28px 24px;background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;">

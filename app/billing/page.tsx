@@ -251,10 +251,9 @@ export default async function BillingPage({
         </div>
 
         <p className="billing-note">
-          Card checkout is a monthly subscription or one prepaid month. If a
-          paid plan ends, we pause your newest alerts down to{" "}
-          {FREE_TIER_MAX_WATCHES} and keep the oldest ones active. SMS sends
-          after you save a phone number. Webhooks are on Max.
+          Pay monthly, or one month up front. If a paid plan ends, the{" "}
+          {FREE_TIER_MAX_WATCHES} oldest alerts stay on and the rest pause.
+          Texts start after you save a number. Webhooks are Max only.
         </p>
         {isPaid && status.billingMode === "prepaid" && (
           <p className="billing-note">

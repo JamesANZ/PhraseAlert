@@ -273,8 +273,8 @@ export function SourceRestrictionInput({
             }}
           />
           <span>
-            Allow URL path prefix (e.g. <code>sec.gov/edgar</code> — restricts
-            to that route instead of the whole domain)
+            Allow a URL path prefix (for example <code>sec.gov/edgar</code>).
+            Limits the alert to that path, not the whole domain.
           </span>
         </label>
       )}

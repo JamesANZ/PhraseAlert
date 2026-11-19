@@ -114,10 +114,10 @@ export function toPublicWatch(watch: WatchRow): PublicWatchView {
  */
 export function sharedAlertDescription(watch: PublicWatchView): string {
   if (watch.status === "triggered") {
-    return "This phrase came true. See the findings — sign in to copy the alert onto your account.";
+    return "This phrase came true. See the findings. Sign in to copy the alert onto your account.";
   }
   if (watch.status === "paused") {
     return "This shared alert is paused. You can still see the latest findings. Sign in to copy it and get notified.";
   }
-  return "See the latest findings on this shared alert. Viewing the link will not email or text you — sign in and copy it to your account to get notified.";
+  return "See the latest findings on this shared alert. Opening the link does not email or text you. Sign in and copy it to get notified.";
 }

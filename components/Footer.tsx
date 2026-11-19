@@ -10,9 +10,7 @@ export function Footer() {
             <BrandBellMark className="brand-mark-sm" />
             <span>PhraseAlert</span>
           </Link>
-          <span className="footer-muted">
-            Alerts for any future outcome.
-          </span>
+          <p className="footer-muted">Alerts for any future outcome.</p>
         </div>
         <nav className="footer-links" aria-label="Footer">
           <a href="/#examples">Examples</a>

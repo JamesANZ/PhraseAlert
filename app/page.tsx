@@ -98,7 +98,7 @@ export default function HomePage() {
         <p className="hero-brand">Future outcomes</p>
         <h1>Create an alert for any future outcome.</h1>
         <p className="hero-sub">
-          A price, a release, a fee, a decision, a route — if it has not
+          A price, a release, a fee, a decision, a route. If it has not
           happened yet, you can alert on it. Describe it in a sentence. We
           watch the sources and email you when it does.
         </p>
@@ -470,11 +470,10 @@ export default function HomePage() {
               </Link>
             </div>
           </div>
-          <p className="section-sub">
-            Plus and Max can be a monthly card subscription or one prepaid
-            month. If a paid plan ends, the account returns to Free: the 3
-            oldest active alerts keep running and newer ones are paused. SMS
-            sends only after you save a phone number. Webhooks are Max only.
+          <p className="pricing-fineprint">
+            Pay monthly, or one month up front. If Plus or Max ends, the 3
+            oldest alerts stay on and the rest pause. Texts start after you
+            save a number. Webhooks are Max only.
           </p>
         </section>
 
