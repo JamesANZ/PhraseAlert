@@ -63,7 +63,8 @@ export function scoreClaimCase(input: ClaimScoreCase): boolean {
     created_at: input.created_at,
   };
   return (
-    decideFromEvidence(spec, [{ candidate, detection }]).should_notify ===
+    (decideFromEvidence(spec, [{ candidate, detection }]).outcome ===
+      "notify") ===
     input.expect_notify
   );
 }

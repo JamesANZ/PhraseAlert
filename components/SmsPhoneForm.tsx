@@ -17,14 +17,15 @@ export function SmsPhoneForm({
 }: SmsPhoneFormProps) {
   const [phone, setPhone] = useState(phoneE164 ?? "");
   const [savedPhone, setSavedPhone] = useState(phoneE164 ?? "");
-  const [loading, setLoading] = useState<string | null>(null);
-  const [error, setError] = useState("");
-  const [phoneMsg, setPhoneMsg] = useState("");
+  const [request, setRequest] = useState<
+    | { phase: "idle" }
+    | { phase: "saving"; which: "phone" | "phone-test" }
+    | { phase: "saved"; message: string }
+    | { phase: "error"; message: string }
+  >({ phase: "idle" });
 
   async function savePhone(sendTest: boolean) {
-    setLoading(sendTest ? "phone-test" : "phone");
-    setError("");
-    setPhoneMsg("");
+    setRequest({ phase: "saving", which: sendTest ? "phone-test" : "phone" });
     try {
       const res = await fetch("/api/billing/phone", {
         method: "PUT",
@@ -38,17 +39,19 @@ export function SmsPhoneForm({
       if (!res.ok) throw new Error(data.error ?? "Could not save phone");
       setPhone(data.phoneE164 ?? "");
       setSavedPhone(data.phoneE164 ?? "");
-      setPhoneMsg(
-        sendTest
+      setRequest({
+        phase: "saved",
+        message: sendTest
           ? "Saved and sent a test SMS."
           : data.phoneE164
             ? "Phone saved for SMS alerts."
             : "Phone removed.",
-      );
+      });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save phone");
-    } finally {
-      setLoading(null);
+      setRequest({
+        phase: "error",
+        message: err instanceof Error ? err.message : "Could not save phone",
+      });
     }
   }
 
@@ -60,7 +63,9 @@ export function SmsPhoneForm({
           ? "We text this number when an alert triggers."
           : "Add a number to get a text when an alert triggers. Use an international format with country code (e.g. +14155552671)."}
       </p>
-      {error && <p className="form-error">{error}</p>}
+      {request.phase === "error" && (
+        <p className="form-error">{request.message}</p>
+      )}
       <div className="sms-phone-row">
         <input
           className="sms-phone-input"
@@ -74,21 +79,27 @@ export function SmsPhoneForm({
         <button
           className="btn btn-primary btn-small"
           type="button"
-          disabled={loading !== null}
+          disabled={request.phase === "saving"}
           onClick={() => void savePhone(false)}
         >
-          {loading === "phone" ? "Saving…" : "Save phone"}
+          {request.phase === "saving" && request.which === "phone"
+            ? "Saving…"
+            : "Save phone"}
         </button>
         <button
           className="btn btn-ghost btn-small"
           type="button"
-          disabled={loading !== null || !phone.trim()}
+          disabled={request.phase === "saving" || !phone.trim()}
           onClick={() => void savePhone(true)}
         >
-          {loading === "phone-test" ? "Sending…" : "Save & test SMS"}
+          {request.phase === "saving" && request.which === "phone-test"
+            ? "Sending…"
+            : "Save & test SMS"}
         </button>
       </div>
-      {phoneMsg && <p className="billing-note">{phoneMsg}</p>}
+      {request.phase === "saved" && (
+        <p className="billing-note">{request.message}</p>
+      )}
     </div>
   );
 }

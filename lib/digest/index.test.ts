@@ -84,7 +84,7 @@ function makeGroupCheck(
     ranAt: "2026-11-02T12:00:00.000Z",
     verdict: "TRIGGERED",
     confidence: 0.92,
-    escalated: false,
+    outcome: "notify",
     decideReasoning:
       "Authoritative source homeaffairs.gov.au confirmed the change.",
     findingsSummary:
@@ -166,7 +166,7 @@ describe("buildUserWeeklyActivitySummary", () => {
         "w_find",
         makeGroupCheck({
           searchGroupId: "w_find",
-          escalated: true,
+          outcome: "needs_corroboration",
           decideReasoning:
             "Single trigger below the solo-source confidence threshold; requires corroboration.",
           findingsSummary: null,

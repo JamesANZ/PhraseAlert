@@ -64,13 +64,16 @@ export function WatchCreator({
     useState<ClarificationChoice>(EMPTY_CLARIFICATION);
   const [error, setError] = useState("");
   const [upgradeUrl, setUpgradeUrl] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
   const [started, setStarted] = useState(false);
   const [pagePreview, setPagePreview] = useState<PagePreview | null>(null);
   const [linkUrl, setLinkUrl] = useState<string>(initialBareUrl ?? "");
   const [linkCondition, setLinkCondition] = useState("");
   const [pageSuggestions, setPageSuggestions] =
     useState<PageSuggestionsResult | null>(null);
+  const loading =
+    step === "assessing" ||
+    step === "compiling" ||
+    step === "link_suggestions_loading";
   const inputRef = useRef<HTMLInputElement>(null);
   const clarifyTextareaRef = useRef<HTMLTextAreaElement>(null);
   const linkWatchTextareaRef = useRef<HTMLTextAreaElement>(null);
@@ -128,7 +131,6 @@ export function WatchCreator({
   }
 
   async function loadPageSuggestions(url: string) {
-    setLoading(true);
     setError("");
     setClarification(EMPTY_CLARIFICATION);
     setStep("link_suggestions_loading");
@@ -153,8 +155,6 @@ export function WatchCreator({
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to read page");
       setStep("link_intent");
-    } finally {
-      setLoading(false);
     }
   }
 
@@ -202,7 +202,6 @@ export function WatchCreator({
     const original = isOriginal
       ? input
       : (originalInput ?? (rawInput || input));
-    setLoading(true);
     setError("");
     setUpgradeUrl(null);
     setStep("assessing");
@@ -258,8 +257,6 @@ export function WatchCreator({
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong");
       setStep(vagueness ? "clarify" : "input");
-    } finally {
-      setLoading(false);
     }
   }
 
@@ -268,7 +265,6 @@ export function WatchCreator({
     clarified: string,
     options: { ignorePage?: boolean } = {},
   ) {
-    setLoading(true);
     setError("");
     setUpgradeUrl(null);
     setStep("compiling");
@@ -330,8 +326,6 @@ export function WatchCreator({
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong");
       setStep(pagePreview ? "page" : vagueness ? "clarify" : "input");
-    } finally {
-      setLoading(false);
     }
   }
 
@@ -583,7 +577,8 @@ export function WatchCreator({
   }
 
   if (step === "link_suggestions" && pageSuggestions) {
-    const options = pageSuggestions.suggestions ?? [];
+    const options =
+      pageSuggestions.status === "readable" ? pageSuggestions.suggestions : [];
     return (
       <div className="clarify-panel">
         <div className="page-header">
@@ -596,21 +591,21 @@ export function WatchCreator({
         </div>
         {error && <div className="error-banner">{error}</div>}
         <p className="clarify-current mono">{pageSuggestions.url}</p>
-        {pageSuggestions.unreadable && (
+        {pageSuggestions.status === "unreadable" && (
           <div className="error-banner">
             We couldn&apos;t read enough text on that page to suggest alerts
             automatically. Write a specific phrase below or watch the page for a
             specific change.
           </div>
         )}
-        {!pageSuggestions.unreadable && options.length === 0 && (
+        {pageSuggestions.status === "readable" && options.length === 0 && (
           <div className="error-banner">
             We couldn&apos;t find clear upcoming events on this page that pass
             our specificity check. Write a specific phrase below or watch the
             page for a specific change.
           </div>
         )}
-        {pageSuggestions.excerpt && (
+        {pageSuggestions.status === "readable" && (
           <blockquote className="page-excerpt">
             {pageSuggestions.excerpt}
           </blockquote>

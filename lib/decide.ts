@@ -28,14 +28,39 @@ export interface EvidenceRecord {
   detection: DetectionResult;
 }
 
-/** @dev Final outcome of the decide step for a single check run. */
-export interface DecideResult {
-  should_notify: boolean;
-  top_verdict: Verdict;
+type DecideBase = {
   top_confidence: number;
   evidence: EvidenceRecord[];
-  needs_corroboration: boolean;
   reasoning: string;
+};
+
+/**
+ * @notice Final outcome of the decide step for a single check run.
+ * @dev Notify, corroboration, quiet, and primary veto are separate states.
+ *      A veto keeps the triggered verdict but must not look like a notification.
+ */
+export type DecideResult =
+  | (DecideBase & { outcome: "notify"; top_verdict: "TRIGGERED" })
+  | (DecideBase & {
+      outcome: "needs_corroboration";
+      top_verdict: "TRIGGERED";
+    })
+  | (DecideBase & { outcome: "vetoed"; top_verdict: "TRIGGERED" })
+  | (DecideBase & {
+      outcome: "quiet";
+      top_verdict: "NOT_TRIGGERED" | "AMBIGUOUS";
+    });
+
+export function decisionNotifies(
+  decision: Pick<DecideResult, "outcome">,
+): boolean {
+  return decision.outcome === "notify";
+}
+
+export function decisionNeedsCorroboration(
+  decision: Pick<DecideResult, "outcome">,
+): boolean {
+  return decision.outcome === "needs_corroboration";
 }
 
 /**
@@ -112,7 +137,7 @@ export function hasPostWatchTriggerEvidence(
  *      Lower-confidence single-source triggers require corroboration.
  * @param spec Watch spec (for authoritative domain list and created_at).
  * @param evidence Filtered candidates with detection results from this check.
- * @return DecideResult with should_notify, top verdict, and human-readable reasoning.
+ * @return DecideResult outcome, top verdict, and human-readable reasoning.
  */
 export function decideFromEvidence(
   spec: WatchSpec,
@@ -120,11 +145,10 @@ export function decideFromEvidence(
 ): DecideResult {
   if (evidence.length === 0) {
     return {
-      should_notify: false,
+      outcome: "quiet",
       top_verdict: "NOT_TRIGGERED",
       top_confidence: 0,
       evidence,
-      needs_corroboration: false,
       reasoning: "No candidates survived filtering.",
     };
   }
@@ -142,11 +166,10 @@ export function decideFromEvidence(
 
   if (rawTriggered.length > 0 && triggered.length === 0) {
     return {
-      should_notify: false,
+      outcome: "quiet",
       top_verdict: "NOT_TRIGGERED",
       top_confidence: best.detection.confidence,
       evidence,
-      needs_corroboration: false,
       reasoning:
         "Triggered sources lacked a confirmed event date on or after watch creation.",
     };
@@ -164,11 +187,10 @@ export function decideFromEvidence(
 
   if (highConfidenceAuth) {
     return {
-      should_notify: true,
+      outcome: "notify",
       top_verdict: "TRIGGERED",
       top_confidence: highConfidenceAuth.detection.confidence,
       evidence,
-      needs_corroboration: false,
       reasoning: `Authoritative source ${highConfidenceAuth.candidate.domain} triggered with confidence ${highConfidenceAuth.detection.confidence}.`,
     };
   }
@@ -180,11 +202,10 @@ export function decideFromEvidence(
 
   if (highConfidenceTrigger) {
     return {
-      should_notify: true,
+      outcome: "notify",
       top_verdict: "TRIGGERED",
       top_confidence: highConfidenceTrigger.detection.confidence,
       evidence,
-      needs_corroboration: false,
       reasoning: `Source ${highConfidenceTrigger.candidate.domain} confirmed the event with high confidence ${highConfidenceTrigger.detection.confidence}.`,
     };
   }
@@ -200,24 +221,22 @@ export function decideFromEvidence(
       (a, b) => b.detection.confidence - a.detection.confidence,
     )[0];
     return {
-      should_notify: true,
+      outcome: "notify",
       top_verdict: "TRIGGERED",
       top_confidence: top.detection.confidence,
       evidence,
-      needs_corroboration: false,
       reasoning: "Corroborated by multiple independent triggered sources.",
     };
   }
 
   if (triggered.length >= 1) {
     return {
-      should_notify: false,
+      outcome: "needs_corroboration",
       top_verdict: "TRIGGERED",
       top_confidence: triggered.sort(
         (a, b) => b.detection.confidence - a.detection.confidence,
       )[0].detection.confidence,
       evidence,
-      needs_corroboration: true,
       reasoning:
         corroborated.length === 0
           ? "Triggered sources were below the corroboration confidence threshold."
@@ -225,14 +244,15 @@ export function decideFromEvidence(
     };
   }
 
+  const topVerdict =
+    best.detection.verdict === "AMBIGUOUS" ? "AMBIGUOUS" : "NOT_TRIGGERED";
   return {
-    should_notify: false,
-    top_verdict: best.detection.verdict,
+    outcome: "quiet",
+    top_verdict: topVerdict,
     top_confidence: best.detection.confidence,
     evidence,
-    needs_corroboration: false,
     reasoning:
-      best.detection.verdict === "AMBIGUOUS"
+      topVerdict === "AMBIGUOUS"
         ? "Best verdict ambiguous; no notification."
         : "No triggered evidence.",
   };

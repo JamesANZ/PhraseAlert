@@ -147,9 +147,8 @@ describe("hasPostWatchTriggerEvidence", () => {
 describe("decideFromEvidence", () => {
   it("does not notify on empty evidence", () => {
     const result = decideFromEvidence(spec(), []);
-    expect(result.should_notify).toBe(false);
+    expect(result.outcome).toBe("quiet");
     expect(result.top_verdict).toBe("NOT_TRIGGERED");
-    expect(result.needs_corroboration).toBe(false);
     expect(result.reasoning).toMatch(/No candidates/i);
   });
 
@@ -157,17 +156,15 @@ describe("decideFromEvidence", () => {
     const result = decideFromEvidence(spec(), [
       evidence("apnews.com", "TRIGGERED", 0.9),
     ]);
-    expect(result.should_notify).toBe(true);
+    expect(result.outcome).toBe("notify");
     expect(result.top_verdict).toBe("TRIGGERED");
-    expect(result.needs_corroboration).toBe(false);
   });
 
   it("does not notify on authoritative trigger below confidence threshold", () => {
     const result = decideFromEvidence(spec(), [
       evidence("apnews.com", "TRIGGERED", 0.5),
     ]);
-    expect(result.should_notify).toBe(false);
-    expect(result.needs_corroboration).toBe(true);
+    expect(result.outcome).toBe("needs_corroboration");
   });
 
   it("does not notify when two weak triggers only agree with each other", () => {
@@ -175,8 +172,7 @@ describe("decideFromEvidence", () => {
       evidence("thestreet.com", "TRIGGERED", 0.57),
       evidence("finance.yahoo.com", "TRIGGERED", 0.51),
     ]);
-    expect(result.should_notify).toBe(false);
-    expect(result.needs_corroboration).toBe(true);
+    expect(result.outcome).toBe("needs_corroboration");
   });
 
   it("notifies when two independent domains corroborate", () => {
@@ -184,27 +180,24 @@ describe("decideFromEvidence", () => {
       evidence("cnn.com", "TRIGGERED", 0.8),
       evidence("bbc.com", "TRIGGERED", 0.7),
     ]);
-    expect(result.should_notify).toBe(true);
+    expect(result.outcome).toBe("notify");
     expect(result.top_verdict).toBe("TRIGGERED");
-    expect(result.needs_corroboration).toBe(false);
   });
 
   it("notifies for a high-confidence single non-authoritative trigger", () => {
     const result = decideFromEvidence(spec(), [
       evidence("weather25.com", "TRIGGERED", 0.9),
     ]);
-    expect(result.should_notify).toBe(true);
+    expect(result.outcome).toBe("notify");
     expect(result.top_verdict).toBe("TRIGGERED");
-    expect(result.needs_corroboration).toBe(false);
   });
 
   it("requires corroboration for a lower-confidence single non-authoritative trigger", () => {
     const result = decideFromEvidence(spec(), [
       evidence("blog.example.com", "TRIGGERED", 0.89),
     ]);
-    expect(result.should_notify).toBe(false);
+    expect(result.outcome).toBe("needs_corroboration");
     expect(result.top_verdict).toBe("TRIGGERED");
-    expect(result.needs_corroboration).toBe(true);
   });
 
   it("does not notify when nothing is triggered", () => {
@@ -212,8 +205,7 @@ describe("decideFromEvidence", () => {
       evidence("nytimes.com", "NOT_TRIGGERED", 0.9),
       evidence("bbc.com", "AMBIGUOUS", 0.4),
     ]);
-    expect(result.should_notify).toBe(false);
-    expect(result.needs_corroboration).toBe(false);
+    expect(result.outcome).toBe("quiet");
   });
 
   it("does not notify when event_date_claimed is before watch creation", () => {
@@ -231,9 +223,8 @@ describe("decideFromEvidence", () => {
         }),
       },
     ]);
-    expect(result.should_notify).toBe(false);
+    expect(result.outcome).toBe("quiet");
     expect(result.top_verdict).toBe("NOT_TRIGGERED");
-    expect(result.needs_corroboration).toBe(false);
     expect(result.reasoning).toMatch(/on or after watch creation/i);
   });
 
@@ -251,9 +242,8 @@ describe("decideFromEvidence", () => {
         }),
       },
     ]);
-    expect(result.should_notify).toBe(false);
+    expect(result.outcome).toBe("quiet");
     expect(result.top_verdict).toBe("NOT_TRIGGERED");
-    expect(result.needs_corroboration).toBe(false);
   });
 
   it("still notifies when event_date_claimed is on or after watch creation", () => {
@@ -270,7 +260,7 @@ describe("decideFromEvidence", () => {
         }),
       },
     ]);
-    expect(result.should_notify).toBe(true);
+    expect(result.outcome).toBe("notify");
     expect(result.top_verdict).toBe("TRIGGERED");
   });
 
@@ -292,8 +282,7 @@ describe("decideFromEvidence", () => {
         }),
       },
     ]);
-    expect(result.should_notify).toBe(true);
+    expect(result.outcome).toBe("notify");
     expect(result.top_verdict).toBe("TRIGGERED");
-    expect(result.needs_corroboration).toBe(false);
   });
 });

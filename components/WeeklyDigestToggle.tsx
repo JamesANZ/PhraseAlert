@@ -16,14 +16,15 @@ export function WeeklyDigestToggle({
   compact = false,
 }: WeeklyDigestToggleProps) {
   const [enabled, setEnabled] = useState(initialEnabled);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
+  const [request, setRequest] = useState<
+    | { phase: "idle" }
+    | { phase: "saving" }
+    | { phase: "saved"; message: string }
+    | { phase: "error"; message: string }
+  >({ phase: "idle" });
 
   async function toggleDigest(next: boolean) {
-    setLoading(true);
-    setError("");
-    setMessage("");
+    setRequest({ phase: "saving" });
     try {
       const res = await fetch("/api/digest/preferences", {
         method: "PUT",
@@ -35,17 +36,18 @@ export function WeeklyDigestToggle({
         throw new Error(data.error ?? "Could not update digest preference");
       }
       setEnabled(Boolean(data.weeklyDigestEnabled));
-      setMessage(
-        data.weeklyDigestEnabled
+      setRequest({
+        phase: "saved",
+        message: data.weeklyDigestEnabled
           ? "Weekly digest enabled."
           : "Weekly digest paused.",
-      );
+      });
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Could not update preference",
-      );
-    } finally {
-      setLoading(false);
+      setRequest({
+        phase: "error",
+        message:
+          err instanceof Error ? err.message : "Could not update preference",
+      });
     }
   }
 
@@ -60,22 +62,26 @@ export function WeeklyDigestToggle({
           ? "Each week you'll get a summary of alerts that triggered or recorded findings, plus related public updates from other alerts that match your topics. Page-specific alerts are not included in those public updates."
           : "Weekly digest emails are turned off. Trigger emails, texts, and webhooks still send when an alert fires."}
       </p>
-      {error && <p className="form-error">{error}</p>}
+      {request.phase === "error" && (
+        <p className="form-error">{request.message}</p>
+      )}
       <div className="sms-phone-row">
         <button
           className={`btn ${enabled ? "btn-ghost" : "btn-primary"} btn-small`}
           type="button"
-          disabled={loading}
+          disabled={request.phase === "saving"}
           onClick={() => void toggleDigest(!enabled)}
         >
-          {loading
+          {request.phase === "saving"
             ? "Saving…"
             : enabled
               ? "Pause weekly digest"
               : "Enable weekly digest"}
         </button>
       </div>
-      {message && <p className="billing-note">{message}</p>}
+      {request.phase === "saved" && (
+        <p className="billing-note">{request.message}</p>
+      )}
     </div>
   );
 }

@@ -268,7 +268,7 @@ async function runDetectorEval(events: EvalEvent[]): Promise<EvalScores> {
 
     if (event.expected_outcome === "should_trigger") {
       shouldTriggerEvents++;
-      if (decision.should_notify) {
+      if (decision.outcome === "notify") {
         shouldTriggerDetected++;
         console.log(`  → EVENT: TRIGGERED (notify)`);
       } else {
@@ -276,7 +276,7 @@ async function runDetectorEval(events: EvalEvent[]): Promise<EvalScores> {
       }
     } else {
       shouldNotTriggerEvents++;
-      if (decision.should_notify) {
+      if (decision.outcome === "notify") {
         shouldNotTriggerFalsePositives++;
         console.log(`  → EVENT: FALSE POSITIVE`);
       } else {
@@ -520,7 +520,7 @@ async function runLiveRetrievalEval(
 
           const decision = decideFromEvidence(spec, evidence);
           console.log(
-            `  decision: notify=${decision.should_notify} top=${decision.top_verdict}`,
+            `  decision: notify=${decision.outcome === "notify"} top=${decision.top_verdict}`,
           );
 
           if (!anyTriggered) {
@@ -528,7 +528,7 @@ async function runLiveRetrievalEval(
             console.log(
               "  ✗ silent miss: news retrieved but detector never fired",
             );
-          } else if (!decision.should_notify) {
+          } else if (decision.outcome !== "notify") {
             caseOk = false;
             console.log(
               "  ✗ silent miss: TRIGGERED evidence found but decide did not notify (auth/corroboration failed)",
@@ -642,9 +642,9 @@ async function runRevisitEval(cases: RevisitEvalCase[]): Promise<boolean> {
         { candidate: pass2, detection: detection2 },
       ]);
       console.log(
-        `  decision: notify=${decision.should_notify} — ${decision.reasoning}`,
+        `  decision: notify=${decision.outcome === "notify"} — ${decision.reasoning}`,
       );
-      if (!decision.should_notify) {
+      if (decision.outcome !== "notify") {
         caseOk = false;
         console.log("  ✗ updated page did not lead to a notification");
       }

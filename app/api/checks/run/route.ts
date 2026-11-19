@@ -91,7 +91,7 @@ async function handle(request: Request) {
               check_id: result.checkId,
               sources_retrieved: result.sourcesRetrieved,
               sources_evaluated: result.sourcesEvaluated,
-              should_notify: result.decision.should_notify,
+              should_notify: result.decision.outcome === "notify",
               top_verdict: result.decision.top_verdict,
             });
           }

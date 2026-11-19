@@ -56,7 +56,8 @@ describe("suggestAlertsFromPage", () => {
       { retrieveByUrls, completeJson, checkSpecificity },
     );
 
-    expect(result.unreadable).toBe(false);
+    expect(result.status).toBe("readable");
+    if (result.status !== "readable") return;
     expect(result.site_domain).toBe("unsw.edu.au");
     expect(result.excerpt).toContain("AI Industry Training Hackathon");
     expect(result.suggestions).toEqual([
@@ -73,8 +74,7 @@ describe("suggestAlertsFromPage", () => {
       { retrieveByUrls, completeJson, checkSpecificity },
     );
 
-    expect(result.unreadable).toBe(true);
-    expect(result.suggestions).toEqual([]);
+    expect(result.status).toBe("unreadable");
     expect(completeJson).not.toHaveBeenCalled();
     expect(checkSpecificity).not.toHaveBeenCalled();
   });
@@ -119,6 +119,8 @@ describe("suggestAlertsFromPage", () => {
       { retrieveByUrls, completeJson, checkSpecificity },
     );
 
+    expect(result.status).toBe("readable");
+    if (result.status !== "readable") return;
     expect(result.suggestions).toEqual([
       "Tell me when registrations open for the next UNSW AI Industry Training Hackathon in Sydney",
     ]);

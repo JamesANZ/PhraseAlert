@@ -21,11 +21,20 @@ export const MAX_SOURCE_STEM_LENGTH = 200;
 
 /**
  * @notice Which previously seen pages may be fetched and judged again.
- * @dev Default is "never re-check" (today's behavior). The AI can allow it for
- *      sources that update in place (official data pages, results pages).
+ * @dev `never` is the default. `allow` is only for sources that update in place.
+ *      A legacy `{ allowed, domains }` object is accepted and collapsed so a
+ *      disallowed policy cannot keep a leftover domain list.
  */
-export const RevisitPolicySchema = z.object({
-  allowed: z.boolean().default(false),
+export type RevisitPolicy =
+  | { mode: "never" }
+  | {
+      mode: "allow";
+      domains: string[];
+      max_revisits_per_url: number;
+    };
+
+const RevisitAllowSchema = z.object({
+  mode: z.literal("allow"),
   domains: z
     .array(z.string().min(1).max(100))
     .max(PLAN_MAX_REVISIT_DOMAINS)
@@ -37,7 +46,48 @@ export const RevisitPolicySchema = z.object({
     .max(PLAN_MAX_REVISITS_PER_URL)
     .default(2),
 });
-export type RevisitPolicy = z.infer<typeof RevisitPolicySchema>;
+
+const RevisitLegacySchema = z
+  .object({
+    allowed: z.boolean(),
+    domains: z
+      .array(z.string())
+      .max(PLAN_MAX_REVISIT_DOMAINS)
+      .optional()
+      .default([]),
+    max_revisits_per_url: z.number().optional(),
+  })
+  .transform((value): RevisitPolicy => {
+    if (!value.allowed) return { mode: "never" };
+    const max =
+      typeof value.max_revisits_per_url === "number"
+        ? Math.max(
+            0,
+            Math.min(
+              PLAN_MAX_REVISITS_PER_URL,
+              Math.round(value.max_revisits_per_url),
+            ),
+          )
+        : 2;
+    return {
+      mode: "allow",
+      domains: value.domains
+        .map((domain) => domain.trim())
+        .filter(Boolean)
+        .slice(0, PLAN_MAX_REVISIT_DOMAINS),
+      max_revisits_per_url: max,
+    };
+  });
+
+export const RevisitPolicySchema = z
+  .union([
+    z.discriminatedUnion("mode", [
+      z.object({ mode: z.literal("never") }),
+      RevisitAllowSchema,
+    ]),
+    RevisitLegacySchema,
+  ])
+  .transform((value): RevisitPolicy => value);
 
 /**
  * @title MonitoringPlan
@@ -55,11 +105,7 @@ export const MonitoringPlanSchema = z.object({
     .array(z.string().min(3).max(PLAN_MAX_QUERY_LENGTH))
     .max(PLAN_MAX_QUERIES)
     .default([]),
-  revisit: RevisitPolicySchema.default({
-    allowed: false,
-    domains: [],
-    max_revisits_per_url: 2,
-  }),
+  revisit: RevisitPolicySchema.default({ mode: "never" }),
 });
 export type MonitoringPlan = z.infer<typeof MonitoringPlanSchema>;
 
@@ -96,16 +142,94 @@ export const PagePreviewSchema = z.object({
 });
 export type PagePreview = z.infer<typeof PagePreviewSchema>;
 
+/**
+ * @notice What a follow-up run should do besides waking up.
+ * @dev `baseline` is a plain wake-up. Query and revisit work cannot be combined
+ *      by two independent flags that are both empty.
+ */
+export type FollowUpWork =
+  | { kind: "baseline" }
+  | { kind: "queries" }
+  | { kind: "revisit"; revisit_urls: string[] }
+  | { kind: "queries_and_revisit"; revisit_urls: string[] };
+
+const RevisitUrlListSchema = z
+  .array(z.string())
+  .min(1)
+  .max(PLAN_MAX_REVISIT_URLS_PER_ROUND);
+
+export const FollowUpWorkSchema: z.ZodType<FollowUpWork> = z.discriminatedUnion(
+  "kind",
+  [
+    z.object({ kind: z.literal("baseline") }),
+    z.object({ kind: z.literal("queries") }),
+    z.object({ kind: z.literal("revisit"), revisit_urls: RevisitUrlListSchema }),
+    z.object({
+      kind: z.literal("queries_and_revisit"),
+      revisit_urls: RevisitUrlListSchema,
+    }),
+  ],
+);
+
+/** @notice Collapse the old boolean-plus-list pair into one follow-up kind. */
+export function followUpWork(
+  useQueries: boolean,
+  revisitUrls: string[],
+): FollowUpWork {
+  const revisit_urls = revisitUrls
+    .filter((url) => url.trim().length > 0)
+    .slice(0, PLAN_MAX_REVISIT_URLS_PER_ROUND);
+  if (useQueries && revisit_urls.length > 0) {
+    return { kind: "queries_and_revisit", revisit_urls };
+  }
+  if (useQueries) return { kind: "queries" };
+  if (revisit_urls.length > 0) return { kind: "revisit", revisit_urls };
+  return { kind: "baseline" };
+}
+
+export function workUsesQueries(work: FollowUpWork): boolean {
+  return work.kind === "queries" || work.kind === "queries_and_revisit";
+}
+
+export function workRevisitUrls(work: FollowUpWork): string[] {
+  if (work.kind === "revisit" || work.kind === "queries_and_revisit") {
+    return work.revisit_urls;
+  }
+  return [];
+}
+
 /** @dev Follow-up work the AI queued for a future run (executed on the next due tick). */
-export const ScheduledFollowUpSchema = z.object({
-  eligible_at: z.string(),
-  use_follow_up_queries: z.boolean().default(false),
-  revisit_urls: z
-    .array(z.string())
-    .max(PLAN_MAX_REVISIT_URLS_PER_ROUND)
-    .default([]),
-});
-export type ScheduledFollowUp = z.infer<typeof ScheduledFollowUpSchema>;
+export type ScheduledFollowUp = {
+  eligible_at: string;
+  work: FollowUpWork;
+};
+
+const ScheduledFollowUpLegacySchema = z
+  .object({
+    eligible_at: z.string(),
+    use_follow_up_queries: z.boolean().optional().default(false),
+    revisit_urls: z
+      .array(z.string())
+      .max(PLAN_MAX_REVISIT_URLS_PER_ROUND)
+      .optional()
+      .default([]),
+  })
+  .transform(
+    (value): ScheduledFollowUp => ({
+      eligible_at: value.eligible_at,
+      work: followUpWork(value.use_follow_up_queries, value.revisit_urls),
+    }),
+  );
+
+export const ScheduledFollowUpSchema = z
+  .union([
+    z.object({
+      eligible_at: z.string(),
+      work: FollowUpWorkSchema,
+    }),
+    ScheduledFollowUpLegacySchema,
+  ])
+  .transform((value): ScheduledFollowUp => value);
 
 /**
  * @title PlanRuntimeState
@@ -136,11 +260,11 @@ export const PlanRuntimeStateSchema = z.object({
 export type PlanRuntimeState = z.infer<typeof PlanRuntimeStateSchema>;
 
 /**
- * @notice The AI's answer to "are we done, or should we dig deeper?" after a check round.
- * @dev revisit_urls are validated against the plan's revisit policy and budgets before use.
- *      recheck_after_hours schedules a follow-up run; null means wait for the normal daily run.
+ * @notice The AI's answer after a check round, split into work now and work later.
+ * @dev The model still returns one flat object. `explicitNextAction` separates the
+ *      immediate dig from the later wake-up so a "done" answer cannot also dig now.
  */
-export const NextActionSchema = z.object({
+export const NextActionModelSchema = z.object({
   action: z.enum(["done", "dig_deeper"]),
   use_follow_up_queries: z.boolean().default(false),
   revisit_urls: z.array(z.string()).default([]),
@@ -152,7 +276,34 @@ export const NextActionSchema = z.object({
     .default(null),
   reasoning: z.string().max(1000).default(""),
 });
-export type NextAction = z.infer<typeof NextActionSchema>;
+
+export type NextAction = {
+  reasoning: string;
+  /** @dev `baseline` means this check does not start another retrieval round. */
+  immediate: FollowUpWork;
+  schedule: { after_hours: number; work: FollowUpWork } | null;
+};
+
+export function explicitNextAction(input: {
+  action: "done" | "dig_deeper";
+  use_follow_up_queries: boolean;
+  revisit_urls: string[];
+  recheck_after_hours: number | null;
+  reasoning: string;
+}): NextAction {
+  const work = followUpWork(
+    input.use_follow_up_queries,
+    input.revisit_urls,
+  );
+  return {
+    reasoning: input.reasoning.slice(0, 500),
+    immediate: input.action === "dig_deeper" ? work : { kind: "baseline" },
+    schedule:
+      input.recheck_after_hours == null
+        ? null
+        : { after_hours: input.recheck_after_hours, work },
+  };
+}
 
 /**
  * @title WatchSpec
@@ -223,15 +374,60 @@ export type DetectionResult = z.infer<typeof DetectionResultSchema>;
  * @notice A web page (or fixture) candidate passed to the detector after retrieval and filtering.
  * @dev `published_at` must be on or after watch creation for the candidate to survive filtering.
  */
-/** @dev Mechanical measurement from a primary source. Veto blocks a web-only notify. */
-export const PrimaryFactSchema = z.object({
-  confirmed: z.boolean(),
-  veto: z.boolean(),
+/**
+ * @notice Mechanical measurement from a primary source.
+ * @dev `met` and `recorded` confirm the event. `unmet` is an authoritative miss
+ *      that blocks a web-only notification. The old `confirmed` + `veto` pair is
+ *      accepted and collapsed; both-false is rejected.
+ */
+export type PrimaryFact = {
+  outcome: "met" | "unmet" | "recorded";
+  event_date: string;
+  quote: string;
+  value: string;
+};
+
+const PrimaryFactFields = {
   event_date: z.string(),
   quote: z.string(),
   value: z.string(),
-});
-export type PrimaryFact = z.infer<typeof PrimaryFactSchema>;
+};
+
+const PrimaryFactLegacySchema = z
+  .object({
+    confirmed: z.boolean(),
+    veto: z.boolean(),
+    ...PrimaryFactFields,
+  })
+  .superRefine((value, ctx) => {
+    if (!value.confirmed && !value.veto) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "A primary fact must confirm the event or veto a web notify",
+      });
+    }
+  })
+  .transform((value): PrimaryFact => {
+    const body = {
+      event_date: value.event_date,
+      quote: value.quote,
+      value: value.value,
+    };
+    if (!value.confirmed) return { outcome: "unmet", ...body };
+    if (value.veto) return { outcome: "met", ...body };
+    return { outcome: "recorded", ...body };
+  });
+
+export const PrimaryFactSchema = z
+  .union([
+    z.discriminatedUnion("outcome", [
+      z.object({ outcome: z.literal("met"), ...PrimaryFactFields }),
+      z.object({ outcome: z.literal("unmet"), ...PrimaryFactFields }),
+      z.object({ outcome: z.literal("recorded"), ...PrimaryFactFields }),
+    ]),
+    PrimaryFactLegacySchema,
+  ])
+  .transform((value): PrimaryFact => value);
 
 export const RetrievalCandidateSchema = z.object({
   url: z.string().url(),

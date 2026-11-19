@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type {
-  MonitoringPlan,
-  NextAction,
-  PlanRuntimeState,
-  RetrievalCandidate,
-  WatchSpec,
+import {
+  explicitNextAction,
+  type MonitoringPlan,
+  type NextAction,
+  type PlanRuntimeState,
+  type RetrievalCandidate,
+  type WatchSpec,
 } from "@/types";
 
 vi.mock("@/lib/billing/entitlements", () => ({
@@ -115,7 +116,7 @@ function plan(overrides: Partial<MonitoringPlan> = {}): MonitoringPlan {
     baseline_queries: ["Auckland rainfall recorded 25 July 2026"],
     follow_up_queries: ["MetService Auckland rainfall daily summary"],
     revisit: {
-      allowed: true,
+      mode: "allow",
       domains: ["metservice.com"],
       max_revisits_per_url: 2,
     },
@@ -197,15 +198,22 @@ function planState(
   };
 }
 
-function nextAction(overrides: Partial<NextAction> = {}): NextAction {
-  return {
-    action: "done",
-    use_follow_up_queries: false,
-    revisit_urls: [],
-    recheck_after_hours: null,
-    reasoning: "test",
-    ...overrides,
-  };
+function nextAction(
+  overrides: {
+    action?: "done" | "dig_deeper";
+    use_follow_up_queries?: boolean;
+    revisit_urls?: string[];
+    recheck_after_hours?: number | null;
+    reasoning?: string;
+  } = {},
+): NextAction {
+  return explicitNextAction({
+    action: overrides.action ?? "done",
+    use_follow_up_queries: overrides.use_follow_up_queries ?? false,
+    revisit_urls: overrides.revisit_urls ?? [],
+    recheck_after_hours: overrides.recheck_after_hours ?? null,
+    reasoning: overrides.reasoning ?? "test",
+  });
 }
 
 function mockDetect(
@@ -291,8 +299,7 @@ describe("runCheckForWatch", () => {
         plan_state: planState({
           scheduled_follow_up: {
             eligible_at: "2026-07-25T10:00:00Z",
-            use_follow_up_queries: true,
-            revisit_urls: [],
+            work: { kind: "queries" },
           },
         }),
       }),
@@ -356,7 +363,7 @@ describe("runCheckForWatch", () => {
     const result = await runCheckForWatch(watchRow());
 
     expect(result.triggered).toBe(true);
-    expect(result.decision.should_notify).toBe(true);
+    expect(result.decision.outcome).toBe("notify");
     expect(vi.mocked(detectEvents)).toHaveBeenCalledTimes(1);
     expect(vi.mocked(detectEvents).mock.calls[0]![1]).toHaveLength(2);
     expect(vi.mocked(decideNextAction)).not.toHaveBeenCalled();
@@ -381,8 +388,7 @@ describe("runCheckForWatch", () => {
     const result = await runCheckForWatch(watchRow());
 
     expect(result.triggered).toBe(false);
-    expect(result.decision.should_notify).toBe(false);
-    expect(result.decision.needs_corroboration).toBe(true);
+    expect(result.decision.outcome).toBe("needs_corroboration");
     expect(vi.mocked(markWatchActivity)).toHaveBeenCalledWith(
       "w_test",
       "u_test",
@@ -598,8 +604,7 @@ describe("runCheckForWatch", () => {
         plan_state: planState({
           scheduled_follow_up: {
             eligible_at: "2026-07-25T10:00:00Z",
-            use_follow_up_queries: false,
-            revisit_urls: [REVISIT_URL],
+            work: { kind: "revisit", revisit_urls: [REVISIT_URL] },
           },
           url_fingerprints: {
             [REVISIT_URL]: {
@@ -639,8 +644,7 @@ describe("runCheckForWatch", () => {
         plan_state: planState({
           scheduled_follow_up: {
             eligible_at: "2026-07-25T10:00:00Z",
-            use_follow_up_queries: false,
-            revisit_urls: [REVISIT_URL],
+            work: { kind: "revisit", revisit_urls: [REVISIT_URL] },
           },
           url_fingerprints: {
             [REVISIT_URL]: {
@@ -720,8 +724,7 @@ describe("runCheckForWatch", () => {
         plan_state: planState({
           scheduled_follow_up: {
             eligible_at: "2026-07-25T10:00:00Z",
-            use_follow_up_queries: false,
-            revisit_urls: [REVISIT_URL],
+            work: { kind: "revisit", revisit_urls: [REVISIT_URL] },
           },
           url_revisits: {
             [REVISIT_URL]: { count: 2, last_at: "2026-07-25T06:00:00Z" },
@@ -830,9 +833,7 @@ describe("runCheckForWatch", () => {
       new Set(["chk_test"]),
     );
     expect(vi.mocked(updateWatchPlanState)).toHaveBeenCalledTimes(2);
-    expect(results[0]?.decision.should_notify).toBe(
-      results[1]?.decision.should_notify,
-    );
+    expect(results[0]?.decision.outcome).toBe(results[1]?.decision.outcome);
     expect(
       results.every((row) => row.decision.top_verdict === "NOT_TRIGGERED"),
     ).toBe(true);
@@ -863,7 +864,9 @@ describe("runCheckForWatch", () => {
     expect(vi.mocked(retrieveCandidates)).toHaveBeenCalledTimes(1);
     expect(vi.mocked(detectEvents)).toHaveBeenCalledTimes(1);
     expect(results.every((row) => row.triggered)).toBe(true);
-    expect(results.every((row) => row.decision.should_notify)).toBe(true);
+    expect(results.every((row) => row.decision.outcome === "notify")).toBe(
+      true,
+    );
     expect(vi.mocked(createCheck)).toHaveBeenCalledTimes(1);
     expect(vi.mocked(sendWatchTriggeredEmail)).toHaveBeenCalledTimes(2);
     expect(
@@ -959,7 +962,7 @@ describe("runCheckForWatch", () => {
       ["https://www.sec.gov/news/press-release/2026-42"],
     );
     expect(result.triggered).toBe(true);
-    expect(result.decision.should_notify).toBe(true);
+    expect(result.decision.outcome).toBe("notify");
     expect(vi.mocked(createCheck)).toHaveBeenCalledWith(
       expect.objectContaining({
         checkTrace: expect.objectContaining({
@@ -994,11 +997,10 @@ describe("shouldConsultPlanner", () => {
     expect(
       shouldConsultPlanner(
         {
-          should_notify: false,
+          outcome: "quiet",
           top_verdict: "NOT_TRIGGERED",
           top_confidence: 0.8,
           evidence: [notTriggered],
-          needs_corroboration: false,
           reasoning: "No triggered evidence.",
         },
         [notTriggered],
@@ -1019,11 +1021,10 @@ describe("shouldConsultPlanner", () => {
     expect(
       shouldConsultPlanner(
         {
-          should_notify: false,
+          outcome: "needs_corroboration",
           top_verdict: "TRIGGERED",
           top_confidence: 0.8,
           evidence: [weakTrigger],
-          needs_corroboration: true,
           reasoning:
             "Single trigger below the solo-source confidence threshold; requires corroboration.",
         },
@@ -1043,11 +1044,10 @@ describe("shouldConsultPlanner", () => {
     expect(
       shouldConsultPlanner(
         {
-          should_notify: false,
+          outcome: "quiet",
           top_verdict: "AMBIGUOUS",
           top_confidence: 0.4,
           evidence: [ambiguous],
-          needs_corroboration: false,
           reasoning: "Best verdict ambiguous; no notification.",
         },
         [ambiguous],
@@ -1073,7 +1073,7 @@ function pageWatch() {
       baseline_queries: ["site:unsw.edu.au new AI course opening"],
       follow_up_queries: [],
       revisit: {
-        allowed: true,
+        mode: "allow",
         domains: ["unsw.edu.au"],
         max_revisits_per_url: 3,
       },

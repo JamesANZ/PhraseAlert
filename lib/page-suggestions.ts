@@ -34,13 +34,19 @@ Examples:
 - "Notify me when UNSW opens a new intake date for the AI Industry Training Hackathon"
 - "Tell me if Australian onshore partner visa (Subclass 820/801) application fees increase"`;
 
-export interface PageSuggestionsResult {
-  url: string;
-  site_domain: string;
-  excerpt: string | null;
-  unreadable: boolean;
-  suggestions: string[];
-}
+export type PageSuggestionsResult =
+  | {
+      status: "unreadable";
+      url: string;
+      site_domain: string;
+    }
+  | {
+      status: "readable";
+      url: string;
+      site_domain: string;
+      excerpt: string;
+      suggestions: string[];
+    };
 
 export interface PageSuggestionDeps {
   retrieveByUrls?: (
@@ -94,11 +100,9 @@ export async function suggestAlertsFromPage(
 
   if (text.length < MIN_PAGE_TEXT) {
     return {
+      status: "unreadable",
       url: canonicalUrl,
       site_domain: siteDomain,
-      excerpt: null,
-      unreadable: true,
-      suggestions: [],
     };
   }
 
@@ -116,10 +120,10 @@ export async function suggestAlertsFromPage(
   } catch (err) {
     console.warn("[page-suggestions] candidate generation failed", err);
     return {
+      status: "readable",
       url: canonicalUrl,
       site_domain: siteDomain,
       excerpt,
-      unreadable: false,
       suggestions: [],
     };
   }
@@ -148,10 +152,10 @@ export async function suggestAlertsFromPage(
     .slice(0, SUGGESTION_LIMIT);
 
   return {
+    status: "readable",
     url: canonicalUrl,
     site_domain: siteDomain,
     excerpt,
-    unreadable: false,
     suggestions: verified,
   };
 }

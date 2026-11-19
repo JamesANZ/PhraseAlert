@@ -16,14 +16,14 @@ export function CopySharedAlertButton({
   status: "watching" | "triggered" | "paused";
 }) {
   const router = useRouter();
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const [upgradeUrl, setUpgradeUrl] = useState<string | null>(null);
+  const [request, setRequest] = useState<
+    | { phase: "idle" }
+    | { phase: "copying" }
+    | { phase: "error"; message: string; upgradeUrl: string | null }
+  >({ phase: "idle" });
 
   async function copy() {
-    setLoading(true);
-    setError("");
-    setUpgradeUrl(null);
+    setRequest({ phase: "copying" });
     try {
       const res = await fetch("/api/watch/copy", {
         method: "POST",
@@ -40,16 +40,23 @@ export function CopySharedAlertButton({
         return;
       }
       if (!res.ok) {
-        if (data.upgradeUrl) setUpgradeUrl(data.upgradeUrl);
-        throw new Error(data.error ?? "Failed to copy alert");
+        setRequest({
+          phase: "error",
+          message: data.error ?? "Failed to copy alert",
+          upgradeUrl: data.upgradeUrl ?? null,
+        });
+        return;
       }
       const id = data.watch?.id;
       if (!id) throw new Error("Failed to copy alert");
       router.push(`/watches/${id}`);
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to copy alert");
-      setLoading(false);
+      setRequest({
+        phase: "error",
+        message: err instanceof Error ? err.message : "Failed to copy alert",
+        upgradeUrl: null,
+      });
     }
   }
 
@@ -61,18 +68,18 @@ export function CopySharedAlertButton({
       <button
         className="btn btn-primary btn-small"
         type="button"
-        disabled={loading}
+        disabled={request.phase === "copying"}
         onClick={() => void copy()}
       >
-        {loading ? "Copying…" : label}
+        {request.phase === "copying" ? "Copying…" : label}
       </button>
-      {error ? (
+      {request.phase === "error" ? (
         <p className="error-banner share-cta-error">
-          {error}
-          {upgradeUrl ? (
+          {request.message}
+          {request.upgradeUrl ? (
             <>
               {" "}
-              <Link href={upgradeUrl}>Upgrade your plan</Link>
+              <Link href={request.upgradeUrl}>Upgrade your plan</Link>
             </>
           ) : null}
         </p>

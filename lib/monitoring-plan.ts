@@ -12,8 +12,9 @@ import { completeJson } from "@/lib/inference";
 import { PLAN_BASELINE_MS, PLAN_CEILING_MS } from "@/lib/constants";
 import type { Plan } from "@/lib/billing/entitlements";
 import {
+  explicitNextAction,
   MonitoringPlanSchema,
-  NextActionSchema,
+  NextActionModelSchema,
   PLAN_MAX_QUERIES,
   PLAN_MAX_QUERY_LENGTH,
   PLAN_MAX_REVISIT_DOMAINS,
@@ -24,6 +25,7 @@ import {
   type PlanRuntimeState,
   type WatchSpec,
 } from "@/types";
+import { decisionNeedsCorroboration, decisionNotifies } from "@/lib/decide";
 
 /** @dev Legacy alias: free-tier baseline in hours. */
 export const DAILY_CADENCE_HOURS = 23;
@@ -72,17 +74,24 @@ export function sanitizeMonitoringPlan(input: unknown): MonitoringPlan | null {
       PLAN_MAX_QUERIES,
       PLAN_MAX_QUERY_LENGTH,
     ),
-    revisit: {
-      allowed: revisitRaw.allowed === true,
-      domains: trimStrings(revisitRaw.domains, PLAN_MAX_REVISIT_DOMAINS, 100),
-      max_revisits_per_url:
-        typeof revisitRaw.max_revisits_per_url === "number"
-          ? Math.max(
-              0,
-              Math.min(3, Math.round(revisitRaw.max_revisits_per_url)),
-            )
-          : 2,
-    },
+    revisit:
+      revisitRaw.allowed === true
+        ? {
+            mode: "allow" as const,
+            domains: trimStrings(
+              revisitRaw.domains,
+              PLAN_MAX_REVISIT_DOMAINS,
+              100,
+            ),
+            max_revisits_per_url:
+              typeof revisitRaw.max_revisits_per_url === "number"
+                ? Math.max(
+                    0,
+                    Math.min(3, Math.round(revisitRaw.max_revisits_per_url)),
+                  )
+                : 2,
+          }
+        : { mode: "never" as const },
   };
 
   const parsed = MonitoringPlanSchema.safeParse(candidate);
@@ -103,11 +112,17 @@ export function planForSpec(spec: WatchSpec): MonitoringPlan {
   return MonitoringPlanSchema.parse({
     baseline_queries: spec.search_queries.slice(0, PLAN_MAX_QUERIES),
     follow_up_queries: [confirmationQuery],
-    revisit: {
-      allowed: spec.authoritative_domains.length > 0,
-      domains: spec.authoritative_domains.slice(0, PLAN_MAX_REVISIT_DOMAINS),
-      max_revisits_per_url: 2,
-    },
+    revisit:
+      spec.authoritative_domains.length > 0
+        ? {
+            mode: "allow" as const,
+            domains: spec.authoritative_domains.slice(
+              0,
+              PLAN_MAX_REVISIT_DOMAINS,
+            ),
+            max_revisits_per_url: 2,
+          }
+        : { mode: "never" as const },
   });
 }
 
@@ -125,6 +140,7 @@ function domainAllowedForRevisit(url: string, plan: MonitoringPlan): boolean {
   } catch {
     return false;
   }
+  if (plan.revisit.mode !== "allow") return false;
   return plan.revisit.domains.some((d) => {
     const allowed = d.toLowerCase().replace(/^www\./, "");
     return host === allowed || host.endsWith(`.${allowed}`);
@@ -142,7 +158,10 @@ export function filterRevisitUrls(
   requested: string[],
   seenUrls: Set<string>,
 ): string[] {
-  if (!plan.revisit.allowed || plan.revisit.max_revisits_per_url === 0) {
+  if (
+    plan.revisit.mode !== "allow" ||
+    plan.revisit.max_revisits_per_url === 0
+  ) {
     return [];
   }
 
@@ -226,10 +245,8 @@ Guidance:
 
 /** @dev Safe default when the planner model call fails: do nothing extra. */
 const SAFE_DEFAULT: NextAction = {
-  action: "done",
-  use_follow_up_queries: false,
-  revisit_urls: [],
-  recheck_after_hours: null,
+  immediate: { kind: "baseline" },
+  schedule: null,
   reasoning: "Planner unavailable; deferring to normal daily cadence.",
 };
 
@@ -275,7 +292,7 @@ Watch created at: ${spec.created_at}
 Watched event:
 ${spec.clarified_statement}
 
-Decision so far: notify=${decision.should_notify}, top verdict=${decision.top_verdict}, needs corroboration=${decision.needs_corroboration}
+Decision so far: notify=${decisionNotifies(decision)}, top verdict=${decision.top_verdict}, needs corroboration=${decisionNeedsCorroboration(decision)}
 Decision reasoning: ${decision.reasoning}
 
 Evidence from this check:
@@ -290,13 +307,13 @@ What should the monitor do next?`;
 
   try {
     const { parsed } = await completeJson<unknown>(PLANNER_SYSTEM, userPrompt);
-    const action = NextActionSchema.parse(parsed);
+    const action = NextActionModelSchema.parse(parsed);
 
     const eligibleNormalized = new Set(
       eligibleRevisitUrls.map((u) => normalizeUrl(u)),
     );
-    return {
-      ...action,
+    return explicitNextAction({
+      action: action.action,
       use_follow_up_queries:
         action.use_follow_up_queries &&
         followUpQueriesAvailable &&
@@ -304,8 +321,9 @@ What should the monitor do next?`;
       revisit_urls: action.revisit_urls
         .filter((u) => eligibleNormalized.has(normalizeUrl(u)))
         .slice(0, PLAN_MAX_REVISIT_URLS_PER_ROUND),
-      reasoning: action.reasoning.slice(0, 500),
-    };
+      recheck_after_hours: action.recheck_after_hours,
+      reasoning: action.reasoning,
+    });
   } catch (err) {
     console.error("[plan] next-action call failed; using safe default", err);
     return SAFE_DEFAULT;

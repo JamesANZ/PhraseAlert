@@ -18,8 +18,9 @@ export function AlertSuggestions({
 }: {
   onSelect?: (phrase: string) => void;
 } = {}) {
-  const [loading, setLoading] = useState(true);
-  const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [state, setState] = useState<
+    { phase: "loading" } | { phase: "ready"; suggestions: string[] }
+  >({ phase: "loading" });
 
   useEffect(() => {
     let cancelled = false;
@@ -30,32 +31,29 @@ export function AlertSuggestions({
         return phrasesFrom(body.suggestions);
       })
       .then((phrases) => {
-        if (!cancelled) setSuggestions(phrases);
+        if (!cancelled) setState({ phase: "ready", suggestions: phrases });
       })
       .catch(() => {
-        if (!cancelled) setSuggestions([]);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) setState({ phase: "ready", suggestions: [] });
       });
     return () => {
       cancelled = true;
     };
   }, []);
 
-  if (!loading && suggestions.length === 0) return null;
+  if (state.phase === "ready" && state.suggestions.length === 0) return null;
 
   return (
     <section
       className="alert-suggestions"
       aria-labelledby="suggested-alerts"
-      aria-busy={loading}
+      aria-busy={state.phase === "loading"}
     >
       <h2 id="suggested-alerts" className="alert-suggestions-title">
         <BellIcon size={13} ringing />
         Suggested alerts
       </h2>
-      {loading ? (
+      {state.phase === "loading" ? (
         <div className="alert-suggestions-skeleton" aria-hidden="true">
           <span />
           <span />
@@ -63,7 +61,7 @@ export function AlertSuggestions({
         </div>
       ) : (
         <ul className="alert-suggestions-list">
-          {suggestions.map((phrase) => (
+          {state.suggestions.map((phrase) => (
             <li key={phrase}>
               {onSelect ? (
                 <button type="button" onClick={() => onSelect(phrase)}>

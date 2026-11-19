@@ -15,14 +15,18 @@ export function WebhookUrlForm({ webhookUrl }: WebhookUrlFormProps) {
   const [savedUrl, setSavedUrl] = useState(webhookUrl ?? "");
   const [secret, setSecret] = useState<string | null>(null);
   const [secretMasked, setSecretMasked] = useState<string | null>(null);
-  const [loading, setLoading] = useState<string | null>(null);
-  const [error, setError] = useState("");
-  const [msg, setMsg] = useState("");
+  const [request, setRequest] = useState<
+    | { phase: "idle" }
+    | { phase: "saving"; which: "save" | "test" | "rotate" }
+    | { phase: "saved"; message: string }
+    | { phase: "error"; message: string }
+  >({ phase: "idle" });
 
   async function save(opts: { sendTest?: boolean; rotateSecret?: boolean }) {
-    setLoading(opts.rotateSecret ? "rotate" : opts.sendTest ? "test" : "save");
-    setError("");
-    setMsg("");
+    setRequest({
+      phase: "saving",
+      which: opts.rotateSecret ? "rotate" : opts.sendTest ? "test" : "save",
+    });
     try {
       const res = await fetch("/api/billing/webhook", {
         method: "PUT",
@@ -40,20 +44,26 @@ export function WebhookUrlForm({ webhookUrl }: WebhookUrlFormProps) {
       setSecret(data.webhookSecret ?? null);
       setSecretMasked(data.webhookSecretMasked ?? null);
       if (!data.webhookUrl) {
-        setMsg("Webhook removed.");
+        setRequest({ phase: "saved", message: "Webhook removed." });
       } else if (opts.sendTest) {
-        setMsg("Saved and sent a test POST.");
+        setRequest({ phase: "saved", message: "Saved and sent a test POST." });
       } else if (opts.rotateSecret || data.generatedSecret) {
-        setMsg(
-          "Saved. Copy the signing secret now, as it is shown in full once.",
-        );
+        setRequest({
+          phase: "saved",
+          message:
+            "Saved. Copy the signing secret now, as it is shown in full once.",
+        });
       } else {
-        setMsg("Webhook URL saved for Max alerts.");
+        setRequest({
+          phase: "saved",
+          message: "Webhook URL saved for Max alerts.",
+        });
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save webhook");
-    } finally {
-      setLoading(null);
+      setRequest({
+        phase: "error",
+        message: err instanceof Error ? err.message : "Could not save webhook",
+      });
     }
   }
 
@@ -65,7 +75,9 @@ export function WebhookUrlForm({ webhookUrl }: WebhookUrlFormProps) {
           ? "We POST signed JSON here when an alert triggers. Verify with X-PhraseAlert-Signature (HMAC-SHA256 over timestamp.body)."
           : "Add an HTTPS URL to receive a signed POST when an alert triggers."}
       </p>
-      {error && <p className="form-error">{error}</p>}
+      {request.phase === "error" && (
+        <p className="form-error">{request.message}</p>
+      )}
       <div className="sms-phone-row">
         <input
           className="sms-phone-input"
@@ -79,26 +91,32 @@ export function WebhookUrlForm({ webhookUrl }: WebhookUrlFormProps) {
         <button
           className="btn btn-primary btn-small"
           type="button"
-          disabled={loading !== null}
+          disabled={request.phase === "saving"}
           onClick={() => void save({})}
         >
-          {loading === "save" ? "Saving…" : "Save URL"}
+          {request.phase === "saving" && request.which === "save"
+            ? "Saving…"
+            : "Save URL"}
         </button>
         <button
           className="btn btn-ghost btn-small"
           type="button"
-          disabled={loading !== null || !url.trim()}
+          disabled={request.phase === "saving" || !url.trim()}
           onClick={() => void save({ sendTest: true })}
         >
-          {loading === "test" ? "Sending…" : "Save & test"}
+          {request.phase === "saving" && request.which === "test"
+            ? "Sending…"
+            : "Save & test"}
         </button>
         <button
           className="btn btn-ghost btn-small"
           type="button"
-          disabled={loading !== null || !savedUrl}
+          disabled={request.phase === "saving" || !savedUrl}
           onClick={() => void save({ rotateSecret: true })}
         >
-          {loading === "rotate" ? "Rotating…" : "Rotate secret"}
+          {request.phase === "saving" && request.which === "rotate"
+            ? "Rotating…"
+            : "Rotate secret"}
         </button>
       </div>
       {secret && (
@@ -109,7 +127,9 @@ export function WebhookUrlForm({ webhookUrl }: WebhookUrlFormProps) {
       {!secret && secretMasked && (
         <p className="billing-note">Signing secret: {secretMasked}</p>
       )}
-      {msg && <p className="billing-note">{msg}</p>}
+      {request.phase === "saved" && (
+        <p className="billing-note">{request.message}</p>
+      )}
     </div>
   );
 }

@@ -18,16 +18,17 @@ export function TwitterAdminQueueClient({
   const [tweetText, setTweetText] = useState("");
   const [phraseOverride, setPhraseOverride] = useState("");
   const [handlesInput, setHandlesInput] = useState(defaultHandles.join(", "));
-  const [loading, setLoading] = useState(false);
-  const [statusMsg, setStatusMsg] = useState("");
-  const [errorMsg, setErrorMsg] = useState("");
+  const [request, setRequest] = useState<
+    | { phase: "idle" }
+    | { phase: "working" }
+    | { phase: "done"; message: string }
+    | { phase: "error"; message: string }
+  >({ phase: "idle" });
   const [draftEdits, setDraftEdits] = useState<Record<string, string>>({});
 
   async function handleManualSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setLoading(true);
-    setErrorMsg("");
-    setStatusMsg("");
+    setRequest({ phase: "working" });
     try {
       const res = await fetch("/api/twitter/discover", {
         method: "POST",
@@ -49,20 +50,20 @@ export function TwitterAdminQueueClient({
       setTweetUrlOrId("");
       setTweetText("");
       setPhraseOverride("");
-      setStatusMsg(
-        `Created shared alert for @${next.authorHandle}: "${next.extractedPhrase}"`,
-      );
+      setRequest({
+        phase: "done",
+        message: `Created shared alert for @${next.authorHandle}: "${next.extractedPhrase}"`,
+      });
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Failed to queue tweet");
-    } finally {
-      setLoading(false);
+      setRequest({
+        phase: "error",
+        message: err instanceof Error ? err.message : "Failed to queue tweet",
+      });
     }
   }
 
   async function handleCrawlFamous() {
-    setLoading(true);
-    setErrorMsg("");
-    setStatusMsg("");
+    setRequest({ phase: "working" });
     try {
       const handles = handlesInput
         .split(",")
@@ -84,33 +85,35 @@ export function TwitterAdminQueueClient({
           ...prev.filter((c) => !newlyQueued.some((n) => n.id === c.id)),
         ]);
       }
-      setStatusMsg(
-        `Scanned ${data.searched ?? 0} tweets: ${newlyQueued.length} queued, ${(data.skipped ?? []).length} skipped (vague or no intent).`,
-      );
+      setRequest({
+        phase: "done",
+        message: `Scanned ${data.searched ?? 0} tweets: ${newlyQueued.length} queued, ${(data.skipped ?? []).length} skipped (vague or no intent).`,
+      });
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Crawl failed");
-    } finally {
-      setLoading(false);
+      setRequest({
+        phase: "error",
+        message: err instanceof Error ? err.message : "Crawl failed",
+      });
     }
   }
 
   async function handlePollMentions() {
-    setLoading(true);
-    setErrorMsg("");
-    setStatusMsg("");
+    setRequest({ phase: "working" });
     try {
       const res = await fetch("/api/twitter/mentions", { method: "POST" });
       const data = await res.json();
       if (!res.ok || !data.ok) {
         throw new Error(data.error ?? "Failed to poll mentions");
       }
-      setStatusMsg(
-        `Polled @PhraseAlert mentions: ${(data.processed ?? []).length} processed.`,
-      );
+      setRequest({
+        phase: "done",
+        message: `Polled @PhraseAlert mentions: ${(data.processed ?? []).length} processed.`,
+      });
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Mention poll failed");
-    } finally {
-      setLoading(false);
+      setRequest({
+        phase: "error",
+        message: err instanceof Error ? err.message : "Mention poll failed",
+      });
     }
   }
 
@@ -118,9 +121,7 @@ export function TwitterAdminQueueClient({
     candidate: TwitterCandidateRow,
     action: "post" | "dismiss",
   ) {
-    setLoading(true);
-    setErrorMsg("");
-    setStatusMsg("");
+    setRequest({ phase: "working" });
     try {
       const customReplyText = draftEdits[candidate.id] ?? candidate.draftReply;
       const res = await fetch("/api/twitter/discover", {
@@ -141,32 +142,35 @@ export function TwitterAdminQueueClient({
       setCandidates((prev) =>
         prev.map((c) => (c.id === updated.id ? updated : c)),
       );
-      setStatusMsg(
-        action === "post"
-          ? `Posted on @PhraseAlert about @${updated.authorHandle}.`
-          : `Dismissed @${updated.authorHandle} candidate.`,
-      );
+      setRequest({
+        phase: "done",
+        message:
+          action === "post"
+            ? `Posted on @PhraseAlert about @${updated.authorHandle}.`
+            : `Dismissed @${updated.authorHandle} candidate.`,
+      });
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Action failed");
-    } finally {
-      setLoading(false);
+      setRequest({
+        phase: "error",
+        message: err instanceof Error ? err.message : "Action failed",
+      });
     }
   }
 
   return (
     <div style={{ display: "grid", gap: 24, marginTop: 20 }}>
-      {statusMsg && (
+      {request.phase === "done" && (
         <p className="billing-banner billing-banner-success" role="status">
-          {statusMsg}
+          {request.message}
         </p>
       )}
-      {errorMsg && (
+      {request.phase === "error" && (
         <div
           className="error-banner"
           role="alert"
           style={{ overflowWrap: "anywhere", wordBreak: "break-word" }}
         >
-          {errorMsg}
+          {request.message}
         </div>
       )}
 
@@ -218,9 +222,11 @@ export function TwitterAdminQueueClient({
               <button
                 className="btn btn-primary btn-small"
                 type="submit"
-                disabled={loading}
+                disabled={request.phase === "working"}
               >
-                {loading ? "Processing…" : "Create Shadow Alert & Queue Reply"}
+                {request.phase === "working"
+                  ? "Processing…"
+                  : "Create Shadow Alert & Queue Reply"}
               </button>
             </div>
           </form>
@@ -250,7 +256,7 @@ export function TwitterAdminQueueClient({
               <button
                 className="btn btn-primary btn-small"
                 type="button"
-                disabled={loading}
+                disabled={request.phase === "working"}
                 onClick={() => void handleCrawlFamous()}
               >
                 Crawl Famous Profiles Now
@@ -258,7 +264,7 @@ export function TwitterAdminQueueClient({
               <button
                 className="btn btn-ghost btn-small"
                 type="button"
-                disabled={loading}
+                disabled={request.phase === "working"}
                 onClick={() => void handlePollMentions()}
               >
                 Poll @PhraseAlert Mentions Now
@@ -355,7 +361,7 @@ export function TwitterAdminQueueClient({
                     <button
                       className="btn btn-primary btn-small"
                       type="button"
-                      disabled={loading}
+                      disabled={request.phase === "working"}
                       onClick={() => void handleCandidateAction(c, "post")}
                     >
                       Post on @PhraseAlert
@@ -366,7 +372,10 @@ export function TwitterAdminQueueClient({
                     type="button"
                     onClick={() => {
                       void navigator.clipboard.writeText(draft);
-                      setStatusMsg("Copied draft reply to clipboard.");
+                      setRequest({
+                        phase: "done",
+                        message: "Copied draft reply to clipboard.",
+                      });
                     }}
                   >
                     Copy Reply Text
@@ -375,7 +384,7 @@ export function TwitterAdminQueueClient({
                     <button
                       className="btn btn-ghost btn-small"
                       type="button"
-                      disabled={loading}
+                      disabled={request.phase === "working"}
                       onClick={() => void handleCandidateAction(c, "dismiss")}
                     >
                       Dismiss

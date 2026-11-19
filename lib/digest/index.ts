@@ -59,7 +59,7 @@ export interface DigestGroupCheck {
   ranAt: string;
   verdict: string | null;
   confidence: number | null;
-  escalated: boolean;
+  outcome: "notify" | "needs_corroboration" | "quiet" | "vetoed";
   decideReasoning: string | null;
   findingsSummary: string | null;
   sources: FindingsSource[];
@@ -271,7 +271,7 @@ export function buildUserWeeklyActivitySummary(input: {
         : watch.lastActivityAt) ?? watch.createdAt;
 
     const domainLabel = topSource?.domain ?? "a monitored source";
-    const statusNote = groupCheck?.escalated
+    const statusNote = groupCheck?.outcome === "needs_corroboration"
       ? `Preliminary match on ${domainLabel} — waiting for corroboration`
       : `New coverage on ${domainLabel} — not yet at notification threshold`;
 

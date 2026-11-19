@@ -190,8 +190,7 @@ describe("detectEvents", () => {
       candidate("https://www.coingecko.com/en/coins/bitcoin", {
         retrieval_source: "primary",
         primary_fact: {
-          confirmed: false,
-          veto: true,
+          outcome: "unmet",
           event_date: "2026-07-25T10:00:00.000Z",
           quote: "Bitcoin is $90,000, which is not above $100,000.",
           value: "Bitcoin $90,000",

@@ -31,7 +31,7 @@ function spec(): WatchSpec {
       plan_version: 1,
       baseline_queries: ["UNSW new AI course opening"],
       follow_up_queries: ["UNSW confirms new AI degree"],
-      revisit: { allowed: false, domains: [], max_revisits_per_url: 2 },
+      revisit: { mode: "never" },
     },
     created_at: "2026-07-24T20:00:00+12:00",
   };

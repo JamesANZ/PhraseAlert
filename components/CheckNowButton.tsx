@@ -8,17 +8,19 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { BellIcon } from "@/components/BellIcons";
 
+type CheckRequest =
+  | { phase: "idle" }
+  | { phase: "running" }
+  | { phase: "done"; message: string }
+  | { phase: "error"; message: string };
+
 export function CheckNowButton({ watchId }: { watchId: string }) {
   const router = useRouter();
-  const [checking, setChecking] = useState(false);
-  const [statusMsg, setStatusMsg] = useState<string | null>(null);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [request, setRequest] = useState<CheckRequest>({ phase: "idle" });
 
   async function runCheck() {
-    if (checking) return;
-    setChecking(true);
-    setStatusMsg(null);
-    setErrorMsg(null);
+    if (request.phase === "running") return;
+    setRequest({ phase: "running" });
     try {
       const res = await fetch(`/api/watch/${watchId}/check`, {
         method: "POST",
@@ -32,20 +34,23 @@ export function CheckNowButton({ watchId }: { watchId: string }) {
         throw new Error(data.error ?? "Check failed");
       }
       if (data.triggered) {
-        setStatusMsg("Triggered! New match found.");
+        setRequest({ phase: "done", message: "Triggered! New match found." });
       } else {
         const count = data.sources_evaluated ?? 0;
-        setStatusMsg(
-          count > 0
-            ? `Checked ${count} source${count === 1 ? "" : "s"} · No trigger yet`
-            : "Checked · No new matches yet",
-        );
+        setRequest({
+          phase: "done",
+          message:
+            count > 0
+              ? `Checked ${count} source${count === 1 ? "" : "s"} · No trigger yet`
+              : "Checked · No new matches yet",
+        });
       }
       router.refresh();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Could not run check");
-    } finally {
-      setChecking(false);
+      setRequest({
+        phase: "error",
+        message: err instanceof Error ? err.message : "Could not run check",
+      });
     }
   }
 
@@ -54,20 +59,20 @@ export function CheckNowButton({ watchId }: { watchId: string }) {
       <button
         type="button"
         className="btn btn-ghost btn-small"
-        disabled={checking}
+        disabled={request.phase === "running"}
         onClick={() => void runCheck()}
       >
-        <BellIcon size={14} ringing={checking} />
-        {checking ? "Checking web…" : "Check now"}
+        <BellIcon size={14} ringing={request.phase === "running"} />
+        {request.phase === "running" ? "Checking web…" : "Check now"}
       </button>
-      {statusMsg && (
+      {request.phase === "done" && (
         <span className="check-now-feedback" role="status">
-          {statusMsg}
+          {request.message}
         </span>
       )}
-      {errorMsg && (
+      {request.phase === "error" && (
         <span className="check-now-feedback is-error" role="alert">
-          {errorMsg}
+          {request.message}
         </span>
       )}
     </div>

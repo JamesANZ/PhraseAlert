@@ -130,7 +130,7 @@ export function detectionFromPrimary(
   if (!fact) {
     throw new Error("detectionFromPrimary requires primary_fact");
   }
-  if (fact.confirmed) {
+  if (fact.outcome === "met" || fact.outcome === "recorded") {
     return {
       verdict: "TRIGGERED",
       confidence: 0.99,

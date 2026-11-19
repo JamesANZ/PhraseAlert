@@ -71,10 +71,12 @@ export async function POST(
       sources_evaluated: result.sourcesEvaluated,
       triggered: result.triggered,
       decision: {
-        should_notify: result.decision.should_notify,
+        outcome: result.decision.outcome,
+        should_notify: result.decision.outcome === "notify",
         top_verdict: result.decision.top_verdict,
         top_confidence: result.decision.top_confidence,
-        needs_corroboration: result.decision.needs_corroboration,
+        needs_corroboration:
+          result.decision.outcome === "needs_corroboration",
         reasoning: result.decision.reasoning,
       },
       evidence: result.decision.evidence.map((e) => ({

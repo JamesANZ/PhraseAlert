@@ -54,11 +54,11 @@ describe("cryptoCandidate", () => {
   it("confirms a crossed threshold and vetoes a miss", () => {
     const watch = parseCryptoThreshold("Bitcoin passes $100,000")!;
     const hit = cryptoCandidate(watch, 100_100, "2026-10-01T00:00:00.000Z");
-    expect(hit.primary_fact?.confirmed).toBe(true);
+    expect(hit.primary_fact?.outcome).toBe("met");
     expect(hit.quote).toMatch(/\$100,100/);
 
     const miss = cryptoCandidate(watch, 90_000, "2026-10-01T00:00:00.000Z");
-    expect(miss.primary_fact).toMatchObject({ confirmed: false, veto: true });
+    expect(miss.primary_fact?.outcome).toBe("unmet");
     expect(
       primaryVetoesNotify([
         {
@@ -139,7 +139,7 @@ describe("f1CandidateForWatch", () => {
       "2026-10-05T00:00:00.000Z",
     );
     expect(match?.claimed_value).toBe("Oscar Piastri");
-    expect(match?.primary_fact?.confirmed).toBe(true);
+    expect(match?.primary_fact?.outcome).toBe("recorded");
 
     expect(
       f1CandidateForWatch(

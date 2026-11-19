@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { MonitoringPlan, PlanRuntimeState, WatchSpec } from "@/types";
-import { PlanRuntimeStateSchema } from "@/types";
+import {
+  explicitNextAction,
+  MonitoringPlanSchema,
+  PlanRuntimeStateSchema,
+  PrimaryFactSchema,
+} from "@/types";
 import {
   filterRevisitUrls,
   isWatchDue,
@@ -32,7 +37,7 @@ function plan(overrides: Partial<MonitoringPlan> = {}): MonitoringPlan {
     baseline_queries: ["Auckland rainfall recorded 25 July 2026"],
     follow_up_queries: ["MetService Auckland daily rainfall summary July 2026"],
     revisit: {
-      allowed: true,
+      mode: "allow",
       domains: ["metservice.com"],
       max_revisits_per_url: 2,
     },
@@ -52,8 +57,10 @@ describe("sanitizeMonitoringPlan", () => {
       revisit: { allowed: true, domains: ["metservice.com"] },
     });
     expect(result).not.toBeNull();
-    expect(result?.revisit.allowed).toBe(true);
-    expect(result?.revisit.max_revisits_per_url).toBe(2);
+    expect(result?.revisit.mode).toBe("allow");
+    if (result?.revisit.mode === "allow") {
+      expect(result.revisit.max_revisits_per_url).toBe(2);
+    }
   });
 
   it("trims over-budget queries instead of rejecting", () => {
@@ -70,7 +77,32 @@ describe("sanitizeMonitoringPlan", () => {
       baseline_queries: ["a query"],
       revisit: { allowed: true, domains: ["x.com"], max_revisits_per_url: 99 },
     });
-    expect(result?.revisit.max_revisits_per_url).toBe(3);
+    expect(result?.revisit).toMatchObject({
+      mode: "allow",
+      max_revisits_per_url: 3,
+    });
+  });
+
+  it("collapses a legacy allowed flag into one revisit mode", () => {
+    const blocked = MonitoringPlanSchema.parse({
+      baseline_queries: ["Auckland rain recorded"],
+      revisit: {
+        allowed: false,
+        domains: ["ignored.example"],
+        max_revisits_per_url: 2,
+      },
+    });
+    expect(blocked.revisit).toEqual({ mode: "never" });
+
+    const allowed = MonitoringPlanSchema.parse({
+      baseline_queries: ["Auckland rain recorded"],
+      revisit: { allowed: true, domains: ["metservice.com"] },
+    });
+    expect(allowed.revisit).toEqual({
+      mode: "allow",
+      domains: ["metservice.com"],
+      max_revisits_per_url: 2,
+    });
   });
 
   it("drops non-string junk and returns null for unusable output", () => {
@@ -93,10 +125,62 @@ describe("planForSpec", () => {
       `${spec().clarified_statement} confirmed result`,
     ]);
     expect(legacy.revisit).toEqual({
-      allowed: true,
+      mode: "allow",
       domains: ["metservice.com"],
       max_revisits_per_url: 2,
     });
+  });
+});
+
+describe("stored state shapes", () => {
+  it("reads a legacy follow-up flag pair as one kind of work", () => {
+    const parsed = PlanRuntimeStateSchema.parse({
+      scheduled_follow_up: {
+        eligible_at: "2026-07-25T11:00:00Z",
+        use_follow_up_queries: false,
+        revisit_urls: ["https://metservice.com/a"],
+      },
+    });
+    expect(parsed.scheduled_follow_up).toEqual({
+      eligible_at: "2026-07-25T11:00:00Z",
+      work: { kind: "revisit", revisit_urls: ["https://metservice.com/a"] },
+    });
+  });
+
+  it("keeps a done answer from also digging immediately", () => {
+    const action = explicitNextAction({
+      action: "done",
+      use_follow_up_queries: true,
+      revisit_urls: ["https://metservice.com/a"],
+      recheck_after_hours: 6,
+      reasoning: "Check again after the window closes.",
+    });
+    expect(action.immediate).toEqual({ kind: "baseline" });
+    expect(action.schedule?.work).toEqual({
+      kind: "queries_and_revisit",
+      revisit_urls: ["https://metservice.com/a"],
+    });
+  });
+
+  it("rejects a primary fact that neither confirms nor vetoes", () => {
+    expect(
+      PrimaryFactSchema.safeParse({
+        confirmed: false,
+        veto: false,
+        event_date: "2026-07-25T00:00:00.000Z",
+        quote: "no",
+        value: "no",
+      }).success,
+    ).toBe(false);
+    expect(
+      PrimaryFactSchema.parse({
+        confirmed: true,
+        veto: true,
+        event_date: "2026-07-25T00:00:00.000Z",
+        quote: "yes",
+        value: "yes",
+      }).outcome,
+    ).toBe("met");
   });
 });
 
@@ -120,7 +204,7 @@ describe("filterRevisitUrls", () => {
 
   it("returns nothing when the policy disallows re-checks", () => {
     const p = plan({
-      revisit: { allowed: false, domains: [], max_revisits_per_url: 2 },
+      revisit: { mode: "never" },
     });
     expect(filterRevisitUrls(p, state(), [url], seen)).toEqual([]);
   });
@@ -221,8 +305,7 @@ describe("isWatchDue (plan cadence)", () => {
           last_check_at: "2026-07-25T08:00:00Z",
           scheduled_follow_up: {
             eligible_at: "2026-07-25T11:00:00Z",
-            use_follow_up_queries: false,
-            revisit_urls: [],
+            work: { kind: "baseline" },
           },
         }),
         now,
@@ -237,8 +320,7 @@ describe("isWatchDue (plan cadence)", () => {
           last_check_at: "2026-07-25T08:00:00Z",
           scheduled_follow_up: {
             eligible_at: "2026-07-25T20:00:00Z",
-            use_follow_up_queries: false,
-            revisit_urls: [],
+            work: { kind: "baseline" },
           },
         }),
         now,

@@ -131,8 +131,7 @@ export function cryptoCandidate(
     ? `${watch.coinName} is ${formatUsd(priceUsd)}, ${watch.direction} ${formatUsd(watch.amount)} as of ${retrievedAt}.`
     : `${watch.coinName} is ${formatUsd(priceUsd)}, which is not ${watch.direction} ${formatUsd(watch.amount)} as of ${retrievedAt}.`;
   const fact: PrimaryFact = {
-    confirmed: crossed,
-    veto: true,
+    outcome: crossed ? "met" : "unmet",
     event_date: retrievedAt,
     quote,
     value,
@@ -205,8 +204,7 @@ export function congressCandidates(
         fact:
           becameLaw && actionDate
             ? {
-                confirmed: true,
-                veto: false,
+                outcome: "recorded",
                 event_date: actionDate,
                 quote: snippet.slice(0, 600),
                 value: actionText ?? "Became Public Law",
@@ -314,8 +312,7 @@ export function openFdaCandidates(
         fact:
           postWatch && approvedOn
             ? {
-                confirmed: true,
-                veto: false,
+                outcome: "recorded",
                 event_date: approvedOn,
                 quote: snippet.slice(0, 600),
                 value: `${brand ?? application} approved`,
@@ -388,8 +385,7 @@ export function f1CandidateForWatch(
     claimedValue: match.winner,
     claimedEventDate: eventDate,
     fact: {
-      confirmed: true,
-      veto: false,
+      outcome: "recorded",
       event_date: eventDate,
       quote,
       value: match.winner,
@@ -404,8 +400,7 @@ export function f1CandidateForWatch(
 export function primaryVetoesNotify(evidence: EvidenceRecord[]): boolean {
   return evidence.some(
     (row) =>
-      row.candidate.primary_fact?.veto === true &&
-      row.candidate.primary_fact.confirmed === false,
+      row.candidate.primary_fact?.outcome === "unmet",
   );
 }
 

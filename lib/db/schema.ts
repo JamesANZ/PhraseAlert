@@ -226,7 +226,15 @@ export const checks = pgTable(
     verdict: text("verdict"),
     confidence: integer("confidence"),
     modelUsed: text("model_used"),
-    escalated: boolean("escalated").notNull().default(false),
+    /**
+     * @dev Decide outcome. Replaces the old escalated flag, which could not
+     *      tell a real notification apart from a primary-source veto.
+     */
+    outcome: text("outcome", {
+      enum: ["notify", "needs_corroboration", "quiet", "vetoed"],
+    })
+      .notNull()
+      .default("quiet"),
     costCents: integer("cost_cents").notNull().default(0),
     /** @dev Human-readable decide-layer reasoning for this check. */
     decideReasoning: text("decide_reasoning"),

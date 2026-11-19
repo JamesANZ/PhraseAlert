@@ -27,7 +27,7 @@ export interface CreateCheckInput {
   verdict: string | null;
   confidence: number | null;
   modelUsed: string | null;
-  escalated?: boolean;
+  outcome?: "notify" | "needs_corroboration" | "quiet" | "vetoed";
   decideReasoning?: string | null;
   findingsSummary?: string | null;
   costCents?: number;
@@ -67,7 +67,7 @@ export async function createCheck(input: CreateCheckInput): Promise<string> {
     verdict: input.verdict,
     confidence,
     modelUsed: input.modelUsed,
-    escalated: input.escalated ?? false,
+    outcome: input.outcome ?? "quiet",
     costCents: input.costCents ?? 0,
     decideReasoning: input.decideReasoning ?? null,
     findingsSummary: input.findingsSummary ?? null,

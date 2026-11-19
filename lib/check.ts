@@ -37,6 +37,8 @@ import {
 } from "@/lib/checks";
 import {
   decideFromEvidence,
+  decisionNeedsCorroboration,
+  decisionNotifies,
   hasPostWatchTriggerEvidence,
   type DecideResult,
   type EvidenceRecord,
@@ -81,11 +83,14 @@ import {
   type WatchRow,
 } from "@/lib/watches";
 import { watchHasFindings } from "@/lib/watch-filter";
-import type {
-  CheckTrace,
-  NextAction,
-  PlanRuntimeState,
-  RetrievalCandidate,
+import {
+  followUpWork,
+  workRevisitUrls,
+  workUsesQueries,
+  type CheckTrace,
+  type NextAction,
+  type PlanRuntimeState,
+  type RetrievalCandidate,
 } from "@/types";
 
 /** @dev Cap on candidates judged in the first round, to control latency and inference cost. */
@@ -95,19 +100,15 @@ const MAX_FOLLOW_UP_CANDIDATES = 4;
 
 /** @dev Cheap exit when round 1 found nothing worth judging or escalating. */
 const CHANGE_GATE_QUIET_ACTION: NextAction = {
-  action: "done",
-  use_follow_up_queries: false,
-  revisit_urls: [],
-  recheck_after_hours: null,
+  immediate: { kind: "baseline" },
+  schedule: null,
   reasoning: "change_gate: no new or changed candidates",
 };
 
 /** @dev Cheap exit when every judged source clearly says the event has not happened. */
 const CLEAR_NEGATIVE_ACTION: NextAction = {
-  action: "done",
-  use_follow_up_queries: false,
-  revisit_urls: [],
-  recheck_after_hours: null,
+  immediate: { kind: "baseline" },
+  schedule: null,
   reasoning: "planner_skip: all judged sources were NOT_TRIGGERED",
 };
 
@@ -371,11 +372,9 @@ async function judgePinnedPage(
 
   const decision = decideFromEvidence(spec, evidenceRecords);
   const nextAction: NextAction = {
-    action: "done",
-    use_follow_up_queries: false,
-    revisit_urls: [],
-    recheck_after_hours: null,
-    reasoning: decision.should_notify
+    immediate: { kind: "baseline" },
+    schedule: null,
+    reasoning: decisionNotifies(decision)
       ? "page watch: matched the pinned page or a new page on the site"
       : evidenceRecords.length === 0
         ? "change_gate: no new or changed candidates"
@@ -399,7 +398,7 @@ async function judgePinnedPage(
       extract_fallbacks: retrievalTrace.extractFallbacks.slice(0, 10),
       dropped,
       change_gate_skipped: changeGateSkipped,
-      quiet_reason: decision.should_notify
+      quiet_reason: decisionNotifies(decision)
         ? null
         : nextAction.reasoning.slice(0, 500),
     },
@@ -558,7 +557,7 @@ async function judgeWatch(
   // Round 1: baseline (cheap) OR pending follow-up queries alone (deep) —
   // never merge both lists; that doubled Tavily spend for little gain.
   const followUpsUsedInRound1 =
-    Boolean(pending?.use_follow_up_queries) &&
+    Boolean(pending && workUsesQueries(pending.work)) &&
     plan.follow_up_queries.length > 0;
   const round1Queries = followUpsUsedInRound1
     ? plan.follow_up_queries
@@ -567,7 +566,7 @@ async function judgeWatch(
   const round1Revisits = filterRevisitUrls(
     plan,
     planState,
-    pending?.revisit_urls ?? [],
+    pending ? workRevisitUrls(pending.work) : [],
     seenUrls,
   );
   planState = recordRevisits(planState, round1Revisits, now);
@@ -585,7 +584,7 @@ async function judgeWatch(
   let nextAction: NextAction | null = null;
   let followUpRan = false;
 
-  if (!decision.should_notify) {
+  if (!decisionNotifies(decision)) {
     if (evidenceRecords.length === 0) {
       nextAction = CHANGE_GATE_QUIET_ACTION;
     } else if (!shouldConsultPlanner(decision, evidenceRecords)) {
@@ -610,14 +609,14 @@ async function judgeWatch(
       });
       assertCheckDeadline(deadlineAt);
 
-      if (nextAction.action === "dig_deeper") {
-        const round2Queries = nextAction.use_follow_up_queries
+      if (nextAction.immediate.kind !== "baseline") {
+        const round2Queries = workUsesQueries(nextAction.immediate)
           ? plan.follow_up_queries
           : [];
         const round2Revisits = filterRevisitUrls(
           plan,
           planState,
-          nextAction.revisit_urls,
+          workRevisitUrls(nextAction.immediate),
           seenUrls,
         ).filter((u) => !evaluatedThisRun.has(normalizeUrl(u)));
 
@@ -667,7 +666,7 @@ export function shouldConsultPlanner(
   evidence: EvidenceRecord[],
 ): boolean {
   if (evidence.length === 0) return false;
-  if (decision.needs_corroboration) return true;
+  if (decisionNeedsCorroboration(decision)) return true;
   return evidence.some(
     (row) =>
       row.detection.verdict === "AMBIGUOUS" ||
@@ -691,24 +690,26 @@ function buildSharedPlanState(
   };
 
   const nextAction = judged.nextAction;
-  if (nextAction && nextAction.recheck_after_hours != null) {
+  if (nextAction?.schedule) {
     const recheckHours = clampRecheckHours(
-      nextAction.recheck_after_hours,
+      nextAction.schedule.after_hours,
       groupPlan,
     );
     const revisitUrls = filterRevisitUrls(
       plan,
       newState,
-      nextAction.revisit_urls,
+      workRevisitUrls(nextAction.schedule.work),
       judged.seenUrls,
     );
     newState.scheduled_follow_up = {
       eligible_at: new Date(
         Date.parse(judged.now) + recheckHours * 3600_000,
       ).toISOString(),
-      use_follow_up_queries:
-        nextAction.use_follow_up_queries && plan.follow_up_queries.length > 0,
-      revisit_urls: revisitUrls,
+      work: followUpWork(
+        workUsesQueries(nextAction.schedule.work) &&
+          plan.follow_up_queries.length > 0,
+        revisitUrls,
+      ),
     };
   }
 
@@ -722,11 +723,12 @@ async function persistSharedJudgment(
 ): Promise<SharedCheck> {
   const { evidenceRecords } = judged;
   let decision = judged.decision;
-  if (decision.should_notify && primaryVetoesNotify(evidenceRecords)) {
+  if (decision.outcome === "notify" && primaryVetoesNotify(evidenceRecords)) {
     decision = {
-      ...decision,
-      should_notify: false,
-      needs_corroboration: false,
+      outcome: "vetoed",
+      top_verdict: "TRIGGERED",
+      top_confidence: decision.top_confidence,
+      evidence: decision.evidence,
       reasoning:
         "A primary measurement does not meet the watch, so other coverage was not enough to notify.",
     };
@@ -740,7 +742,7 @@ async function persistSharedJudgment(
     verdict: decision.top_verdict,
     confidence: decision.top_confidence,
     modelUsed: judged.modelUsed,
-    escalated: decision.needs_corroboration,
+    outcome: decision.outcome,
     decideReasoning: decision.reasoning,
     costCents: currentCheckCostCents(),
     checkTrace: judged.checkTrace,
@@ -764,7 +766,7 @@ async function persistSharedJudgment(
   );
 
   let findings: WatchFindings | null = null;
-  if (decision.should_notify && hasWatchingMember) {
+  if (decision.outcome === "notify" && hasWatchingMember) {
     findings = await buildFindingsForNotify({
       watchId: leader.id,
       checkId,
@@ -798,7 +800,7 @@ async function persistMemberOutcome(
     : null;
 
   let triggered = false;
-  if (decision.should_notify && watch.status === "watching" && findings) {
+  if (decision.outcome === "notify" && watch.status === "watching" && findings) {
     const user = await getUser(watch.userId);
     const deliveries: Array<{
       channel: "email" | "SMS" | "webhook" | "twitter";

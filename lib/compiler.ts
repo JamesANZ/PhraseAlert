@@ -254,7 +254,7 @@ export async function assessVagueness(
 
 /**
  * @notice Apply or clear user-restricted source stems on a WatchSpec.
- * @dev Merges stem domains into authoritative_domains and monitoring_plan.revisit.domains
+ * @dev Merges stem domains into authoritative_domains and an allowed revisit policy.
  *      when non-empty; omits `allowed_sources` when empty.
  */
 export function applyAllowedSources(
@@ -276,9 +276,12 @@ export function applyAllowedSources(
   nextSpec.allowed_sources = normalized;
   nextSpec.authoritative_domains = mergedAuth;
 
-  if (spec.monitoring_plan) {
+  if (spec.monitoring_plan?.revisit.mode === "allow") {
     const mergedRevisitDomains = [
-      ...new Set([...stemDomains, ...spec.monitoring_plan.revisit.domains]),
+      ...new Set([
+        ...stemDomains,
+        ...spec.monitoring_plan.revisit.domains,
+      ]),
     ].slice(0, PLAN_MAX_REVISIT_DOMAINS);
     nextSpec.monitoring_plan = {
       ...spec.monitoring_plan,

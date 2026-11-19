@@ -65,6 +65,18 @@ function mapEvidenceToSource(
   };
 }
 
+function storedCheckOutcome(value: string): DigestGroupCheck["outcome"] {
+  if (
+    value === "notify" ||
+    value === "needs_corroboration" ||
+    value === "quiet" ||
+    value === "vetoed"
+  ) {
+    return value;
+  }
+  return "quiet";
+}
+
 /**
  * @notice Load the best TRIGGERED check in the past 7 days per searchGroupId, along with TRIGGERED evidence.
  */
@@ -81,7 +93,7 @@ async function loadRecentTriggeredChecksByGroup(
 
   if (checkRows.length === 0) return new Map();
 
-  // Keep the newest TRIGGERED check (preferring non-escalated notify checks over escalated ones).
+  // Keep the newest TRIGGERED check, preferring a real notify over a pending one.
   const chosenByGroup = new Map<string, (typeof checkRows)[number]>();
   for (const row of checkRows) {
     const groupId = row.searchGroupId || row.watchId;
@@ -91,8 +103,10 @@ async function loadRecentTriggeredChecksByGroup(
       chosenByGroup.set(groupId, row);
       continue;
     }
-    // Prefer a full notify check (escalated=false) over a corroboration-pending check (escalated=true).
-    if (prev.escalated && !row.escalated) {
+    if (
+      prev.outcome === "needs_corroboration" &&
+      row.outcome !== "needs_corroboration"
+    ) {
       chosenByGroup.set(groupId, row);
     }
   }
@@ -128,7 +142,7 @@ async function loadRecentTriggeredChecksByGroup(
       ranAt: check.ranAt,
       verdict: check.verdict,
       confidence: check.confidence == null ? null : check.confidence / 100,
-      escalated: check.escalated,
+      outcome: storedCheckOutcome(check.outcome),
       decideReasoning: check.decideReasoning,
       findingsSummary: check.findingsSummary,
       sources,
@@ -179,11 +193,20 @@ export async function runWeeklyDigests(
     const groupMembers = watchesByGroup.get(groupId);
     if (!groupMembers || groupMembers.length === 0) continue;
 
-    // Only include confirmed triggered events (either not escalated/pending corroboration, or watch is triggered).
+    // Confirmed notifications only. A corroboration-pending check counts when
+    // the watch already triggered. A primary veto never enters the pool.
     const anyTriggeredWatch = groupMembers.some(
       (w) => w.status === "triggered",
     );
-    if (groupCheck.escalated && !anyTriggeredWatch) continue;
+    if (groupCheck.outcome === "vetoed" || groupCheck.outcome === "quiet") {
+      continue;
+    }
+    if (
+      groupCheck.outcome === "needs_corroboration" &&
+      !anyTriggeredWatch
+    ) {
+      continue;
+    }
 
     const leader = pickSearchGroupLeader(groupMembers);
     const candidate = buildCollectiveCandidate({

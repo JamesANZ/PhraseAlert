@@ -165,7 +165,7 @@ export function applyPageTarget(
       baseline_queries: [query],
       follow_up_queries: [],
       revisit: {
-        allowed: true,
+        mode: "allow",
         domains: [target.site_domain],
         max_revisits_per_url: 3,
       },

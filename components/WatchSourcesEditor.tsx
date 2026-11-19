@@ -17,15 +17,16 @@ export function WatchSourcesEditor({
   initialSources?: string[];
 }) {
   const router = useRouter();
-  const [editing, setEditing] = useState(false);
   const [sources, setSources] = useState<string[]>(initialSources);
   const [draftSources, setDraftSources] = useState<string[]>(initialSources);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
+  const [editor, setEditor] = useState<
+    | { phase: "view" }
+    | { phase: "editing"; error: string | null }
+    | { phase: "saving" }
+  >({ phase: "view" });
 
   async function saveSources(nextSources: string[]) {
-    setSaving(true);
-    setError("");
+    setEditor({ phase: "saving" });
     try {
       const res = await fetch(`/api/watch/${watchId}`, {
         method: "PATCH",
@@ -45,16 +46,17 @@ export function WatchSourcesEditor({
       const saved = data.watch?.spec?.allowed_sources ?? [];
       setSources(saved);
       setDraftSources(saved);
-      setEditing(false);
+      setEditor({ phase: "view" });
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to update sources");
-    } finally {
-      setSaving(false);
+      setEditor({
+        phase: "editing",
+        error: err instanceof Error ? err.message : "Failed to update sources",
+      });
     }
   }
 
-  if (!editing) {
+  if (editor.phase === "view") {
     return (
       <div className="watch-sources-bar">
         {sources.length > 0 ? (
@@ -78,8 +80,7 @@ export function WatchSourcesEditor({
               className="watch-sources-edit-btn"
               onClick={() => {
                 setDraftSources(sources);
-                setError("");
-                setEditing(true);
+                setEditor({ phase: "editing", error: null });
               }}
             >
               Edit sources
@@ -91,8 +92,7 @@ export function WatchSourcesEditor({
             className="watch-sources-edit-btn"
             onClick={() => {
               setDraftSources([]);
-              setError("");
-              setEditing(true);
+              setEditor({ phase: "editing", error: null });
             }}
           >
             + Restrict to specific sources
@@ -107,27 +107,27 @@ export function WatchSourcesEditor({
       <SourceRestrictionInput
         sources={draftSources}
         onChange={setDraftSources}
-        disabled={saving}
+        disabled={editor.phase === "saving"}
       />
-      {error && (
+      {editor.phase === "editing" && editor.error && (
         <p className="source-restrict-feedback error" role="alert">
-          {error}
+          {editor.error}
         </p>
       )}
       <div className="watch-sources-editor-actions">
         <button
           type="button"
           className="btn btn-primary btn-small"
-          disabled={saving}
+          disabled={editor.phase === "saving"}
           onClick={() => void saveSources(draftSources)}
         >
-          {saving ? "Saving…" : "Save sources"}
+          {editor.phase === "saving" ? "Saving…" : "Save sources"}
         </button>
         {sources.length > 0 && (
           <button
             type="button"
             className="btn btn-ghost btn-small"
-            disabled={saving}
+            disabled={editor.phase === "saving"}
             onClick={() => void saveSources([])}
           >
             Allow all sources
@@ -136,11 +136,10 @@ export function WatchSourcesEditor({
         <button
           type="button"
           className="btn btn-ghost btn-small"
-          disabled={saving}
+          disabled={editor.phase === "saving"}
           onClick={() => {
             setDraftSources(sources);
-            setError("");
-            setEditing(false);
+            setEditor({ phase: "view" });
           }}
         >
           Cancel
