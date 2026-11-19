@@ -67,7 +67,7 @@ export async function createCheck(input: CreateCheckInput): Promise<string> {
     verdict: input.verdict,
     confidence,
     modelUsed: input.modelUsed,
-    outcome: input.outcome ?? "quiet",
+    escalated: input.outcome === "needs_corroboration",
     costCents: input.costCents ?? 0,
     decideReasoning: input.decideReasoning ?? null,
     findingsSummary: input.findingsSummary ?? null,
@@ -191,12 +191,21 @@ export async function searchGroupHasTriggeredCheck(
  * @notice Load the latest triggered group check and its TRIGGERED evidence.
  * @dev Every copy reads the same stored judgment while retaining its own watch id.
  */
+const findingsCheckColumns = {
+  id: checks.id,
+  ranAt: checks.ranAt,
+  verdict: checks.verdict,
+  confidence: checks.confidence,
+  decideReasoning: checks.decideReasoning,
+  findingsSummary: checks.findingsSummary,
+};
+
 export async function getWatchFindings(
   watch: WatchRow,
 ): Promise<WatchFindings | null> {
   const searchGroupId = watch.searchGroupId || watch.id;
   const triggeredChecks = await db
-    .select()
+    .select(findingsCheckColumns)
     .from(checks)
     .where(
       and(
@@ -210,7 +219,7 @@ export async function getWatchFindings(
   let latestCheck: (typeof triggeredChecks)[number] | undefined;
   if (!triggeredChecks[0] && watch.status === "triggered") {
     const latest = await db
-      .select()
+      .select(findingsCheckColumns)
       .from(checks)
       .where(eq(checks.searchGroupId, searchGroupId))
       .orderBy(desc(checks.ranAt))

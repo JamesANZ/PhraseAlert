@@ -1,13 +1,3 @@
-ALTER TABLE "checks" ADD COLUMN "outcome" text DEFAULT 'quiet';--> statement-breakpoint
-UPDATE "checks"
-SET "outcome" = CASE
-  WHEN "escalated" = true THEN 'needs_corroboration'
-  WHEN "verdict" = 'TRIGGERED' THEN 'notify'
-  ELSE 'quiet'
-END
-WHERE "outcome" IS NULL OR "outcome" = 'quiet';--> statement-breakpoint
-ALTER TABLE "checks" ALTER COLUMN "outcome" SET NOT NULL;--> statement-breakpoint
-ALTER TABLE "checks" DROP COLUMN "escalated";--> statement-breakpoint
 UPDATE "watches"
 SET "spec" = jsonb_set(
   "spec",

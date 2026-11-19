@@ -65,15 +65,12 @@ function mapEvidenceToSource(
   };
 }
 
-function storedCheckOutcome(value: string): DigestGroupCheck["outcome"] {
-  if (
-    value === "notify" ||
-    value === "needs_corroboration" ||
-    value === "quiet" ||
-    value === "vetoed"
-  ) {
-    return value;
-  }
+function outcomeFromStoredCheck(
+  escalated: boolean,
+  verdict: string | null,
+): DigestGroupCheck["outcome"] {
+  if (escalated) return "needs_corroboration";
+  if (verdict === "TRIGGERED") return "notify";
   return "quiet";
 }
 
@@ -103,10 +100,7 @@ async function loadRecentTriggeredChecksByGroup(
       chosenByGroup.set(groupId, row);
       continue;
     }
-    if (
-      prev.outcome === "needs_corroboration" &&
-      row.outcome !== "needs_corroboration"
-    ) {
+    if (prev.escalated && !row.escalated) {
       chosenByGroup.set(groupId, row);
     }
   }
@@ -142,7 +136,7 @@ async function loadRecentTriggeredChecksByGroup(
       ranAt: check.ranAt,
       verdict: check.verdict,
       confidence: check.confidence == null ? null : check.confidence / 100,
-      outcome: storedCheckOutcome(check.outcome),
+      outcome: outcomeFromStoredCheck(check.escalated, check.verdict),
       decideReasoning: check.decideReasoning,
       findingsSummary: check.findingsSummary,
       sources,
