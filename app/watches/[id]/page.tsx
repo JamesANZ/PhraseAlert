@@ -5,6 +5,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { BellIcon } from "@/components/BellIcons";
+import { DatabaseQuotaPage } from "@/components/DatabaseQuota";
 import { CheckNowButton } from "@/components/CheckNowButton";
 import { ShareAlertButton } from "@/components/ShareAlertButton";
 import { StarAlertControl } from "@/components/StarAlertButton";
@@ -13,6 +14,7 @@ import { WatchSourcesEditor } from "@/components/WatchSourcesEditor";
 import { auth } from "@/lib/auth";
 import { getWatchFindings } from "@/lib/checks";
 import { initDb } from "@/lib/db";
+import { isDatabaseQuotaError } from "@/lib/db/quota";
 import { normalizeCategory } from "@/lib/category";
 import { watchStatusLabel } from "@/lib/watch-filter";
 import { getWatch, markWatchViewed, ensureShareToken } from "@/lib/watches";
@@ -44,15 +46,24 @@ export default async function WatchDetailPage({
   }
 
   const { id } = await params;
+  try {
+    return await renderWatchDetail(id, session.user.id);
+  } catch (err) {
+    if (isDatabaseQuotaError(err)) return <DatabaseQuotaPage />;
+    throw err;
+  }
+}
+
+async function renderWatchDetail(id: string, userId: string) {
   await initDb();
-  const watch = await getWatch(id, session.user.id);
+  const watch = await getWatch(id, userId);
   if (!watch) notFound();
 
-  const token = await ensureShareToken(watch.id, session.user.id);
+  const token = await ensureShareToken(watch.id, userId);
   if (!token) notFound();
 
   const findings = await getWatchFindings(watch);
-  await markWatchViewed(watch.id, session.user.id);
+  await markWatchViewed(watch.id, userId);
 
   const createdLabel = formatMetaDate(watch.createdAt);
   const lastCheckedLabel = formatMetaDate(

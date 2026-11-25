@@ -13,7 +13,7 @@
   "crons": [
     {
       "path": "/api/checks/run",
-      "schedule": "*/5 * * * *"
+      "schedule": "*/15 * * * *"
     },
     {
       "path": "/api/billing/run",
@@ -25,7 +25,7 @@
     },
     {
       "path": "/api/twitter/mentions",
-      "schedule": "* * * * *"
+      "schedule": "*/15 * * * *"
     },
     {
       "path": "/api/twitter/discover/run",

@@ -7,12 +7,14 @@ import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { AlertSuggestions } from "@/components/AlertSuggestions";
 import { BellIcon } from "@/components/BellIcons";
+import { DatabaseQuotaPage } from "@/components/DatabaseQuota";
 import { SubscriptionPanel } from "@/components/SubscriptionPanel";
 import { WatchList } from "@/components/WatchList";
 import { auth } from "@/lib/auth";
 import { getBillingStatus } from "@/lib/billing/entitlements";
 import { ensureWatchCategories } from "@/lib/categorize";
 import { initDb } from "@/lib/db";
+import { isDatabaseQuotaError } from "@/lib/db/quota";
 import { sharePath } from "@/lib/share";
 import { ensureMissingShareTokens, listWatches } from "@/lib/watches";
 
@@ -22,8 +24,16 @@ export default async function WatchesPage() {
     redirect("/login?callbackUrl=/watches");
   }
 
+  try {
+    return await renderWatches(session.user.id, session.user.email ?? null);
+  } catch (err) {
+    if (isDatabaseQuotaError(err)) return <DatabaseQuotaPage />;
+    throw err;
+  }
+}
+
+async function renderWatches(userId: string, sessionEmail: string | null) {
   await initDb();
-  const userId = session.user.id;
   const listedWatches = await listWatches(userId);
   after(async () => {
     await ensureWatchCategories(listedWatches, userId);
@@ -83,7 +93,7 @@ export default async function WatchesPage() {
             billingMode={billing?.billingMode ?? "none"}
             activeCount={activeCount}
             watchLimit={limit}
-            email={session.user.email ?? billing?.email ?? null}
+            email={sessionEmail ?? billing?.email ?? null}
             phoneE164={billing?.phoneE164 ?? null}
             periodLabel={periodLabel}
             weeklyDigestEnabled={billing?.weeklyDigestEnabled ?? true}

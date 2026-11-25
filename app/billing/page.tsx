@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { BillingActions } from "@/components/BillingActions";
+import { DatabaseQuotaPage } from "@/components/DatabaseQuota";
 import { SmsPhoneForm } from "@/components/SmsPhoneForm";
 import { TwitterConnectCard } from "@/components/TwitterConnectCard";
 import { WebhookUrlForm } from "@/components/WebhookUrlForm";
@@ -16,6 +17,7 @@ import {
   PLUS_TIER_MAX_WATCHES,
 } from "@/lib/constants";
 import { initDb } from "@/lib/db";
+import { isDatabaseQuotaError } from "@/lib/db/quota";
 import { countActiveWatches } from "@/lib/watches";
 
 function dollars(cents: number): string {
@@ -44,14 +46,32 @@ export default async function BillingPage({
     redirect("/login?callbackUrl=/billing");
   }
 
-  await initDb();
   const params = await searchParams;
-  const status = await getBillingStatus(session.user.id);
+  try {
+    return await renderBilling(session.user.id, params);
+  } catch (err) {
+    if (isDatabaseQuotaError(err)) return <DatabaseQuotaPage />;
+    throw err;
+  }
+}
+
+async function renderBilling(
+  userId: string,
+  params: {
+    success?: string;
+    canceled?: string;
+    twitter?: string;
+    synced?: string;
+    twitter_error?: string;
+  },
+) {
+  await initDb();
+  const status = await getBillingStatus(userId);
   if (!status) {
     redirect("/login?callbackUrl=/billing");
   }
 
-  const activeWatches = await countActiveWatches(session.user.id);
+  const activeWatches = await countActiveWatches(userId);
   const periodLabel = status.planPeriodEnd
     ? status.planPeriodEnd.toLocaleDateString("en-US", {
         year: "numeric",

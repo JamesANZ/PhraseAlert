@@ -6,12 +6,14 @@
  */
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { DatabaseQuotaPage } from "@/components/DatabaseQuota";
 import { SharedAlertCta } from "@/components/SharedAlertCta";
 import { WatchFindingsView } from "@/components/WatchFindingsView";
 import { auth } from "@/lib/auth";
 import { getPublicAppUrl } from "@/lib/billing/stripe";
 import { getWatchFindings } from "@/lib/checks";
 import { initDb } from "@/lib/db";
+import { isDatabaseQuotaError } from "@/lib/db/quota";
 import {
   extractShareToken,
   sharedAlertDescription,
@@ -53,34 +55,39 @@ export async function generateMetadata({
     return { title: "Alert not found | PhraseAlert", robots: noIndex };
   }
 
-  await initDb();
-  const watch = await getWatchByShareToken(shareToken);
-  if (!watch) {
-    return { title: "Alert not found | PhraseAlert", robots: noIndex };
+  try {
+    await initDb();
+    const watch = await getWatchByShareToken(shareToken);
+    if (!watch) {
+      return { title: "Alert not found | PhraseAlert", robots: noIndex };
+    }
+
+    const view = toPublicWatch(watch);
+    const title = `PhraseAlert: "${view.rawInput}"`;
+    const description = sharedAlertDescription(view);
+    const url = `${getPublicAppUrl()}${sharePath(shareToken)}`;
+
+    return {
+      title,
+      description,
+      robots: noIndex,
+      openGraph: {
+        title,
+        description,
+        url,
+        siteName: "PhraseAlert",
+        type: "website",
+      },
+      twitter: {
+        card: "summary_large_image",
+        title,
+        description,
+      },
+    };
+  } catch (err) {
+    if (!isDatabaseQuotaError(err)) throw err;
+    return { title: "Alerts offline | PhraseAlert", robots: noIndex };
   }
-
-  const view = toPublicWatch(watch);
-  const title = `PhraseAlert: "${view.rawInput}"`;
-  const description = sharedAlertDescription(view);
-  const url = `${getPublicAppUrl()}${sharePath(shareToken)}`;
-
-  return {
-    title,
-    description,
-    robots: noIndex,
-    openGraph: {
-      title,
-      description,
-      url,
-      siteName: "PhraseAlert",
-      type: "website",
-    },
-    twitter: {
-      card: "summary_large_image",
-      title,
-      description,
-    },
-  };
 }
 
 export default async function SharedAlertPage({
@@ -91,6 +98,15 @@ export default async function SharedAlertPage({
   const { token } = await params;
   if (!extractShareToken(token)) notFound();
 
+  try {
+    return await renderSharedAlert(token);
+  } catch (err) {
+    if (isDatabaseQuotaError(err)) return <DatabaseQuotaPage />;
+    throw err;
+  }
+}
+
+async function renderSharedAlert(token: string) {
   const session = await auth();
   await initDb();
   const watch = await getWatchByShareToken(token);

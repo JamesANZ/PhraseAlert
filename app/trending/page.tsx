@@ -6,7 +6,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { BellIcon } from "@/components/BellIcons";
+import { DatabaseQuotaPage } from "@/components/DatabaseQuota";
 import { TrendingImage } from "@/components/TrendingImage";
+import { isDatabaseQuotaError } from "@/lib/db/quota";
 import { readTrendBoard } from "@/lib/trends-cache";
 import {
   TREND_SOURCE_KINDS,
@@ -44,7 +46,13 @@ export default async function TrendingPage({
   searchParams: Promise<{ category?: string; source?: string }>;
 }) {
   const params = await searchParams;
-  const board = await readTrendBoard();
+  let board;
+  try {
+    board = await readTrendBoard();
+  } catch (err) {
+    if (isDatabaseQuotaError(err)) return <DatabaseQuotaPage />;
+    throw err;
+  }
   const items = board?.items ?? [];
   const source = parseSource(params.source);
   const view = resolveTrendView(items, { category: params.category });

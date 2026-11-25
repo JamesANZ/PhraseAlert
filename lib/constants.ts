@@ -101,8 +101,8 @@ export const PLAN_CEILING_MS = {
 /**
  * @dev Wall-clock budget for one /api/checks/run invocation (ms).
  * @notice Must stay under the route maxDuration (300s). Four minutes lets one
- *         tick finish several Max alerts; the 5-minute cron then covers the
- *         hourly cadence instead of stopping after a single search.
+ *         tick finish several Max alerts. The 15-minute cron then covers the
+ *         hourly cadence, and leaves the database idle long enough to suspend.
  */
 export const CHECKS_CRON_TIME_BUDGET_MS = 240_000;
 
