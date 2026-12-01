@@ -9,10 +9,12 @@ import { DatabaseQuotaPage } from "@/components/DatabaseQuota";
 import { CheckNowButton } from "@/components/CheckNowButton";
 import { ShareAlertButton } from "@/components/ShareAlertButton";
 import { StarAlertControl } from "@/components/StarAlertButton";
+import { MarketFindings } from "@/components/MarketFindings";
 import { WatchFindingsView } from "@/components/WatchFindingsView";
 import { WatchSourcesEditor } from "@/components/WatchSourcesEditor";
 import { auth } from "@/lib/auth";
 import { getWatchFindings } from "@/lib/checks";
+import { searchMarketFindings } from "@/lib/markets";
 import { initDb } from "@/lib/db";
 import { isDatabaseQuotaError } from "@/lib/db/quota";
 import { normalizeCategory } from "@/lib/category";
@@ -62,7 +64,11 @@ async function renderWatchDetail(id: string, userId: string) {
   const token = await ensureShareToken(watch.id, userId);
   if (!token) notFound();
 
-  const findings = await getWatchFindings(watch);
+  const clarified = watch.spec.clarified_statement?.trim() ?? "";
+  const [findings, markets] = await Promise.all([
+    getWatchFindings(watch),
+    searchMarketFindings(watch.rawInput, clarified),
+  ]);
   await markWatchViewed(watch.id, userId);
 
   const createdLabel = formatMetaDate(watch.createdAt);
@@ -70,7 +76,6 @@ async function renderWatchDetail(id: string, userId: string) {
     watch.spec.plan_state?.last_check_at ?? findings?.checkedAt ?? null,
   );
   const pageTarget = watch.spec.page_target ?? null;
-  const clarified = watch.spec.clarified_statement?.trim() ?? "";
 
   return (
     <main className="page-shell page-shell-app">
@@ -153,7 +158,7 @@ async function renderWatchDetail(id: string, userId: string) {
         {findings &&
         (watch.status === "triggered" || findings.sources.length > 0) ? (
           <WatchFindingsView findings={findings} />
-        ) : (
+        ) : markets.length === 0 ? (
           <div className="findings-empty">
             <div className="findings-empty-icon" aria-hidden="true">
               <BellIcon size={20} ringing={watch.status === "watching"} />
@@ -174,7 +179,8 @@ async function renderWatchDetail(id: string, userId: string) {
                   : "This alert is marked triggered, but no check evidence was stored."}
             </p>
           </div>
-        )}
+        ) : null}
+        <MarketFindings markets={markets} />
       </div>
     </main>
   );

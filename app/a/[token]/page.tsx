@@ -7,11 +7,13 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { DatabaseQuotaPage } from "@/components/DatabaseQuota";
+import { MarketFindings } from "@/components/MarketFindings";
 import { SharedAlertCta } from "@/components/SharedAlertCta";
 import { WatchFindingsView } from "@/components/WatchFindingsView";
 import { auth } from "@/lib/auth";
 import { getPublicAppUrl } from "@/lib/billing/stripe";
 import { getWatchFindings } from "@/lib/checks";
+import { searchMarketFindings } from "@/lib/markets";
 import { initDb } from "@/lib/db";
 import { isDatabaseQuotaError } from "@/lib/db/quota";
 import {
@@ -113,7 +115,10 @@ async function renderSharedAlert(token: string) {
   if (!watch) notFound();
 
   const view = toPublicWatch(watch);
-  const findings = await getWatchFindings(watch);
+  const [findings, markets] = await Promise.all([
+    getWatchFindings(watch),
+    searchMarketFindings(watch.rawInput, view.clarifiedStatement),
+  ]);
   const isOwner = session?.user?.id === watch.userId;
   const existingCopy =
     session?.user?.id && !isOwner
@@ -208,7 +213,7 @@ async function renderSharedAlert(token: string) {
         {findings &&
         (view.status === "triggered" || findings.sources.length > 0) ? (
           <WatchFindingsView findings={findings} />
-        ) : (
+        ) : markets.length === 0 ? (
           <div className="findings-empty">
             <p className="findings-empty-title">No findings yet</p>
             <p>
@@ -221,7 +226,8 @@ async function renderSharedAlert(token: string) {
                   : "This alert is marked triggered, but no check evidence was stored."}
             </p>
           </div>
-        )}
+        ) : null}
+        <MarketFindings markets={markets} />
       </div>
     </main>
   );
