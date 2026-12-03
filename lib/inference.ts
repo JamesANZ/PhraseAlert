@@ -2,9 +2,9 @@
  * @title Hugging Face inference client
  * @notice Shared LLM completion layer for compiler, detector, and eval harness.
  * @dev Uses @huggingface/inference chatCompletion with low temperature for structured JSON outputs.
- *      Provider "auto" pins Together for the default Llama 3.3 model. Together rejects accounts
- *      that only have free or included access, so a pay-as-you-go refusal is retried on the next
- *      live provider. Together is attempted last unless HF_PROVIDER or a model suffix pins it.
+ *      The default Llama 3.3 model is served by DeepInfra. Other live providers this client
+ *      can call are tried in Hub order. Together is attempted last unless HF_PROVIDER or a
+ *      model suffix pins it, because Together rejects accounts with only free or included access.
  * @custom:env HUGGINGFACE_API_KEY (required), HF_MODEL (optional override), HF_PROVIDER (optional pin)
  */
 import {

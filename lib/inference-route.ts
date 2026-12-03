@@ -1,22 +1,22 @@
 /**
  * @title Hugging Face provider routing
  * @notice Chooses which Inference Provider hosts a chat completion.
- * @dev The JS client resolves provider "auto" to the first key of the public
- *      inferenceProviderMapping. For Llama 3.3 70B that key is Together, and
- *      Together answers 402 when the account only has free or included access:
- *      "Pay-as-you-go is not enabled for provider together yet."
- *      Caller order is preserved, with Together last unless it was pinned.
+ * @dev Llama 3.3 70B Instruct is live on DeepInfra. The Hub also lists
+ *      amazon-bedrock, coreweave, and parasail, which this client cannot call.
+ *      Together is still deferred when it appears: it answers 402 when the
+ *      account only has free or included access. Caller order is otherwise
+ *      preserved.
  */
 
-/** @dev Providers tried when the Hub mapping cannot be loaded. Together is last. */
+/** @dev Providers tried when the Hub mapping cannot be loaded. DeepInfra hosts the default model. Together is last. */
 export const FALLBACK_PROVIDER_ORDER = [
+  "deepinfra",
   "featherless-ai",
   "scaleway",
   "ovhcloud",
   "groq",
   "novita",
   "fireworks-ai",
-  "sambanova",
   "hf-inference",
   "together",
 ] as const;

@@ -12,6 +12,7 @@ vi.mock("@huggingface/inference", () => ({
     this.automaticSpeechRecognition = automaticSpeechRecognition;
   }),
   INFERENCE_PROVIDERS: [
+    "deepinfra",
     "featherless-ai",
     "scaleway",
     "ovhcloud",
@@ -146,6 +147,37 @@ describe("completeJson provider fallback", () => {
       /HF_PROVIDER "not-a-provider"/,
     );
     expect(chatCompletion).not.toHaveBeenCalled();
+  });
+
+  it("calls DeepInfra for the current Llama 3.3 provider mapping", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        json: async () => ({
+          inferenceProviderMapping: {
+            "amazon-bedrock": {
+              status: "live",
+              task: "conversational",
+            },
+            coreweave: { status: "live", task: "conversational" },
+            deepinfra: { status: "live", task: "conversational" },
+            parasail: { status: "live", task: "conversational" },
+          },
+        }),
+      })),
+    );
+    chatCompletion.mockResolvedValue(completion('{"ok":true}'));
+
+    const { completeJson } = await import("./inference");
+    const result = await completeJson("system", "user");
+
+    expect(result.parsed).toEqual({ ok: true });
+    expect(chatCompletion).toHaveBeenCalledTimes(1);
+    expect(chatCompletion.mock.calls[0]?.[0]).toMatchObject({
+      model: "meta-llama/Llama-3.3-70B-Instruct",
+      provider: "deepinfra",
+    });
   });
 
   it("honors HF_PROVIDER even when that provider is Together", async () => {

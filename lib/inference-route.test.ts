@@ -9,6 +9,7 @@ import {
 } from "./inference-route";
 
 const KNOWN = [
+  "deepinfra",
   "featherless-ai",
   "scaleway",
   "ovhcloud",
@@ -16,6 +17,30 @@ const KNOWN = [
   "novita",
   "together",
 ];
+
+/** Live Hub mapping for Llama 3.3 70B Instruct as of December 2026. */
+const CURRENT_LLAMA_MAPPING = {
+  "amazon-bedrock": {
+    status: "live",
+    providerId: "meta-llama/llama-3.3-70b-instruct",
+    task: "conversational",
+  },
+  coreweave: {
+    status: "live",
+    providerId: "meta-llama/llama-3.3-70b-instruct",
+    task: "conversational",
+  },
+  deepinfra: {
+    status: "live",
+    providerId: "meta-llama/llama-3.3-70b-instruct",
+    task: "conversational",
+  },
+  parasail: {
+    status: "live",
+    providerId: "meta-llama/llama-3.3-70b-instruct",
+    task: "conversational",
+  },
+};
 
 const LLAMA_MAPPING = {
   together: {
@@ -95,6 +120,21 @@ describe("orderProviderAttempts", () => {
         blocked: ["featherless-ai"],
       }),
     ).toEqual(["scaleway", "featherless-ai"]);
+  });
+
+  it("uses DeepInfra when it is the only live provider this client can call", () => {
+    expect(conversationalProvidersFromMapping(CURRENT_LLAMA_MAPPING)).toEqual([
+      "amazon-bedrock",
+      "coreweave",
+      "deepinfra",
+      "parasail",
+    ]);
+    expect(
+      orderProviderAttempts(
+        conversationalProvidersFromMapping(CURRENT_LLAMA_MAPPING),
+        { knownProviders: KNOWN },
+      ),
+    ).toEqual(["deepinfra"]);
   });
 });
 
