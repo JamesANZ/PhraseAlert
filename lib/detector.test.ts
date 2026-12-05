@@ -6,7 +6,12 @@ vi.mock("./jev", () => ({
 }));
 
 import { askJev } from "./jev";
-import { detectEvents, detectionFromJev } from "./detector";
+import {
+  detectEvents,
+  detectionFromJev,
+  passageReportsExistingMeasureChanged,
+  watchWantsExistingMeasureChanged,
+} from "./detector";
 
 const CREATED_AT = "2026-07-24T20:00:00+12:00";
 
@@ -208,6 +213,135 @@ describe("detectEvents", () => {
     expect(results[0]?.event_date_claimed).toBeNull();
     expect(results[1]?.verdict).toBe("NOT_TRIGGERED");
     expect(results[1]?.model).toBe("primary");
+  });
+});
+
+const CGT_WATCH = {
+  raw_input:
+    "Notify me if the changes to CGT are delayed, repealed or amended in any way (Australia)",
+  clarified_statement:
+    "The Australian CGT changes are delayed, repealed, or amended",
+  trigger_conditions: [
+    "The CGT changes are delayed, repealed, or amended after this watch was created",
+  ],
+};
+
+describe("existing measure false triggers", () => {
+  it("recognises a watch for a later delay, repeal, or amendment", () => {
+    expect(watchWantsExistingMeasureChanged(spec(CGT_WATCH))).toBe(true);
+    expect(
+      watchWantsExistingMeasureChanged(
+        spec({
+          raw_input:
+            "Notify me when the Treasury Laws Amendment (Tax Reform No. 1) Act 2026 becomes law",
+          clarified_statement:
+            "The Treasury Laws Amendment (Tax Reform No. 1) Act 2026 becomes law",
+          trigger_conditions: ["The Act is enacted"],
+        }),
+      ),
+    ).toBe(false);
+  });
+
+  it("does not treat the reform Act, its commencement, or schedule boilerplate as a repeal", () => {
+    expect(
+      passageReportsExistingMeasureChanged(
+        "Subsection 110-36(1) Repeal the subsection, substitute: Indexation for working out capital gains of Australian resident individuals or trusts for CGT events happening on or after 1 July 2027.",
+      ),
+    ).toBe(false);
+    expect(
+      passageReportsExistingMeasureChanged(
+        "The Treasury Laws Amendment (Tax Reform No. 1) Act 2026, available on ato.gov.au, repeals a subsection and substitutes a new indexation method for working out capital gains of Australian resident individuals or trusts for CGT events. This change is scheduled to take effect on or after 1 July 2027.",
+      ),
+    ).toBe(false);
+    expect(
+      passageReportsExistingMeasureChanged(
+        "The first stage of this measure (Treasury Laws Amendment (Tax Reform No. 1) Act 2026) is now law. From 1 July 2027, the CGT changes will replace the 50% CGT discount with cost base indexation.",
+      ),
+    ).toBe(false);
+    expect(
+      passageReportsExistingMeasureChanged(
+        "Legislation that is specified in a Schedule to this Act is amended or repealed as set out in the applicable items in the Schedule concerned, and any other item in a Schedule to this Act has effect according to its terms.",
+      ),
+    ).toBe(false);
+  });
+
+  it("keeps a passage that reports the changes themselves were delayed or repealed", () => {
+    expect(
+      passageReportsExistingMeasureChanged(
+        "The government has delayed the CGT changes until 1 July 2029.",
+      ),
+    ).toBe(true);
+    expect(
+      passageReportsExistingMeasureChanged(
+        "Parliament repealed the CGT discount.",
+      ),
+    ).toBe(true);
+  });
+
+  it("does not notify when Jev mistakes the enacting Act for a repeal of the changes", async () => {
+    vi.mocked(askJev).mockResolvedValue(
+      jevAnswer("TRIGGERED", 0.7, 0.86) as never,
+    );
+    const passages = [
+      "Subsection 110-36(1) Repeal the subsection, substitute: Indexation for working out capital gains of Australian resident individuals or trusts for CGT events happening on or after 1 July 2027.",
+      "The Treasury Laws Amendment (Tax Reform No. 1) Act 2026, available on ato.gov.au, repeals a subsection and substitutes a new indexation method for working out capital gains of Australian resident individuals or trusts for CGT events. This change is scheduled to take effect on or after 1 July 2027.",
+      "The first stage of this measure (Treasury Laws Amendment (Tax Reform No. 1) Act 2026) is now law. From 1 July 2027, the CGT changes will replace the 50% CGT discount with cost base indexation.",
+    ];
+
+    const results = await detectEvents(
+      spec(CGT_WATCH),
+      passages.map((quote, index) =>
+        candidate(`https://www.ato.gov.au/law/cgt-${index}`, {
+          title: "Treasury Laws Amendment (Tax Reform No. 1) Act 2026",
+          quote,
+          snippet: quote,
+          claimed_event_date: "2027-07-01T00:00:00.000Z",
+        }),
+      ),
+    );
+
+    expect(results.map((result) => result.verdict)).toEqual([
+      "NOT_TRIGGERED",
+      "NOT_TRIGGERED",
+      "NOT_TRIGGERED",
+    ]);
+    expect(results.every((result) => result.event_date_claimed == null)).toBe(
+      true,
+    );
+  });
+
+  it("still alerts when a source reports that the CGT changes were delayed", async () => {
+    vi.mocked(askJev).mockResolvedValue(
+      jevAnswer("TRIGGERED", 0.92, 0.9) as never,
+    );
+    const [result] = await detectEvents(spec(CGT_WATCH), [
+      candidate("https://www.abc.net.au/news/cgt-delay", {
+        quote: "The government has delayed the CGT changes until 1 July 2029.",
+      }),
+    ]);
+    expect(result?.verdict).toBe("TRIGGERED");
+  });
+
+  it("still alerts when the watch is for the reform Act becoming law", async () => {
+    vi.mocked(askJev).mockResolvedValue(
+      jevAnswer("TRIGGERED", 0.93, 0.9) as never,
+    );
+    const [result] = await detectEvents(
+      spec({
+        raw_input:
+          "Notify me when the Treasury Laws Amendment (Tax Reform No. 1) Act 2026 becomes law",
+        clarified_statement:
+          "The Treasury Laws Amendment (Tax Reform No. 1) Act 2026 becomes law",
+        trigger_conditions: ["Royal assent is reported"],
+      }),
+      [
+        candidate("https://www.ato.gov.au/cgt-reform", {
+          quote:
+            "The first stage of this measure (Treasury Laws Amendment (Tax Reform No. 1) Act 2026) is now law.",
+        }),
+      ],
+    );
+    expect(result?.verdict).toBe("TRIGGERED");
   });
 });
 

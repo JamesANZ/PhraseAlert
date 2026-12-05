@@ -81,6 +81,24 @@ export function softTruncate(text: string, max: number): string {
 }
 
 /**
+ * @notice Remove detector asides the summary model sometimes copies into the email.
+ * @dev "The source confirms the watched event occurred with 70% confidence" is a verdict, not a finding.
+ */
+export function omitJudgementAsides(summary: string): string {
+  const kept = summary
+    .split(/(?<=[.!?])\s+/)
+    .map((sentence) => sentence.trim())
+    .filter(Boolean)
+    .filter(
+      (sentence) =>
+        !/\b\d{1,3}%\s*(confidence|likely)\b/i.test(sentence) &&
+        !/\bwatched event occurred\b/i.test(sentence) &&
+        !/\bconfirms the watched event\b/i.test(sentence),
+    );
+  return kept.join(" ").trim();
+}
+
+/**
  * @notice True when a snippet looks like real article text rather than site chrome.
  */
 export function isUsefulSnippet(text: string): boolean {
@@ -178,7 +196,8 @@ export async function generateFindingsSummary(input: {
 Return JSON only: { "summary": string }
 The summary must be 2-4 complete sentences, concrete, and grounded only in the quoted passages, claimed values, and event dates.
 Mention domains by name. Do not invent facts, dates, or URLs. No greeting or sign-off.
-Never cut a sentence off mid-word.`,
+Never cut a sentence off mid-word.
+Do not mention confidence, percentages, or whether a source "confirms the watched event".`,
       `Watch: ${input.rawInput}
 Clarified: ${input.clarified || "(none)"}
 Decision: ${input.decideReasoning}
@@ -186,7 +205,9 @@ Decision: ${input.decideReasoning}
 Sources:
 ${sourceBlock || "(none)"}`,
     );
-    const summary = FindingsSummarySchema.parse(parsed).summary.trim();
+    const summary = omitJudgementAsides(
+      FindingsSummarySchema.parse(parsed).summary.trim(),
+    );
     return (
       softTruncate(summary, 520) ||
       fallbackFindingsSummary(input.decideReasoning, input.sources)

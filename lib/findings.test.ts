@@ -4,6 +4,7 @@ import {
   fallbackFindingsSummary,
   formatFindingsEmailText,
   isUsefulSnippet,
+  omitJudgementAsides,
   pickFindingsCheck,
   softTruncate,
 } from "@/lib/findings";
@@ -39,6 +40,16 @@ describe("findings display helpers", () => {
         "**New search** ![Michael](https://example.com/x.jpg) Trump slapped a tariff",
       ),
     ).toBe("New search Trump slapped a tariff");
+  });
+});
+
+describe("omitJudgementAsides", () => {
+  it("drops a copied confidence line and keeps the reported facts", () => {
+    expect(
+      omitJudgementAsides(
+        "The Treasury page describes the indexation method. The source confirms the watched event occurred with 70% confidence.",
+      ),
+    ).toBe("The Treasury page describes the indexation method.");
   });
 });
 

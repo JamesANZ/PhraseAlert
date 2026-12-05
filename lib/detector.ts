@@ -25,7 +25,7 @@ const DETECT_QUESTIONS = {
       TRIGGERED:
         "Credible confirmation in the source (official announcement, reported outcome, threshold crossed, recorded measurement, a before/after change on the watched page whose changed text is the watched outcome, or a major news organisation calling a result after the vote count or game has finished) that the watched event occurred on or after watch.created_at",
       NOT_TRIGGERED:
-        "Related coverage where the event has not happened; speculation, prediction, polls, guides, or a current number with no before/after change; a page edit that is not the watched outcome; anything matching watch.non_triggers; or the event happened before watch.created_at, including fresh recaps of older events",
+        "Related coverage where the event has not happened; speculation, prediction, polls, guides, or a current number with no before/after change; a page edit that is not the watched outcome; anything matching watch.non_triggers; or the event happened before watch.created_at, including fresh recaps of older events. An Act's amending words (such as 'Repeal the subsection, substitute') and a page that only says a reform is now law or will commence later do not show that reform was afterwards delayed, repealed, or amended",
       AMBIGUOUS:
         "A plausible post-watch occurrence of the event, but this source alone is not certain enough",
     },
@@ -71,6 +71,80 @@ function detectionState(spec: WatchSpec, candidate: RetrievalCandidate) {
 
 function percent(p: number): string {
   return `${Math.round(p * 100)}%`;
+}
+
+const MEASURE_NOUN =
+  "changes|reforms?|rules|measures?|polic(?:y|ies)|discounts?|arrangements";
+const WATCH_ACTION =
+  "delay(?:ed|s|ing)?|repeal(?:ed|s|ing)?|amend(?:ed|s|ing)?";
+/** @dev Participle forms only. "Repeals a subsection" is amending text, not "repealed". */
+const MEASURE_STATUS =
+  "repealed|amended|delayed|deferred|postponed|scrapped|abandoned|cancelled|canceled|reversed|overturned|shelved";
+
+/**
+ * @notice True when the watch is waiting for an existing measure to be delayed, repealed, or amended.
+ * @dev Matches the user's words and the compiled trigger, so enacting the measure is not the event.
+ */
+export function watchWantsExistingMeasureChanged(
+  spec: Pick<WatchSpec, "raw_input" | "clarified_statement" | "trigger_conditions">,
+): boolean {
+  const text = [
+    spec.raw_input,
+    spec.clarified_statement,
+    ...spec.trigger_conditions,
+  ].join("\n");
+  const noun = `(?:${MEASURE_NOUN})`;
+  const action = `(?:${WATCH_ACTION})`;
+  const forward = new RegExp(`\\b${noun}\\b[^\\n]{0,80}\\b${action}\\b`, "i");
+  const backward = new RegExp(`\\b${action}\\b[^\\n]{0,80}\\b${noun}\\b`, "i");
+  return forward.test(text) || backward.test(text);
+}
+
+/**
+ * @notice True when this passage reports that an existing measure was later changed.
+ * @dev "Repeal the subsection, substitute" and "is now law" do not qualify.
+ *      Schedule boilerplate ("is amended or repealed as set out") does not qualify.
+ */
+export function passageReportsExistingMeasureChanged(passage: string): boolean {
+  const noun = `(?:${MEASURE_NOUN})`;
+  const verb = `(?:${MEASURE_STATUS})`;
+  const nounThenVerb = new RegExp(`\\b${noun}\\b[^.]{0,80}\\b${verb}\\b`, "i");
+  const verbThenNoun = new RegExp(`\\b${verb}\\b[^.]{0,80}\\b${noun}\\b`, "i");
+  const sentences = passage.split(/(?<=[.!?;])\s+/);
+  return sentences.some((sentence) => {
+    if (/\bis amended or repealed as set out\b/i.test(sentence)) return false;
+    if (nounThenVerb.test(sentence) || verbThenNoun.test(sentence)) return true;
+    return (
+      /\b(pushed back|put on hold|wound back|rolled back|will not proceed|won't proceed|not proceeding|brought forward)\b/i.test(
+        sentence,
+      ) && new RegExp(`\\b(?:${noun}|cgt|capital gains)\\b`, "i").test(sentence)
+    );
+  });
+}
+
+/**
+ * @notice Drop a TRIGGERED verdict that only saw the measure being enacted.
+ * @dev Used for watches such as "if the CGT changes are delayed, repealed or amended".
+ *      The reform Act's own amending instruction is not that later event.
+ */
+export function guardExistingMeasureFalseTrigger(
+  spec: WatchSpec,
+  candidate: RetrievalCandidate,
+  detection: DetectionResult,
+): DetectionResult {
+  if (detection.verdict !== "TRIGGERED") return detection;
+  if (!watchWantsExistingMeasureChanged(spec)) return detection;
+  const passage = (candidate.quote?.trim() || candidate.snippet || "").trim();
+  if (!passage || passageReportsExistingMeasureChanged(passage)) {
+    return detection;
+  }
+  return {
+    verdict: "NOT_TRIGGERED",
+    confidence: detection.confidence,
+    reasoning:
+      "The source describes the measure as enacted or scheduled to commence. It does not report that those changes were later delayed, repealed, or amended.",
+    event_date_claimed: null,
+  };
 }
 
 /**
@@ -163,11 +237,15 @@ export async function detectEvent(
     DETECT_QUESTIONS,
   );
   return {
-    ...detectionFromJev(candidate, {
-      verdict: answers.verdict.choice,
-      probabilities: answers.verdict.probabilities,
-      postWatch: answers.post_watch.noul,
-    }),
+    ...guardExistingMeasureFalseTrigger(
+      spec,
+      candidate,
+      detectionFromJev(candidate, {
+        verdict: answers.verdict.choice,
+        probabilities: answers.verdict.probabilities,
+        postWatch: answers.post_watch.noul,
+      }),
+    ),
     model,
   };
 }
