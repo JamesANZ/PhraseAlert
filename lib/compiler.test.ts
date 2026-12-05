@@ -115,17 +115,25 @@ describe("unnamedMeasureGap", () => {
     ).toMatch(/May 2026 removal of the CGT discount/);
   });
 
-  it("accepts the same watch once the May 2026 discount removal is named", () => {
+  it("accepts the watch only when both the date and the discount removal are named", () => {
     expect(
       unnamedMeasureGap(
         "Notify me if the May 2026 removal of the Australian CGT discount is delayed, repealed or amended",
       ),
     ).toBeNull();
+  });
+
+  it("rejects a date alone or the discount alone", () => {
     expect(
       unnamedMeasureGap(
         "Notify me if the May 2026 CGT changes are delayed, repealed or amended",
       ),
-    ).toBeNull();
+    ).toMatch(/Both what it does and when it was announced/);
+    expect(
+      unnamedMeasureGap(
+        "Notify me if the removal of the CGT discount is delayed, repealed or amended",
+      ),
+    ).toMatch(/Both what it does and when it was announced/);
   });
 
   it("leaves ordinary specific sentences to the model", () => {
@@ -226,7 +234,7 @@ describe("assessVagueness", () => {
 
     expect(askJev).not.toHaveBeenCalled();
     expect(result.classification).toBe("VAGUE");
-    expect(result.reasoning).toMatch(/which CGT change/);
+    expect(result.reasoning).toMatch(/Both what it does and when it was announced/);
     expect(result.interpretations?.[0]).toMatch(/May 2026/);
   });
 

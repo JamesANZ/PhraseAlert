@@ -34,7 +34,7 @@ const SPECIFICITY_LABELS = {
   underspecified:
     "Names an outcome, but the subject or scope could mean several distinct real-world things, so the monitor would have to guess which one. Different countries, lotteries, exchanges, visa categories, product variants, or elections count. So does a later delay, repeal, amendment, or cancellation of 'the changes', 'the reform', or 'the announcement' when the sentence does not name that measure by what it does or when it was announced. 'This page' or 'this site' without a URL is not one subject",
   specific:
-    "One identifiable subject and one outcome to wait for; a monitor would know exactly what to search for without guessing. A country's headline rate, price, or index that is commonly reported as one figure counts as one subject. A single web page named by URL, together with one outcome on that page or its site, is one subject. A later delay, repeal, or amendment is specific only when the sentence names the existing measure, by what it does or when it was announced",
+    "One identifiable subject and one outcome to wait for; a monitor would know exactly what to search for without guessing. A country's headline rate, price, or index that is commonly reported as one figure counts as one subject. A single web page named by URL, together with one outcome on that page or its site, is one subject. A later delay, repeal, or amendment is specific only when the sentence names the existing measure by both what it does and when it was announced",
 };
 
 const SPECIFICITY_QUESTIONS = {
@@ -87,7 +87,7 @@ Rules:
 - Each must describe one real-world event a human could mark yes/no after the fact.
 - Each must supply the missing facts (threshold, direction, actor, jurisdiction, locale, market, operator, product variant) rather than ask questions.
 - State every piece of scope needed to disambiguate inside the sentence itself. Do NOT leave a locale, brand instance, or variant implied.
-- When the sentence asks whether an existing change, reform, or announcement is delayed, repealed, or amended, name that measure in every interpretation: what it does, and when it was announced. Do not leave it as "the changes".
+- When the sentence asks whether an existing change, reform, or announcement is delayed, repealed, or amended, every interpretation must name that measure in full: both what it does and when it was announced. A date alone, or a topic such as "CGT changes", is not enough.
 - When the input could mean several locales or variants, offer different ones across the interpretations.
 Examples of good interpretations: "Notify me when Bitcoin passes $100,000",
 "Tell me if Australian onshore partner visa application fees increase".`;
@@ -224,20 +224,24 @@ const MEASURE_WHAT =
   /\b(?:discount|exemption|threshold|negative gearing|indexation|withholding|offset|rebate|levy)\b|\b(?:removal|abolition|introduction)\s+of\b|\b\d+(?:\.\d+)?\s?%/i;
 
 /**
- * @notice Gap when a sentence waits for a later change to a measure it never names.
- * @dev "The changes to CGT" can mean any capital-gains measure. The May 2026
- *      removal of the CGT discount names one. Returns null when this gate does
- *      not apply, so Jev still judges ordinary sentences.
+ * @notice Gap when a later-change watch does not fully name the measure.
+ * @dev Both parts are required. A date alone ("the May 2026 CGT changes") is
+ *      not enough, and neither is the policy alone ("removal of the CGT
+ *      discount"). Returns null when this gate does not apply.
  */
 export function unnamedMeasureGap(sentence: string): string | null {
-  if (!META_CHANGE.test(sentence) || !UNNAMED_MEASURE.test(sentence)) {
+  const aboutCgt = /\b(cgt|capital gains)\b/i.test(sentence);
+  if (
+    !META_CHANGE.test(sentence) ||
+    (!UNNAMED_MEASURE.test(sentence) && !aboutCgt)
+  ) {
     return null;
   }
-  if (MEASURE_WHEN.test(sentence) || MEASURE_WHAT.test(sentence)) return null;
-  if (/\b(cgt|capital gains)\b/i.test(sentence)) {
-    return "Name which CGT change you mean. Say what it does and when it was announced, such as the May 2026 removal of the CGT discount.";
+  if (MEASURE_WHEN.test(sentence) && MEASURE_WHAT.test(sentence)) return null;
+  if (aboutCgt) {
+    return "Name the CGT measure in full. Both what it does and when it was announced are required, for example the May 2026 removal of the CGT discount.";
   }
-  return "Name which existing change, reform, or announcement you mean. Say what it does and when it was announced.";
+  return "Name the measure in full. Both what it does and when it was announced are required.";
 }
 
 /**
