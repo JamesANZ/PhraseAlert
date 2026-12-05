@@ -32,9 +32,9 @@ const SPECIFICITY_LABELS = {
   topic:
     "Just a topic or keyword with no outcome to wait for, e.g. 'Bitcoin', 'visas', 'tariffs'",
   underspecified:
-    "Names an outcome, but the subject or scope could mean several distinct real-world things (different countries, lotteries, exchanges, visa categories, product variants, elections), so the monitor would have to guess which one. 'This page' or 'this site' without a URL is not one subject",
+    "Names an outcome, but the subject or scope could mean several distinct real-world things, so the monitor would have to guess which one. Different countries, lotteries, exchanges, visa categories, product variants, or elections count. So does a later delay, repeal, amendment, or cancellation of 'the changes', 'the reform', or 'the announcement' when the sentence does not name that measure by what it does or when it was announced. 'This page' or 'this site' without a URL is not one subject",
   specific:
-    "One identifiable subject and one outcome to wait for; a monitor would know exactly what to search for without guessing. A country's headline rate, price, or index that is commonly reported as one figure counts as one subject. A single web page named by URL, together with one outcome on that page or its site, is one subject",
+    "One identifiable subject and one outcome to wait for; a monitor would know exactly what to search for without guessing. A country's headline rate, price, or index that is commonly reported as one figure counts as one subject. A single web page named by URL, together with one outcome on that page or its site, is one subject. A later delay, repeal, or amendment is specific only when the sentence names the existing measure, by what it does or when it was announced",
 };
 
 const SPECIFICITY_QUESTIONS = {
@@ -87,6 +87,7 @@ Rules:
 - Each must describe one real-world event a human could mark yes/no after the fact.
 - Each must supply the missing facts (threshold, direction, actor, jurisdiction, locale, market, operator, product variant) rather than ask questions.
 - State every piece of scope needed to disambiguate inside the sentence itself. Do NOT leave a locale, brand instance, or variant implied.
+- When the sentence asks whether an existing change, reform, or announcement is delayed, repealed, or amended, name that measure in every interpretation: what it does, and when it was announced. Do not leave it as "the changes".
 - When the input could mean several locales or variants, offer different ones across the interpretations.
 Examples of good interpretations: "Notify me when Bitcoin passes $100,000",
 "Tell me if Australian onshore partner visa application fees increase".`;
@@ -210,16 +211,50 @@ export function normalizeDomains(domains: unknown): string[] {
     .filter(Boolean);
 }
 
+const META_CHANGE =
+  /\b(?:delay(?:ed|s|ing)?|repeal(?:ed|s|ing)?|amend(?:ed|s|ing|ment|ments)?|cancel(?:led|ed|s|ling|ing)?|scrap(?:ped|s|ping)?|revers(?:e|ed|es|al|ing)|overturn(?:ed|s|ing)?|postpon(?:e|ed|es|ing)|defer(?:red|s|ral|ring)?|brought forward|wound back|walked back)\b/i;
+
+const UNNAMED_MEASURE =
+  /\b(?:changes|reforms?|measures|announcements?|packages?)\b/i;
+
+const MEASURE_WHEN =
+  /\b(?:january|february|march|april|may|june|july|august|september|october|november|december)\b[^.]{0,24}\b20\d{2}\b|\b20\d{2}\s*[-–]\s*(?:20)?\d{2}\b|\b(?:budget|announced|announcement)\s+(?:in\s+|of\s+)?20\d{2}\b/i;
+
+const MEASURE_WHAT =
+  /\b(?:discount|exemption|threshold|negative gearing|indexation|withholding|offset|rebate|levy)\b|\b(?:removal|abolition|introduction)\s+of\b|\b\d+(?:\.\d+)?\s?%/i;
+
+/**
+ * @notice Gap when a sentence waits for a later change to a measure it never names.
+ * @dev "The changes to CGT" can mean any capital-gains measure. The May 2026
+ *      removal of the CGT discount names one. Returns null when this gate does
+ *      not apply, so Jev still judges ordinary sentences.
+ */
+export function unnamedMeasureGap(sentence: string): string | null {
+  if (!META_CHANGE.test(sentence) || !UNNAMED_MEASURE.test(sentence)) {
+    return null;
+  }
+  if (MEASURE_WHEN.test(sentence) || MEASURE_WHAT.test(sentence)) return null;
+  if (/\b(cgt|capital gains)\b/i.test(sentence)) {
+    return "Name which CGT change you mean. Say what it does and when it was announced, such as the May 2026 removal of the CGT discount.";
+  }
+  return "Name which existing change, reform, or announcement you mean. Say what it does and when it was announced.";
+}
+
 /**
  * @notice Judge whether a watch sentence is CLEAR or VAGUE via Jev without generating rewrites.
- * @dev Used both by assessVagueness and to pre-filter candidate suggestions.
+ * @dev An unnamed prior measure is VAGUE before Jev. Used by assessVagueness and to pre-filter suggestions.
  */
 export async function checkSpecificity(rawInput: string): Promise<{
   classification: VaguenessResult["classification"];
   gaps: string[];
 }> {
+  const sentence = sentenceForSpecificity(rawInput);
+  const unnamed = unnamedMeasureGap(sentence);
+  if (unnamed) {
+    return { classification: "VAGUE", gaps: [unnamed] };
+  }
   const { answers } = await askJev(
-    { watch_sentence: sentenceForSpecificity(rawInput) },
+    { watch_sentence: sentence },
     SPECIFICITY_QUESTIONS,
   );
   return classifySpecificity(answers.specificity.probabilities);

@@ -16,6 +16,7 @@ import {
   classifySpecificity,
   compileWatchSpec,
   enforceVaguenessInvariant,
+  unnamedMeasureGap,
 } from "./compiler";
 
 function jevSpecificity(probabilities: {
@@ -105,6 +106,45 @@ describe("classifySpecificity", () => {
   });
 });
 
+describe("unnamedMeasureGap", () => {
+  it("rejects a later change to CGT when the measure is not named", () => {
+    expect(
+      unnamedMeasureGap(
+        "Notify me if the changes to CGT are delayed, repealed or amended in any way (Australia)",
+      ),
+    ).toMatch(/May 2026 removal of the CGT discount/);
+  });
+
+  it("accepts the same watch once the May 2026 discount removal is named", () => {
+    expect(
+      unnamedMeasureGap(
+        "Notify me if the May 2026 removal of the Australian CGT discount is delayed, repealed or amended",
+      ),
+    ).toBeNull();
+    expect(
+      unnamedMeasureGap(
+        "Notify me if the May 2026 CGT changes are delayed, repealed or amended",
+      ),
+    ).toBeNull();
+  });
+
+  it("leaves ordinary specific sentences to the model", () => {
+    expect(
+      unnamedMeasureGap("Notify me when Bitcoin passes $100,000"),
+    ).toBeNull();
+    expect(
+      unnamedMeasureGap(
+        "Notify me when Australian mortgage rates drop below 5%",
+      ),
+    ).toBeNull();
+    expect(
+      unnamedMeasureGap(
+        "Tell me if Australian onshore partner visa application fees increase",
+      ),
+    ).toBeNull();
+  });
+});
+
 describe("assessVagueness", () => {
   it("returns CLEAR from Jev without calling the LLM", async () => {
     vi.mocked(askJev).mockResolvedValue(
@@ -167,6 +207,27 @@ describe("assessVagueness", () => {
 
     expect(result.classification).toBe("VAGUE");
     expect(result.interpretations).toBeUndefined();
+  });
+
+  it("asks which CGT change is meant before judging the sentence as specific", async () => {
+    vi.mocked(completeJson).mockResolvedValue({
+      parsed: {
+        interpretations: [
+          "Notify me if the May 2026 removal of the Australian CGT discount is delayed, repealed or amended",
+        ],
+      },
+      raw: "{}",
+      model: "llama",
+    });
+
+    const result = await assessVagueness(
+      "Notify me if the changes to CGT are delayed, repealed or amended in any way (Australia)",
+    );
+
+    expect(askJev).not.toHaveBeenCalled();
+    expect(result.classification).toBe("VAGUE");
+    expect(result.reasoning).toMatch(/which CGT change/);
+    expect(result.interpretations?.[0]).toMatch(/May 2026/);
   });
 
   it("names a pasted page as the subject before judging specificity", async () => {
