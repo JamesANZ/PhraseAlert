@@ -322,6 +322,83 @@ describe("existing measure false triggers", () => {
     expect(result?.verdict).toBe("TRIGGERED");
   });
 
+  it("does not treat statute text as a fee increase or a price move", async () => {
+    vi.mocked(askJev).mockResolvedValue(
+      jevAnswer("TRIGGERED", 0.92, 0.9) as never,
+    );
+    const act =
+      "Subsection 110-36(1) Repeal the subsection, substitute: Indexation for working out capital gains of Australian resident individuals or trusts for CGT events happening on or after 1 July 2027.";
+    const results = await detectEvents(
+      spec({
+        raw_input: "Tell me if Australian partner visa application fees increase",
+        clarified_statement: "Australian partner visa application fees increase",
+        trigger_conditions: ["The partner visa application charge increases"],
+      }),
+      [
+        candidate("https://www.legislation.gov.au/C2026A00049", {
+          quote: act,
+          snippet: act,
+        }),
+      ],
+    );
+    expect(results[0]?.verdict).toBe("NOT_TRIGGERED");
+
+    const [price] = await detectEvents(
+      spec({
+        raw_input: "Notify me when Bitcoin passes $100,000",
+        clarified_statement: "Bitcoin passes $100,000",
+        trigger_conditions: ["Bitcoin trades at or above $100,000"],
+      }),
+      [
+        candidate("https://www.ato.gov.au/law/view/pdf/acts/20260049.pdf", {
+          quote: act,
+          snippet: act,
+        }),
+      ],
+    );
+    expect(price?.verdict).toBe("NOT_TRIGGERED");
+  });
+
+  it("still alerts when a source states the fee increase in plain language", async () => {
+    vi.mocked(askJev).mockResolvedValue(
+      jevAnswer("TRIGGERED", 0.93, 0.9) as never,
+    );
+    const [result] = await detectEvents(
+      spec({
+        raw_input: "Tell me if Australian partner visa application fees increase",
+        clarified_statement: "Australian partner visa application fees increase",
+        trigger_conditions: ["The partner visa application charge increases"],
+      }),
+      [
+        candidate("https://immi.homeaffairs.gov.au/fees", {
+          quote:
+            "From 1 July 2026 the partner visa application charge increases for new applications.",
+        }),
+      ],
+    );
+    expect(result?.verdict).toBe("TRIGGERED");
+  });
+
+  it("does not treat an explainer of the reform as the discount being abolished", async () => {
+    vi.mocked(askJev).mockResolvedValue(
+      jevAnswer("TRIGGERED", 0.88, 0.9) as never,
+    );
+    const [result] = await detectEvents(
+      spec({
+        raw_input: "Notify me if the CGT discount is abolished",
+        clarified_statement: "The CGT discount is abolished",
+        trigger_conditions: ["The CGT discount is abolished"],
+      }),
+      [
+        candidate("https://www.ato.gov.au/cgt-reform", {
+          quote:
+            "From 1 July 2027, the CGT changes will replace the 50% CGT discount with cost base indexation.",
+        }),
+      ],
+    );
+    expect(result?.verdict).toBe("NOT_TRIGGERED");
+  });
+
   it("still alerts when the watch is for the reform Act becoming law", async () => {
     vi.mocked(askJev).mockResolvedValue(
       jevAnswer("TRIGGERED", 0.93, 0.9) as never,

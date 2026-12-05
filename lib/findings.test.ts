@@ -5,6 +5,7 @@ import {
   formatFindingsEmailText,
   isUsefulSnippet,
   omitJudgementAsides,
+  omitUngroundedOutcomes,
   pickFindingsCheck,
   softTruncate,
 } from "@/lib/findings";
@@ -50,6 +51,19 @@ describe("omitJudgementAsides", () => {
         "The Treasury page describes the indexation method. The source confirms the watched event occurred with 70% confidence.",
       ),
     ).toBe("The Treasury page describes the indexation method.");
+  });
+});
+
+describe("omitUngroundedOutcomes", () => {
+  it("drops an outcome the passages never state", () => {
+    expect(
+      omitUngroundedOutcomes(
+        "The page sets out the indexation method. The CGT changes have been scrapped.",
+        [
+          "Indexation for working out capital gains applies to events on or after 1 July 2027.",
+        ],
+      ),
+    ).toBe("The page sets out the indexation method.");
   });
 });
 

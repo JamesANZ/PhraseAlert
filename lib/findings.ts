@@ -84,6 +84,40 @@ export function softTruncate(text: string, max: number): string {
  * @notice Remove detector asides the summary model sometimes copies into the email.
  * @dev "The source confirms the watched event occurred with 70% confidence" is a verdict, not a finding.
  */
+const STATED_OUTCOME =
+  /\b(repeal(?:ed|s|ing)?|delay(?:ed|s|ing)?|amend(?:ed|s|ing)?|abolish(?:ed|es|ing)?|scrap(?:ped|s|ping)?|cancel(?:led|ed|s|ling|ing)?|revers(?:e|ed|es|al|ing)|overturn(?:ed|s|ing)?|ax(?:e|ed|es|ing))\b/gi;
+
+function outcomeStem(word: string): string {
+  return word.toLowerCase().replace(/(ing|ed|es|s)$/i, "");
+}
+
+function evidenceStatesOutcome(evidence: string, word: string): boolean {
+  const stem = outcomeStem(word);
+  if (stem.length < 4) {
+    return new RegExp(`\\b${stem}\\w*`, "i").test(evidence);
+  }
+  return evidence.toLowerCase().includes(stem);
+}
+
+/**
+ * @notice Drop summary sentences that assert an outcome no source passage states.
+ */
+export function omitUngroundedOutcomes(
+  summary: string,
+  passages: string[],
+): string {
+  const evidence = passages.join(" ").toLowerCase();
+  const kept = summary
+    .split(/(?<=[.!?])\s+/)
+    .map((sentence) => sentence.trim())
+    .filter(Boolean)
+    .filter((sentence) => {
+      const outcomes = sentence.match(new RegExp(STATED_OUTCOME.source, "gi")) ?? [];
+      return outcomes.every((word) => evidenceStatesOutcome(evidence, word));
+    });
+  return kept.join(" ").trim();
+}
+
 export function omitJudgementAsides(summary: string): string {
   const kept = summary
     .split(/(?<=[.!?])\s+/)
@@ -205,8 +239,9 @@ Decision: ${input.decideReasoning}
 Sources:
 ${sourceBlock || "(none)"}`,
     );
-    const summary = omitJudgementAsides(
-      FindingsSummarySchema.parse(parsed).summary.trim(),
+    const summary = omitUngroundedOutcomes(
+      omitJudgementAsides(FindingsSummarySchema.parse(parsed).summary.trim()),
+      input.sources.map((source) => citedPassage(source)),
     );
     return (
       softTruncate(summary, 520) ||

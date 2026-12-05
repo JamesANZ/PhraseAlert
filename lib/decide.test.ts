@@ -178,10 +178,18 @@ describe("decideFromEvidence", () => {
   it("notifies when two independent domains corroborate", () => {
     const result = decideFromEvidence(spec(), [
       evidence("cnn.com", "TRIGGERED", 0.8),
-      evidence("bbc.com", "TRIGGERED", 0.7),
+      evidence("bbc.com", "TRIGGERED", 0.76),
     ]);
     expect(result.outcome).toBe("notify");
     expect(result.top_verdict).toBe("TRIGGERED");
+  });
+
+  it("does not let a 70 percent misread corroborate a second source", () => {
+    const result = decideFromEvidence(spec(), [
+      evidence("ato.gov.au", "TRIGGERED", 0.7),
+      evidence("legislation.gov.au", "TRIGGERED", 0.7),
+    ]);
+    expect(result.outcome).toBe("needs_corroboration");
   });
 
   it("notifies for a high-confidence single non-authoritative trigger", () => {

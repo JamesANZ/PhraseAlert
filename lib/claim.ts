@@ -18,7 +18,7 @@ const ClaimSchema = z.object({
 
 const CLAIM_PROMPT = `You extract one claim from a web page for an event watch.
 Return JSON only: { "quote": string, "event_date": string | null, "claimed_value": string | null }
-quote is a short passage copied from the source (max 500 characters) that bears on whether the watched event happened.
+quote is a short passage copied verbatim from the source (max 500 characters) that bears on whether the watched event happened. Do not paraphrase.
 event_date is when the source says the event itself occurred, as YYYY-MM-DD. Use the event date, not the article's publish date. Recaps of older events must keep the older date. Null if the source gives no event date.
 claimed_value is the figure or outcome (a price, fee, winner, or status). Null if none.
 If the page does not address the watch, return an empty quote.`;
@@ -34,7 +34,31 @@ export function normalizeClaimDate(
 }
 
 /**
+ * @notice Compare a quote with the page after case and whitespace folding.
+ */
+export function normalizeForExcerpt(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[‘’‚‛]/g, "'")
+    .replace(/[“”„‟]/g, '"')
+    .replace(/[–—]/g, "-")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * @notice True when the quote is a contiguous excerpt of the page, not a paraphrase.
+ */
+export function quoteIsExcerpt(quote: string, source: string): boolean {
+  const excerpt = normalizeForExcerpt(quote);
+  const page = normalizeForExcerpt(source);
+  if (!excerpt || !page) return false;
+  return page.includes(excerpt);
+}
+
+/**
  * @notice Attach an extracted claim onto a candidate without dropping the page text.
+ * @dev A quote that is not copied from the page is dropped, along with the date and value extracted with it.
  */
 export function applyClaim(
   candidate: RetrievalCandidate,
@@ -44,9 +68,15 @@ export function applyClaim(
     claimed_value: string | null;
   },
 ): RetrievalCandidate {
-  const quote = claim.quote.replace(/\s+/g, " ").trim().slice(0, 500);
-  const eventDate = normalizeClaimDate(claim.event_date);
-  const value = claim.claimed_value?.replace(/\s+/g, " ").trim() || null;
+  let quote = claim.quote.replace(/\s+/g, " ").trim().slice(0, 500);
+  let eventDate = normalizeClaimDate(claim.event_date);
+  let value = claim.claimed_value?.replace(/\s+/g, " ").trim() || null;
+  const page = candidate.snippet?.trim() ?? "";
+  if (quote && page && !quoteIsExcerpt(quote, page)) {
+    quote = "";
+    eventDate = null;
+    value = null;
+  }
   if (!quote && !eventDate && !value) return candidate;
   return {
     ...candidate,

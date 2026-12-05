@@ -20,7 +20,7 @@ export const NON_AUTHORITATIVE_TRIGGER_CONFIDENCE_THRESHOLD = 0.9;
  * @dev Each source in a two-domain corroboration must clear this.
  *      A pair of coin-flip verdicts is not independent confirmation.
  */
-export const CORROBORATION_CONFIDENCE_THRESHOLD = 0.6;
+export const CORROBORATION_CONFIDENCE_THRESHOLD = 0.75;
 
 /** @dev One retrieval candidate paired with its detection result. */
 export interface EvidenceRecord {
@@ -133,7 +133,7 @@ export function hasPostWatchTriggerEvidence(
  * @dev Notification paths: (1) authoritative source ≥0.75 confidence TRIGGERED,
  *      (2) any source ≥0.9 confidence TRIGGERED, or (3) ≥2 TRIGGERED from distinct domains.
  *      Only TRIGGERED evidence with event_date_claimed on/after created_at is eligible.
- *      Corroboration counts a source only at confidence ≥0.6.
+ *      Corroboration counts a source only at confidence ≥0.75, the same bar as one authoritative source.
  *      Lower-confidence single-source triggers require corroboration.
  * @param spec Watch spec (for authoritative domain list and created_at).
  * @param evidence Filtered candidates with detection results from this check.

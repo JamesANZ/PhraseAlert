@@ -25,7 +25,7 @@ const DETECT_QUESTIONS = {
       TRIGGERED:
         "Credible confirmation in the source (official announcement, reported outcome, threshold crossed, recorded measurement, a before/after change on the watched page whose changed text is the watched outcome, or a major news organisation calling a result after the vote count or game has finished) that the watched event occurred on or after watch.created_at",
       NOT_TRIGGERED:
-        "Related coverage where the event has not happened; speculation, prediction, polls, guides, or a current number with no before/after change; a page edit that is not the watched outcome; anything matching watch.non_triggers; or the event happened before watch.created_at, including fresh recaps of older events. An Act's amending words (such as 'Repeal the subsection, substitute') and a page that only says a reform is now law or will commence later do not show that reform was afterwards delayed, repealed, or amended",
+        "Related coverage where the event has not happened; speculation, prediction, polls, guides, or a current number with no before/after change; a page edit that is not the watched outcome; anything matching watch.non_triggers; or the event happened before watch.created_at, including fresh recaps of older events. The text of a statute, bill, or regulation (including amending words such as 'Repeal the subsection, substitute') and a page that only says a measure is now law or will commence later do not show that some further event occurred",
       AMBIGUOUS:
         "A plausible post-watch occurrence of the event, but this source alone is not certain enough",
     },
@@ -76,14 +76,14 @@ function percent(p: number): string {
 const MEASURE_NOUN =
   "changes|reforms?|rules|measures?|polic(?:y|ies)|discounts?|arrangements";
 const WATCH_ACTION =
-  "delay(?:ed|s|ing)?|repeal(?:ed|s|ing)?|amend(?:ed|s|ing)?";
+  "delay(?:ed|s|ing)?|repeal(?:ed|s|ing)?|amend(?:ed|s|ing)?|abolish(?:ed|es|ing)?|ax(?:e|ed|es|ing)|scrap(?:ped|s|ping)?|cancel(?:led|ed|s|ling|ing)?|revers(?:e|ed|es|al|ing)|overturn(?:ed|s|ing)?";
 /** @dev Participle forms only. "Repeals a subsection" is amending text, not "repealed". */
 const MEASURE_STATUS =
-  "repealed|amended|delayed|deferred|postponed|scrapped|abandoned|cancelled|canceled|reversed|overturned|shelved";
+  "repealed|amended|delayed|deferred|postponed|scrapped|abandoned|cancelled|canceled|reversed|overturned|shelved|abolished|axed";
 
 /**
- * @notice True when the watch is waiting for an existing measure to be delayed, repealed, or amended.
- * @dev Matches the user's words and the compiled trigger, so enacting the measure is not the event.
+ * @notice True when the watch is waiting for an existing measure to be undone or changed later.
+ * @dev Delay, repeal, amendment, cancellation, and the same family of outcomes. Enacting the measure is not the event.
  */
 export function watchWantsExistingMeasureChanged(
   spec: Pick<WatchSpec, "raw_input" | "clarified_statement" | "trigger_conditions">,
@@ -122,10 +122,44 @@ export function passageReportsExistingMeasureChanged(passage: string): boolean {
   });
 }
 
+const INSTRUMENT_SENTENCE =
+  /\b(?:repeals? (?:the|a) (?:sub)?(?:section|paragraph|part|item|definition|note|heading)|repeal the (?:sub)?(?:section|paragraph|part|item|definition)|omit\b[^.]{0,100}\bsubstitute|is amended or repealed as set out|is now law|received royal assent|scheduled to take effect|(?:will |to )?take effect (?:on|from)|comes? into force|commences? on \d)\b/i;
+
 /**
- * @notice Drop a TRIGGERED verdict that only saw the measure being enacted.
- * @dev Used for watches such as "if the CGT changes are delayed, repealed or amended".
- *      The reform Act's own amending instruction is not that later event.
+ * @notice True when every sentence is statute text or a commencement notice.
+ * @dev A news sentence anywhere in the passage keeps it available for judgment.
+ */
+export function passageIsOnlyInstrumentText(passage: string): boolean {
+  const sentences = passage
+    .split(/(?<=[.!?;])\s+/)
+    .map((sentence) => sentence.trim())
+    .filter((sentence) => sentence.length > 0);
+  if (sentences.length === 0) return false;
+  return sentences.every((sentence) => INSTRUMENT_SENTENCE.test(sentence));
+}
+
+/**
+ * @notice True when the watch itself is that a law was enacted, passed, or commenced.
+ */
+export function watchIsAboutEnactment(
+  spec: Pick<WatchSpec, "raw_input" | "clarified_statement" | "trigger_conditions">,
+): boolean {
+  const text = [
+    spec.raw_input,
+    spec.clarified_statement,
+    ...spec.trigger_conditions,
+  ].join("\n");
+  return /\b(becomes? law|royal assent|gets enacted|is enacted|was enacted|enactment of|passes parliament|passed by (?:the )?parliament|passed both houses|comes into force|commences|takes? effect)\b/i.test(
+    text,
+  );
+}
+
+/**
+ * @notice Drop a TRIGGERED verdict the passage does not actually state.
+ * @dev Two cases, for every watch: a later change to an existing measure is not
+ *      shown by the measure's own Act, and statute text or a commencement notice
+ *      is not some other event. A reported later change, or a watch for enactment
+ *      itself, is left to the model.
  */
 export function guardExistingMeasureFalseTrigger(
   spec: WatchSpec,
@@ -133,16 +167,24 @@ export function guardExistingMeasureFalseTrigger(
   detection: DetectionResult,
 ): DetectionResult {
   if (detection.verdict !== "TRIGGERED") return detection;
-  if (!watchWantsExistingMeasureChanged(spec)) return detection;
   const passage = (candidate.quote?.trim() || candidate.snippet || "").trim();
   if (!passage || passageReportsExistingMeasureChanged(passage)) {
     return detection;
   }
+
+  const reversalWatch = watchWantsExistingMeasureChanged(spec);
+  const instrumentOnly = passageIsOnlyInstrumentText(passage);
+  if (!reversalWatch && !instrumentOnly) return detection;
+  if (instrumentOnly && watchIsAboutEnactment(spec) && !reversalWatch) {
+    return detection;
+  }
+
   return {
     verdict: "NOT_TRIGGERED",
     confidence: detection.confidence,
-    reasoning:
-      "The source describes the measure as enacted or scheduled to commence. It does not report that those changes were later delayed, repealed, or amended.",
+    reasoning: reversalWatch
+      ? "The source does not report that the measure was later delayed, repealed, amended, or otherwise undone."
+      : "The source is the text or commencement of a law, not a report that the watched event occurred.",
     event_date_claimed: null,
   };
 }
